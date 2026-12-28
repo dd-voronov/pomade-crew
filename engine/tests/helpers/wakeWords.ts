@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import type { CaptainFacts } from "../../src/core/orchestrator/captainWakes";
 import type { HoldWay } from "../../src/core/orchestrator/holds";
 import type { IdleFacts } from "../../src/core/orchestrator/idleWakes";
+import type { LeadFacts } from "../../src/core/orchestrator/leadWakes";
 import { foreignToLead } from "../../src/core/orchestrator/leadWords";
 import type { NoticeFacts } from "../../src/core/orchestrator/noticeWakes";
 import type { OutageFacts } from "../../src/core/orchestrator/outageWakes";
@@ -192,6 +193,9 @@ export type CardActionWakeKind = "card-action-undone";
 /** Finished work still open an hour on has its own byte-exact cases (INF-4072, finding 4). */
 export type FinishedOpenWakeKind = "finished-open";
 
+/** What a team lead hears of its crew beside their reports (`wakes.words.lead.test.ts`). */
+export type LeadWakeKind = LeadFacts["kind"];
+
 /** Every other kind: a crewmate's steers, and the wrappers and choices either lane hears. */
 export type CrewmateWakeKind = Exclude<
   WakeKind,
@@ -201,6 +205,7 @@ export type CrewmateWakeKind = Exclude<
   | OwnBatchWakeKind
   | CardActionWakeKind
   | FinishedOpenWakeKind
+  | LeadWakeKind
 >;
 
 /** The crewmate kinds about the offered change and the work waited on: `wakes.words.crewmate.forge.test.ts`. */
@@ -253,6 +258,7 @@ const UNKNOWN_WAKE = "a wake this version cannot word";
 const NEVER_OF_A_CREW: ReadonlySet<string> = new Set([
   "crew-news",
   "lead-asks",
+  "lead-halted",
   "seat-moved",
   "taken-back",
 ]);

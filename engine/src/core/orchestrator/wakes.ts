@@ -19,8 +19,8 @@
  *
  * Each family of wakes keeps its facts, builders and words in a file of its
  * own (idleWakes.ts, outageWakes.ts, jobWakes.ts, reportWakes.ts,
- * deliveryWakes.ts, captainWakes.ts, turnWakes.ts, startWakes.ts and
- * noticeWakes.ts); this file keeps the envelope, the carriers, the drain
+ * leadWakes.ts, deliveryWakes.ts, captainWakes.ts, turnWakes.ts,
+ * startWakes.ts and noticeWakes.ts); this file keeps the envelope, the carriers, the drain
  * and `WAKE_WORDS`, the one map of every kind's words.
  */
 
@@ -61,6 +61,7 @@ import {
 import type { HoldWay } from "./holds";
 import { IDLE_WORDS, type IdleFacts } from "./idleWakes";
 import { JOB_WORDS, type JobFacts } from "./jobWakes";
+import { LEAD_WAKE_WORDS, type LeadFacts } from "./leadWakes";
 import { inLeadWords } from "./leadWords";
 import { approvalOwner, type MergeIssuer } from "./mergeIssuerWords";
 import { NOTICE_WORDS, type NoticeFacts } from "./noticeWakes";
@@ -243,6 +244,7 @@ export type WakeFacts =
   | OutageFacts
   | JobFacts
   | ReportFacts
+  | LeadFacts
   | DeliveryFacts
   | CaptainFacts
   | TurnFacts
@@ -452,6 +454,7 @@ const WAKE_WORDS: KindWords<WakeFacts> = {
   ...OUTAGE_WORDS,
   ...JOB_WORDS,
   ...REPORT_WORDS,
+  ...LEAD_WAKE_WORDS,
   ...DELIVERY_WORDS,
   ...CAPTAIN_WORDS,
   ...TURN_WORDS,

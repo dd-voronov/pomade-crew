@@ -1,4 +1,5 @@
 import type { CaptainHeld } from "../restartHold";
+import { isLead, leadOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 
@@ -24,6 +25,10 @@ export class CaptainHalts {
     for (const lane of lanes) {
       const record = this.core.options.tasks.get(lane);
       if (!record) continue;
+      if (isLead(record)) this.tellLead(lane, as);
+      const above = leadOf(this.core.options.tasks, lane);
+      if (above && !lanes.includes(above.id) && !this.core.facts.ownerHold(above.id))
+        this.core.leadCards.stopped(lane, as);
       this.core.options.tasks.note(lane, `${as} by the captain`, { news: true, actor: "captain" });
       const task = this.core.tasks.get(lane);
       if (!task) continue;
@@ -31,6 +36,15 @@ export class CaptainHalts {
       if (as === "stopped") this.endClient(task);
     }
     this.core.facts.broadcastCrewCounts();
+  }
+
+  /** The lead reads it when it goes on, with whatever the captain wrote to it. */
+  private tellLead(lane: string, as: CaptainHeld): void {
+    const { inbox } = this.core.options;
+    inbox.withdraw(
+      inbox.allFor(lane).flatMap((row) => (row.facts?.kind === "lead-halted" ? [row.id] : [])),
+    );
+    inbox.enqueue(lane, { facts: { kind: "lead-halted", as } });
   }
 
   /** A turn its client began by itself, such as on the end of a background command. */

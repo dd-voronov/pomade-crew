@@ -973,6 +973,7 @@ export class CardService {
     if (stepRefusal) throw new Error(seatWords(stepRefusal));
     const why = reason?.trim() || "closed";
     const shown = this.snapshot().find((entry) => entry.id === id);
+    const isForLead = this.releases.leadDecides(card);
     let observation: string | undefined;
     let kept: Card | undefined;
     this.host.tasks.together(() => {
@@ -997,7 +998,13 @@ export class CardService {
       observation,
     );
     this.scheduleBroadcast();
-    const decision = card.actions.length > 0 ? ` ${WITHDRAWN_UNCHOSEN}` : "";
+    // i18n-exempt: served to the agent that closed it
+    const decision =
+      card.actions.length === 0
+        ? ""
+        : isForLead
+          ? " Nobody chose any of its actions: its record ends as your withdrawal."
+          : ` ${WITHDRAWN_UNCHOSEN}`;
     return `Closed card "${card.title}" (${id}).${decision}${kept ? ` ${ENDED_STAYS}` : ""}`;
   }
 
@@ -1491,6 +1498,27 @@ export class CardService {
     return openMergeActionIn(this.cards.values(), taskId, scope);
   }
 
+  /** Whether the card is off the stage and waits for its crewmate's team lead. */
+  isHeldForLead(cardId: string): boolean {
+    const card = this.cards.get(cardId);
+    return (
+      card !== undefined &&
+      this.stage.of(card).forLead !== undefined &&
+      this.releases.leadDecides(card)
+    );
+  }
+
+  /** The cards that are off the stage and wait for a team lead. */
+  heldForLeads(): Card[] {
+    return this.stage.forLead().flatMap((id) => this.cards.get(id) ?? []);
+  }
+
+  /** When its author wrote the version of a card that stands. */
+  offeredAt(card: Card): number {
+    const offer = card.offerId && this.host.cardStore.offer(card.id, card.offerId);
+    return offer ? offer.at : card.createdAt;
+  }
+
   /** A team lead asked for the merge on this card while its crewmate was at work: it hears of the card again as that turn ends. */
   leadAsked(cardId: string): void {
     const card = this.cards.get(cardId);
@@ -1512,7 +1540,9 @@ export class CardService {
       if (card.taskId !== taskId && asks !== taskId) continue;
       if (card.taskId === taskId && asks && options.keepNotes) continue;
       const crewNote = card.author !== "host" || card.answeredBy === "crewmate";
-      if (options.keepNotes && crewNote && card.actions.length === 0) {
+      // What only its team lead was to read ends with the work it was about.
+      const isLeads = this.releases.leadDecides(card);
+      if (options.keepNotes && crewNote && card.actions.length === 0 && !isLeads) {
         // A crewmate's note, or the app's note of its automatic choice, outlives
         // the close; one waiting on the gone crewmate shows (`releaseNotes`).
         this.stage.release(card, "shown", "aside");

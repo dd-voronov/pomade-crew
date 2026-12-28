@@ -32,6 +32,7 @@ function given(tasks: Record<string, unknown> = {}) {
       db,
       (id) => tasks[id] as TaskRecord | undefined,
       ({ taskId }) => (taskId === "t1" ? { at: 900, text: "Count the shipping" } : undefined),
+      (taskId) => taskId === "of-a-crew",
     ),
   };
 }
@@ -55,6 +56,19 @@ describe("the cards that are off the stage", () => {
     });
     expect(closed.whole("card-t1-open")).toBeUndefined();
     expect(closed.closed(0)).toEqual([]);
+  });
+
+  it("leaves out what a team lead settled by itself, and still gives as many as asked for", () => {
+    const { store, closed } = given();
+    for (const [id, taskId] of [
+      ["card-1", "t1"],
+      ["card-2", "of-a-crew"],
+      ["card-3", "of-a-crew"],
+    ] as const) {
+      store.upsert(card(id, { taskId, lifecycleId: `showing-${id}` }));
+      store.resolve(id, "flat");
+    }
+    expect(closed.closed(1).map(({ id }) => id)).toEqual(["card-1"]);
   });
 
   it("tells an answer that its crewmate, or the first mate, has not read yet", () => {

@@ -266,7 +266,7 @@ describe("the engines of the groups", () => {
   it("pauses and stops one lane, a group or all, and says when there is none", async () => {
     const { engines, starts } = standIn(({ restartHold }) => {
       restartHold?.begin([]);
-      restartHold?.attach({ goOn: () => {}, waiting: () => [], lanes: () => ["firstmate", "t-1"], under: () => [], halt: () => {} });
+      restartHold?.attach({ goOn: () => {}, waiting: () => [], lanes: () => ["firstmate", "t-1"], under: () => [], ofCrew: () => false, halt: () => {} });
       return Promise.resolve();
     });
     await engines.follow([QUIZ, SHOP]);

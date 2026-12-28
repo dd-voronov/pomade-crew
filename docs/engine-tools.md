@@ -41,6 +41,8 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `stop_crewmate` | team lead | stops one of its crew in its turn |
 | `close_crewmate` | team lead | closes a task of its crew |
 | `merge_crewmate` | team lead | merges the change of one of its crew into its own branch, never into main |
+| `answer_card` | team lead | answers the card of one of its crew that waits for it |
+| `raise_card` | team lead | puts the card of one of its crew before the Owner, with a note of its own |
 | `my_crew` | team lead | reads how its crew stands |
 | `tell_first_mate` | team lead | writes to the first mate in the middle of its work |
 | `prepare_change` | crewmate with a change | writes what its change is about |

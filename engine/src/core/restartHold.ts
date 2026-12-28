@@ -1,4 +1,5 @@
 import { AsyncResource } from "node:async_hooks";
+import { leadOf } from "./orchestrator/chain";
 import { isStandingNotice } from "./orchestrator/crewFacts";
 import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
@@ -48,8 +49,10 @@ export type RestartHold = {
     goOn(lane?: string): void;
     /** Every lane there is now: `firstmate`, and each task that is not closed. */
     lanes(): string[];
-    /** The lanes that are held and let go with one: the programs its task started, and their parts. */
+    /** The lanes that are held and let go with one: the programs its task started, and their parts; a team lead's crew. */
     under(lane: string): string[];
+    /** Whether a lane is of a team lead's crew: paused by itself, it stays so when its lead goes on. */
+    ofCrew(lane: string): boolean;
     /** Ends the crewmates' turns on lanes the host has just begun to hold (`CaptainHalts`). */
     halt(lanes: readonly string[], as: CaptainHeld): void;
     /** The lanes that wait and have something to go on with. */
@@ -77,7 +80,10 @@ export function attachRestartHold(
     if (lane === undefined || lane === FIRSTMATE_RECIPIENT) firstmate.pokeInbox();
     if (lane === FIRSTMATE_RECIPIENT) return;
     const own = lane === undefined ? undefined : [lane, ...lanesUnder(tasks, lane)];
-    if (lane !== undefined) inbox.unstick(lane);
+    if (lane !== undefined) {
+      inbox.unstick(lane);
+      supervisor.leadCards.leavesBacklog(lane);
+    }
     void deliver(own ?? inbox.recipientsWithRows());
     for (const id of own ?? tasks.listLive().map((task) => task.id)) {
       const task = tasks.get(id);
@@ -120,6 +126,7 @@ export function attachRestartHold(
     waiting: AsyncResource.bind(waiting),
     lanes: AsyncResource.bind(() => [FIRSTMATE_RECIPIENT, ...tasks.listLive().map(({ id }) => id)]),
     under: AsyncResource.bind((lane: string) => lanesUnder(tasks, lane)),
+    ofCrew: AsyncResource.bind((lane: string) => leadOf(tasks, lane) !== undefined),
     halt: AsyncResource.bind((lanes: readonly string[], as: CaptainHeld) =>
       supervisor.halts.halt(lanes, as),
     ),

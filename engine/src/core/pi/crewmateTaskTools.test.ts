@@ -135,6 +135,11 @@ const CALLS: Record<string, { params: Record<string, unknown>; callback: string 
     callback: "lead.close",
   },
   merge_crewmate: { params: { task: "INF-2" }, callback: "lead.merge" },
+  answer_card: {
+    params: { card: "card-1", choice: "keep", words: "Both stay" },
+    callback: "lead.answerCard",
+  },
+  raise_card: { params: { card: "card-1", note: "I would keep both" }, callback: "lead.raiseCard" },
   my_crew: { params: {}, callback: "lead.crew" },
   tell_first_mate: { params: { text: "The tax is another task's" }, callback: "lead.tellFirstmate" },
   note_progress: { params: { text: "Reproduced it" }, callback: "onProgress" },

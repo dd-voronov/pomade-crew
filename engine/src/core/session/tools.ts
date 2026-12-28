@@ -348,6 +348,11 @@ export type LeadTools = {
     signal?: AbortSignal,
   ) => Awaitable<string>;
   merge: (input: { task: string }, signal?: AbortSignal) => Awaitable<string>;
+  answerCard: (
+    input: { card: string; choice?: string; words?: string },
+    signal?: AbortSignal,
+  ) => Awaitable<string>;
+  raiseCard: (input: { card: string; note: string }, signal?: AbortSignal) => Awaitable<string>;
   crew: (signal?: AbortSignal) => Awaitable<string>;
   tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
 };

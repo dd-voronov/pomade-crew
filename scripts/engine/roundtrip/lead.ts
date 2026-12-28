@@ -3,6 +3,8 @@
 // reports have reached the lead and none the first mate, the lead closes its crew and reports, and the first mate hears it.
 // Then a lead whose task is a change starts two crewmates on one line. It merges the first, meets a conflict with the second,
 // has it settled, merges it too, and shows the whole on its own merge card, whose Merge the Owner presses.
+// Then a crewmate of a third lead asks twice: the lead answers the first question and passes the second on to the Owner, whose
+// answer goes to the crewmate.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +13,7 @@ import type { StubRequest } from "../../../engine/tests/helpers/anthropicDialect
 import { briefDocuments } from "../../../src/backend/engine/briefDocuments.ts";
 import { crewInstructions } from "../../../src/backend/engine/instructions.ts";
 import type { Engine } from "../../../src/engine/contract.ts";
+import { onStage } from "../../../engine/src/shared/cards.ts";
 import { type Answer, answerBy, claudeFolder, cardsOf, connectionsTried, expect, finish, home, projectFolder, projects, readyCard, reposOf, running, say, startEngines, until, workspace } from "./place.ts";
 import { changes, documentOf, shell, type Step } from "./script.ts";
 
@@ -125,6 +128,37 @@ function changeCrew(part: Part, said: string): Step {
   return write[nextOf(part)] ?? { say: "Done." };
 }
 
+const WANTS_ROUNDING = "Have a team lead settle how we round.";
+const ASKS = { half: "Which half goes up?", clients: "Do clients see the rounding?" } as const;
+type Ask = keyof typeof ASKS;
+const NOTE = "It changes what clients read. I would show it.";
+const ASKER = "Settle the rounding";
+let isRoundingStarted = false;
+
+const question = (ask: Ask, no: string, yes: string): Step[] => [
+  shell(`pomade-crew-card emit --title '${ASKS[ask]}' --id ${ask} --body '<p>The project does not say.</p>' --actions '${JSON.stringify([{ id: "yes", label: yes, default: true }, { id: "no", label: no }])}'`),
+  shell(`pomade-crew-task report --text 'I need an answer: ${ASKS[ask]}' --summary 'One question is open.' --waiting-on-captain-reason 'The question' --waiting-on-captain-card-id ${ask}`),
+  { say: "I wait for the answer." },
+];
+
+/** The crewmate asks, and asks again once it has the first answer. */
+function asker(said: string): Step {
+  if (/chose \\+"Clients see it/.test(said)) return [report("Halves go up, and clients see it."), { say: "Done." }][nextOf("asker ends")] ?? { say: "Done." };
+  if (said.includes("Halves go up, as in the tax law.")) return question("clients", "They do not", "Clients see it")[nextOf("asker asks again")] ?? { say: "I wait." };
+  return question("half", "Down", "Up")[nextOf("asker")] ?? { say: "I wait." };
+}
+
+/** The lead starts it, answers what it can, and passes on what clients see. */
+function askedLead(said: string, tools: readonly string[]): Step {
+  const tool = (name: string): string => tools.find((each) => each.endsWith(name)) ?? name;
+  if (nextOf("rounding starts") === 0) return { call: { name: tool("start_crewmate"), args: { title: ASKER, intent: "Settle how amounts are rounded.", documents: [], difficulty: "low", kind: "research" } } };
+  const cardOf = (ask: Ask): string | undefined => new RegExp(`asks you on card (\\S+): ${ASKS[ask].replace("?", "\\?")}`).exec(said)?.[1];
+  const [half, clients] = [cardOf("half"), cardOf("clients")];
+  if (half && nextOf("answers half") === 0) return { call: { name: tool("answer_card"), args: { card: half, choice: "yes", words: "Halves go up, as in the tax law." } } };
+  if (clients && nextOf("raises clients") === 0) return { call: { name: tool("raise_card"), args: { card: clients, note: NOTE } } };
+  return { say: "I wait for my crew." };
+}
+
 answerBy(async ({ body }: StubRequest): Promise<Answer> => {
   const said = JSON.stringify(body.messages ?? "");
   const all = JSON.stringify(body);
@@ -136,6 +170,11 @@ answerBy(async ({ body }: StubRequest): Promise<Answer> => {
   const spawn = tools.find((name) => name.endsWith("spawn_crewmate"));
   if (spawn) {
     keep("first mate");
+    if (!isRoundingStarted && said.includes(WANTS_ROUNDING)) {
+      isRoundingStarted = true;
+      const repo = /([0-9a-f]{8})(?:\\*")?,QuizLab/.exec(all)?.[1];
+      return { role: "first mate", call: { name: spawn, args: { title: "Look at the rounding", goal: "Say how every amount is rounded.", user_words: WANTS_ROUNDING, repo_id: repo, documents: [], constraints: [{ kind: "read-only" }], shape: { kind: "research", role: "lead" } } } };
+    }
     if (!isChangeStarted && said.includes(WANTS_CHANGE)) {
       isChangeStarted = true;
       const repo = /([0-9a-f]{8})(?:\\*")?,QuizLab/.exec(all)?.[1];
@@ -152,6 +191,10 @@ answerBy(async ({ body }: StubRequest): Promise<Answer> => {
       keep("change lead");
       return { role: "change lead", ...changeLead(said, tools) };
     }
+    if (said.includes("Say how every amount is rounded.")) {
+      keep("asked lead");
+      return { role: "asked lead", ...askedLead(said, tools) };
+    }
     keep("lead");
     return { role: "lead", ...lead(said, tools) };
   }
@@ -159,6 +202,10 @@ answerBy(async ({ body }: StubRequest): Promise<Answer> => {
   if (part) {
     keep(part);
     return { role: part, ...changeCrew(part, said) };
+  }
+  if (said.includes("Settle how amounts are rounded.")) {
+    keep("asker");
+    return { role: "asker", ...asker(said) };
   }
   const piece = pieces.find((each) => said.includes(`Look it up in the project: ${each}.`));
   if (!piece) return { role: "other", say: "Done." };
@@ -221,6 +268,26 @@ if (merge) await engine().ask("inf:cards:act", [merge.card.id, merge.action, "ch
 await until("the Owner's Merge brings the whole to main", 120, () => git("rev-parse", "main") !== before);
 expect("as one commit", git("rev-list", "--count", `${before}..main`) === "1");
 expect("with both changes in it", git("show", "main:price.md") === "The price in euros\nThe price in pounds");
+
+await engine().ask("inf:converse", [WANTS_ROUNDING]);
+const asked = (): string => heard.get("asked lead") ?? "";
+/** The Owner's desk, looked at while the crewmate asks. */
+const desk = new Set<string>();
+await until("the lead has the second question, after its answer to the first", 240, async () => {
+  for (const card of await cardsOf(engine())) if (onStage(card) && card.status === "ready") desk.add(card.title);
+  return asked().includes(ASKS.clients);
+});
+expect("the crewmate had the lead's answer, as the lead's", (heard.get("asker") ?? "").includes("Halves go up, as in the tax law."));
+await until("the second is on the Owner's desk", 60, async () => (await readyCard(engine(), /Clients see it/)) !== undefined);
+const seen = await readyCard(engine(), /Clients see it/);
+expect("the first never was", !desk.has(ASKS.half));
+expect("as the crewmate's card", seen?.card.taskId === factsOf(ASKER)?.id);
+const thread = JSON.stringify(await engine().ask("inf:cards:thread", [seen?.card.id ?? ""]));
+expect("with the lead's note under it", thread.includes(`From the team lead: ${NOTE}`));
+if (seen) await engine().ask("inf:cards:act", [seen.card.id, seen.action, "chrome"]);
+await until("the Owner's answer reaches the crewmate, which reports to the lead", 120, () => asked().includes("Halves go up, and clients see it."));
+expect("and the lead has a copy of it", /The captain chose \\+"Clients see it/.test(asked()));
+expect("the first mate heard neither question", !Object.values<string>(ASKS).some((each) => (heard.get("first mate") ?? "").includes(each)));
 
 await second.stop();
 const tried = connectionsTried();

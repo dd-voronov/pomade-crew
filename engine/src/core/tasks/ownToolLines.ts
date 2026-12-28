@@ -36,6 +36,8 @@ export const OWN_TOOL_LINES: Readonly<Record<string, string>> = {
   stop_crewmate: "Stopped one of its crew",
   close_crewmate: "Closed a task of its crew",
   merge_crewmate: "Merged work of its crew into its branch",
+  answer_card: "Answered a card of its crew",
+  raise_card: "Passed a card of its crew on to you",
   my_crew: "Looked at how its crew stands",
   tell_first_mate: "Wrote to the first mate",
   prepare_change: "Wrote what its change is about",

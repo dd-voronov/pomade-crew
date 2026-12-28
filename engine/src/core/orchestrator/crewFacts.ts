@@ -27,7 +27,7 @@ import { capWithOverflow } from "../overflow";
 import type { CrewStatusEntry } from "../pi/crewTools";
 import { ownerHoldLine } from "../restartHoldWords";
 import { LOCAL_MACHINE_ID } from "../session/session";
-import { INBOX_ATTEMPT_MAX, INBOX_PENDING_LIMIT, type InboxRow } from "../storage/inboxStore";
+import { INBOX_ATTEMPT_MAX, INBOX_GRACE_MS, INBOX_PENDING_LIMIT, type InboxRow } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { alreadyAllowed } from "../tasks/alreadyAllowed";
 import { crewFilingStateOf, hasStartQueueWait, queueWaitOf } from "../tasks/queueWait";
@@ -35,6 +35,7 @@ import { servedHoldWords } from "../tasks/servedHold";
 import { TaskService } from "../tasks/taskService";
 import { crewTally } from "../tasks/workPresentation";
 import { carefulReviewStatus } from "./carefulReview";
+import { isLead } from "./chain";
 import { ciFactOf } from "./ciFact";
 import { moveHoldsLane } from "./computerMoveEligibility";
 import { costCardId } from "./costLimits";
@@ -47,6 +48,7 @@ import type { AccountServeability } from "./idleLadder";
 import { blockedText, gateText } from "./intake";
 import type { PersonalBriefFacts } from "./intentBrief";
 import { coveringApproval, keptMergeRestsNow } from "./mergeAuthorization";
+import { lanesUnder } from "./programRules";
 import { candidateFrameBytes, overFrame, type Remark } from "./promptContext";
 import { type LaneRest, longChecksWake, quietRow, restingNotedLine } from "./restingBuilder";
 import { reviewCoversHead, reviewPassesUnpushed } from "./reviewCarry";
@@ -76,7 +78,8 @@ export function isStandingNotice(row: InboxRow): boolean {
     (row.facts?.kind === "work-handed-over" && !row.facts.running) ||
     row.facts?.kind === "task-override-changed" ||
     row.facts?.kind === "task-allowed-changed" ||
-    row.facts?.kind === "review-from-card"
+    row.facts?.kind === "review-from-card" ||
+    row.facts?.kind === "lead-halted"
   );
 }
 
@@ -641,6 +644,18 @@ export class CrewFacts {
     this.core.halts.letGo();
     // An approval they gave before the restart waited with it.
     if (this.core.options.tasks.get(lane)) this.core.settling.kept.goOn(lane);
+    if (isLead(this.core.options.tasks.get(lane))) this.crewGoesOn(lane);
+  }
+
+  /** What was held with a team lead goes on with it: each lane's rows, a merge on its way, a start that waited. */
+  private crewGoesOn(leadId: string): void {
+    const now = this.core.now();
+    for (const lane of lanesUnder(this.core.options.tasks, leadId)) {
+      if (this.ownerHold(lane)) continue;
+      this.core.settling.kept.goOn(lane);
+      void this.core.watch.sweepTaskLane(lane, now + INBOX_GRACE_MS);
+    }
+    void this.core.watch.sweepGates(now);
   }
 
   /**

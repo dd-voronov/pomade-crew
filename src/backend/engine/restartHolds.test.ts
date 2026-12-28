@@ -51,7 +51,7 @@ describe("what waits after a restart", () => {
   it("is let go before the engine is told to go on", () => {
     const hold = start("run-1");
     const goOn = vi.fn(() => expect(held(hold)).toEqual(["firstmate", "t-2"]));
-    hold.attach({ goOn, waiting: () => [{ lane: "t-2", crashed: false }], lanes: () => LANES, under: () => [], halt: () => {} });
+    hold.attach({ goOn, waiting: () => [{ lane: "t-2", crashed: false }], lanes: () => LANES, under: () => [], ofCrew: () => false, halt: () => {} });
     hold.goOn("t-1");
     expect(goOn).toHaveBeenCalledWith("t-1");
     expect(hold.waiting()).toEqual([{ lane: "t-2", crashed: false }]);
@@ -64,7 +64,7 @@ describe("what the Owner paused or stopped", () => {
   const atWork = (lanes = [...LANES], pomadeRun = "run-1", under: Record<string, string[]> = {}): { hold: GroupHold; halted: Halted[]; lanes: string[] } => {
     const hold = start(pomadeRun, lanes);
     const halted: Halted[] = [];
-    hold.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, under: (lane) => under[lane] ?? [], halt: (which, as) => void halted.push([which, as]) });
+    hold.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, under: (lane) => under[lane] ?? [], ofCrew: () => false, halt: (which, as) => void halted.push([which, as]) });
     hold.goOn();
     return { hold, halted, lanes };
   };
@@ -144,6 +144,25 @@ describe("what the Owner paused or stopped", () => {
         hold[letGo]("t-1");
         expect(["t-1", "p-1", "p-2"].some((lane) => hold.holds(lane))).toBe(false);
       }
+    });
+
+    it("keeps a crewmate that the Owner paused by itself, with what is under it, when its team lead goes on", () => {
+      const under: Record<string, string[] | undefined> = { lead: ["c-1", "c-2", "p-1"], "c-1": ["p-1"] };
+      const lanes = ["firstmate", "lead", "c-1", "c-2", "p-1"];
+      const hold = start("run-1", lanes);
+      hold.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, under: (lane) => under[lane] ?? [], ofCrew: (lane) => lane.startsWith("c-"), halt: () => {} });
+      hold.goOn();
+      const kept = (which = hold): boolean[] => ["lead", "c-1", "p-1", "c-2"].map((lane) => which.holds(lane));
+      hold.halt("paused", "c-1");
+      hold.halt("stopped", "lead");
+      expect(kept()).toEqual([true, true, true, true]);
+      // Also after a restart of Crew.
+      const next = start("run-1", lanes);
+      next.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, under: (lane) => under[lane] ?? [], ofCrew: (lane) => lane.startsWith("c-"), halt: () => {} });
+      next.goOn("lead");
+      expect(kept(next)).toEqual([false, true, true, false]);
+      next.goOn("c-1");
+      expect(kept(next)).toEqual([false, false, false, false]);
     });
 
     it("lets one part go by itself", () => {

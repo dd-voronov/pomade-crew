@@ -238,7 +238,7 @@ it("nobody but its lead merges it, and it reaches nothing but the lead's branch"
   // A press on its card, from wherever it is still drawn, takes nothing and leaves the card.
   const card = h.cardOf(id);
   const button = card?.actions.find((action) => action.effect?.kind === "merge");
-  expect(card && leadDecides(h.tasks, card)).toBe(true);
+  expect(card && leadDecides(h.tasks, card, () => true)).toBe(true);
   if (button)
     await expect((async () => h.supervisor.cardActions.act(card?.id ?? "", button.id))()).rejects.toThrow();
   expect(h.cardOf(id)?.id).toBe(card?.id);

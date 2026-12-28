@@ -8,11 +8,15 @@ import type {
 } from "@shared/cards";
 import { cardWord, mergeEffectOf, onStage } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
+import { mergeActionsOf } from "@shared/mergeHeld";
 import type { CardEvidence } from "./cardEvidence";
 import type { CardAuthorRef, CardServiceHost, CloseOut } from "./cardStackTypes";
 import type { CardStage } from "./cardStage";
 import { authorKey } from "./cardThreads";
 import type { ReworkVerdict } from "./reworkHold";
+
+/** What of a task's timeline names the showing of a card that its team lead passed on to the captain. */
+export const RAISED_NOTE = "raisedCard";
 
 /** What the release owner asks of the stack that composes it. */
 export type CardReleaseOps = {
@@ -189,11 +193,12 @@ export class CardRelease {
       this.stage.hold(card, { forMerge: true });
       return false;
     }
-    // The merge card of a team lead's crewmate is the lead's to decide. A
-    // report comes in the middle of a turn, when nothing merges yet, so the
-    // lead hears of the card as the turn ends.
-    if (card.awaiting === "close-out" && this.host.leadDecides?.(card)) {
-      if (reason === "report") this.stage.hold(card, { forLead: this.stage.of(card).forLead ?? true });
+    // A card of a team lead's crewmate is the lead's to answer. A report comes
+    // in the middle of a turn, when nothing merges yet, so the lead hears of
+    // a merge card as the turn ends.
+    if (card.awaiting === "close-out" && this.leadDecides(card)) {
+      if (reason === "report" && mergeActionsOf(card).length > 0)
+        this.stage.hold(card, { forLead: this.stage.of(card).forLead ?? true });
       else {
         const asked = this.stage.of(card).forLead === "asked";
         this.stage.hold(card, { forLead: true });
@@ -238,8 +243,26 @@ export class CardRelease {
     // released at boot reaches the stage before the supervisor
     // that would resolve it exists and its crewmate's process is gone
     // (docs/fleet.md, "Decision cards").
-    if (!returned && reason !== "restart") this.host.chooseAutomatically?.(shown);
+    // Nor is one a team lead passed on: it judged that the captain must answer.
+    if (!returned && reason !== "restart" && !this.isRaised(card)) this.host.chooseAutomatically?.(shown);
     return true;
+  }
+
+  /** Whether the card waits for its crewmate's team lead, not the captain. */
+  leadDecides(card: Card): boolean {
+    return (
+      this.host.leadDecides?.(card, () => this.isRaised(card) || this.reachedStage(card)) === true
+    );
+  }
+
+  /** Whether this showing of the card was passed on to the captain (`LeadCards`). */
+  private isRaised(card: Card): boolean {
+    return (
+      card.author === "crewmate" &&
+      card.taskId !== undefined &&
+      card.lifecycleId !== undefined &&
+      this.host.tasks.hasNoteWith(card.taskId, RAISED_NOTE, card.lifecycleId)
+    );
   }
 
   /**

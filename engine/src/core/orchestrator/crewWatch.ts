@@ -1136,8 +1136,13 @@ export class CrewWatch {
     });
   }
 
-  /** The idle reconciler over every live idle record (docs/report-sort.md; idleLadder.ts). */
+  /**
+   * The idle reconciler over every live idle record (docs/report-sort.md;
+   * idleLadder.ts), and before it the cards that wait too long for a team
+   * lead: a nudge would put the lead to work, and its card would wait again.
+   */
   reconcileIdle(now: number): void {
+    this.core.leadCards.sweep(now);
     this.core.ladder.reconcileIdle(now);
   }
 

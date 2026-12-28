@@ -11,7 +11,7 @@ import type { CostHold, CostLimitStore, FollowedLimit } from "../storage/costLim
 import type { CostOwner } from "../storage/taskChain";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
-import { isLead, leadOf } from "./chain";
+import { isLead, leadOf, WITH_LEAD_NOTE, withLeadMark } from "./chain";
 import { type CostCardWords, crewCostWords, leadCostNote, leadCostWords } from "./costWords";
 import type { InterruptSource, TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
@@ -293,6 +293,12 @@ export class CostLimits {
         decision: null,
       });
       if (!moved.ok) console.warn("[crew] a task at its cost limit stayed:", moved.text);
+      const since = this.options.tasks.get(member.id)?.backlogSince;
+      if (isLead(record) && member.id !== taskId && since != null)
+        this.options.tasks.note(member.id, "went to the backlog with its team lead", {
+          news: false,
+          data: { [WITH_LEAD_NOTE]: withLeadMark(taskId, since) },
+        });
       // A crewmate that waited at its own amount was stopped with its lead: that question is over.
       if (isLead(record) && member.id !== taskId && facts.store.clearHold(member.id))
         this.host.takeDown(costCardId(member.id), "obsolete");

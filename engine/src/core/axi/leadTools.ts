@@ -9,6 +9,8 @@ export const LEAD_TOOLS = {
   stop: "stop_crewmate",
   close: "close_crewmate",
   merge: "merge_crewmate",
+  answerCard: "answer_card",
+  raiseCard: "raise_card",
   crew: "my_crew",
   tellFirstmate: "tell_first_mate",
 } as const;

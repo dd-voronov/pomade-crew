@@ -34,7 +34,6 @@ import type { CompletionOffer, TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { type AskEnding, askEndingOf } from "./askEnding";
 import { BuildRows } from "./buildRows";
-import { plainWords } from "../axi/captainCommands";
 import { CaptainHalts } from "./captainHalts";
 import { CaptainOverrides } from "./captainOverrides";
 import { CardActions } from "./cardActions";
@@ -68,6 +67,7 @@ import { InPlaceWork } from "./inPlaceWork";
 import { TaskIntake } from "./intake";
 import { IntegrationAsks } from "./integrationAsks";
 import { oldestBoundJob } from "./jobWakes";
+import { LeadCards } from "./leadCards";
 import { endWithLeads } from "./leadCrew";
 import { mergeHold, standingAuthorization } from "./mergeAuthorization";
 import { MergeDirections } from "./mergeDirections";
@@ -167,6 +167,7 @@ export class CrewSupervisor {
   readonly costLimits: CostLimits;
   /** The turns the captain's own pause or stop ends (`RestartHold`). */
   readonly halts: CaptainHalts;
+  readonly leadCards: LeadCards;
   /** The crew a restart or an update cut, watched until each carries on or stops. */
   private readonly restarts: RestartWatch;
   private readonly placedSessions: CrewSessionPlacement;
@@ -359,6 +360,9 @@ export class CrewSupervisor {
       get halts() {
         return supervisor.halts;
       },
+      get leadCards() {
+        return supervisor.leadCards;
+      },
       get overrides() {
         return supervisor.overrides;
       },
@@ -424,6 +428,7 @@ export class CrewSupervisor {
       this.placedLetGo(taskId, held),
     );
     this.halts = new CaptainHalts(core);
+    this.leadCards = new LeadCards(core);
     this.costLimits = new CostLimits(options, {
       now: this.now,
       runtimes: () => this.tasks.values(),
@@ -473,8 +478,8 @@ export class CrewSupervisor {
       mergeBehind: (card) => this.cardActions.merges.mergeBehind(card),
       mergeFellBehind: (cardId, behind) => this.mergeFellBehind(cardId, behind),
       holdsUntilMerge: (card) => this.storyNotes.holdsUntilMerge(card),
-      leadDecides: (card) => leadDecides(options.tasks, card),
-      tellLead: (card, asked) => this.tellLeadOfMerge(card, asked),
+      leadDecides: (card, isCaptains) => leadDecides(options.tasks, card, isCaptains),
+      tellLead: (card, asked) => this.tellLeadOfCard(card, asked),
       reworkHold: (card) =>
         reworkHold(card, {
           now: this.now,
@@ -1021,31 +1026,15 @@ export class CrewSupervisor {
     return row;
   }
 
-  /** Merge cards of a lead's crew that a start found ready before anyone could be told. */
+  /** Cards of a lead's crew that a start found ready before anyone could be told. */
   private untold: Card[] | undefined = [];
 
-  /** A crewmate's change is ready to merge: its team lead hears of it, once for each version the card shows. */
-  private tellLeadOfMerge(card: Card, asked = false): void {
+  /** A crewmate's card waits for its team lead, which hears of it once for each version the card shows. */
+  private tellLeadOfCard(card: Card, asked = false): void {
     if (this.untold) return void this.untold.push(card);
     const record = card.taskId ? this.options.tasks.get(card.taskId) : undefined;
     if (!record) return;
-    const at = this.now();
-    this.hooks.notifyOp(
-      {
-        facts: {
-          kind: "crew-merge-ready",
-          task: { id: record.id, key: record.key || record.id, title: record.title },
-          title: card.title,
-          // The story as its crewmate wrote it, without the facts the host adds for the captain.
-          text: plainWords(card.body.split('<div class="inf-facts"')[0] ?? ""),
-          branch: record.branch ?? "",
-          ...(asked ? { asked: at } : {}),
-        },
-        once: `crew-merge:${card.id}:${card.offerId ?? ""}${asked ? `:${at}` : ""}`,
-      },
-      "agent",
-      record.id,
-    );
+    this.hooks.notifyOp(this.leadCards.told(card, record, asked), "agent", record.id);
   }
 
   private deliverToLead(leadId: string): void {
@@ -1084,7 +1073,7 @@ export class CrewSupervisor {
       this.crewsEnd.atStart();
       const ready = this.untold ?? [];
       this.untold = undefined;
-      for (const card of ready) this.tellLeadOfMerge(card);
+      for (const card of ready) this.tellLeadOfCard(card);
       this.settling.settle.resumePendingSettles();
       this.settling.kept.resumeMergeAuthorizations();
       // A direction revised or retired while the app was closed ends the

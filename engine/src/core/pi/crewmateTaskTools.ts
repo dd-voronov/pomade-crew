@@ -36,9 +36,11 @@ import {
 import { GENERATE_IMAGE_TOOL } from "./generateImageTool";
 import { READER_USE_INTEGRATION_TOOL, readerIntegrationsToolFor } from "./integrationTools";
 import {
+  ANSWER_CARD_TOOL,
   CLOSE_CREWMATE_TOOL,
   MERGE_CREWMATE_TOOL,
   MY_CREW_TOOL,
+  RAISE_CARD_TOOL,
   START_CREWMATE_TOOL,
   STOP_CREWMATE_TOOL,
   TELL_FIRST_MATE_TOOL,
@@ -754,6 +756,8 @@ function buildCrewmateTools(mode: AppToolWordsMode) {
     STOP_CREWMATE_TOOL,
     CLOSE_CREWMATE_TOOL,
     MERGE_CREWMATE_TOOL,
+    ANSWER_CARD_TOOL,
+    RAISE_CARD_TOOL,
     MY_CREW_TOOL,
     TELL_FIRST_MATE_TOOL,
   ] as const satisfies readonly CrewmateTool[];
@@ -785,6 +789,8 @@ export const HOME_ONLY_TOOLS = {
   stop_crewmate: LEADS_AT_HOME,
   close_crewmate: LEADS_AT_HOME,
   merge_crewmate: LEADS_AT_HOME,
+  answer_card: LEADS_AT_HOME,
+  raise_card: LEADS_AT_HOME,
   my_crew: LEADS_AT_HOME,
   tell_first_mate: LEADS_AT_HOME,
 } as const satisfies Partial<Record<CrewmateToolName, string>>;

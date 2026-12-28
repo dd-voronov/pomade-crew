@@ -301,6 +301,8 @@ export class CrewSteer {
       files?: readonly MessageFile[];
       /** Non-text or >5 MB kept files and file references attached to the message. */
       attachedFiles?: readonly MessageFile[];
+      /** A team lead writes to one of its own crew, so it hears no copy of it. */
+      lead?: true;
       /** The captain's messages a first mate steer names, which its record accepts on the task. */
       asks?: readonly string[];
       /** How many of those messages' pictures were left out because their saved copy could not be read. */
@@ -387,7 +389,7 @@ export class CrewSteer {
     }
   }
 
-  private sendSteer(
+  private async sendSteer(
     taskId: string,
     message: WakeBody,
     actor: "firstmate" | "captain",
@@ -399,7 +401,10 @@ export class CrewSteer {
     // A steer answers a lane stuck at its provider: what it kept goes again
     // with the new words (docs/inbox.md, "Stuck at its provider").
     // Only the captain's answers a lane that waits for them (`CrewFacts.ownerHold`).
-    if (actor === "captain") this.core.facts.captainActed(taskId);
+    if (actor === "captain") {
+      this.core.facts.captainActed(taskId);
+      this.core.leadCards.leavesBacklog(taskId);
+    }
     if (actor === "captain" || !this.core.facts.ownerHold(taskId))
       this.core.options.inbox.unstick(taskId);
     const steer: SteerSource = {
@@ -414,7 +419,7 @@ export class CrewSteer {
         ? { named: { asks: source.asks, ...(source.gone ? { gone: source.gone } : {}) } }
         : {}),
     };
-    return this.steerInternal(
+    const delivery = await this.steerInternal(
       taskId,
       message,
       steer,
@@ -426,6 +431,8 @@ export class CrewSteer {
       onHeld,
       source.attachedFiles,
     );
+    if (!source.lead) this.core.leadCards.heard(taskId, message, actor);
+    return delivery;
   }
 
   /**
@@ -1719,6 +1726,7 @@ export class CrewSteer {
         decision: null,
         ...also,
       });
+      if (!also.switching) this.core.leadCards.stopped(taskId);
       return { ok: true };
     } catch (caught) {
       return { ok: false, text: caught instanceof Error ? caught.message : String(caught) };

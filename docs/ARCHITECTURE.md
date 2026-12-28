@@ -242,6 +242,8 @@ the group's `crew-restart.json`; the engine asks it before it starts anything (p
   ends by itself. With a whole group held, what its first mate still files is held too.
 
 What holds a crewmate holds its program and the parts too, and lets them go with it; a part of one can be sent on by itself.
+What holds a team lead holds its crew the same way, but for a crewmate that the Owner paused or stopped by itself: that one stays
+(`own` in `crew-restart.json`). The lead reads that it and its crew were held as it goes on (`lead-halted`), and what it files in its last step waits with it.
 
 Each of the three methods is for all groups, one group (`groupId`), or one crewmate or first mate (`lane`, a task's id or
 `firstmate`):
@@ -650,13 +652,24 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   - Who stands above a task is asked in one place, `STANDS_UNDER` in `storage/taskChain.ts`: its parent, or the task that started its
     program. The cost limit, Pause, Stop, Continue and the routing of news all read it, so holding a lead holds its crew, their
     programs and the parts. There is one level: a lead has no lead under it.
-  - Its seven tools (`docs/engine-tools.md`) are bound for a lead alone and reach only its own crew. None waits: a lead ends its turn, which frees its
+  - Its nine tools (`docs/engine-tools.md`) are bound for a lead alone and reach only its own crew. None waits: a lead ends its turn, which frees its
     place, and a report wakes it.
   - Every wake about a task of its crew goes to the lead, in words that name only the lead's tools (`leadWords.ts`), and to the
-    first mate when the lead has closed. What the Owner decided on a card of the first mate's stays with the first mate. Cards of the crew go to the Owner, but for merge cards.
+    first mate when the lead has closed. What the Owner decided on a card of the first mate's stays with the first mate.
+  - What its crew asks and shows waits for the lead (`leadDecides` in `chain.ts`, `forLead` in `cardStage.ts`) and is on no stack, badge
+    or notice of the Owner's, nor among the closed cards. `leadCards.ts` (patch `H127`) has what becomes of it: `answer_card` closes the card
+    with the lead's own answer, which is never the Owner's word, and `raise_card` puts it on the Owner's stack as the crewmate's card, with the
+    lead's note first in its thread. A raised card stays the Owner's for as long as it is open: a note on the task's timeline says so. The
+    Owner's answer goes to the crewmate.
+  - A consent, a page to take over, steps only a person can do, and the engine's own cards about costs, a stuck crewmate or a sign-in never wait for a lead.
+  - A question goes to the Owner by itself when the lead has left it for 30 minutes and is neither at work nor held, and any card of the crew when
+    the lead has closed. What is held is worked out anew at each start.
+  - What the Owner or the first mate writes to a crewmate, the Owner's answer on its card and the Owner's Stop reach its lead in the same words.
+  - A follow-up that its crew files is in `my_crew`, and the lead may close it; what it leaves is the first mate's once the lead is done.
+  - "Stop here" on the lead's cost card moves the crew to the backlog with it, and what sends the lead on brings back those that went with it.
   - Its crew works from the lead's branch: each task starts from what is committed there, and `into` names it (`leadFiling.ts`), whoever
     filed the task. A crewmate that the lead starts with `changes` changes files; any other only answers. The crew's project is the lead's.
-  - A crewmate's merge card is held off the Owner's desk (`forLead` in `cardStage.ts`) and wakes the lead as the crewmate's turn ends, once for each version. Only the lead's
+  - A crewmate's merge card never goes to the Owner. It wakes the lead as the crewmate's turn ends, once for each version. Only the lead's
     `merge_crewmate` takes it into the branch: `mergeGate` (`settleRefusals.ts`) refuses everyone else, the Owner's own press among them, and any
     other goal. The lead's own merge follows the rules of any task, and waits while a crewmate's is under way.
   - The merge is made in the lead's working copy (`workspace/leadCopyLand.ts`): first in the repository, so a conflict touches no file, then the
@@ -807,7 +820,7 @@ which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
 which Crew's card then names. `lead` has a team lead start two crewmates at a limit of one agent, quits in the middle, and looks that
 both reports reach the lead and none the first mate; then a lead merges the changes of two crewmates, one after a conflict, and the
-Owner's Merge brings both to main. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
+Owner's Merge brings both to main; and a third lead answers one question of its crewmate and passes one on to the Owner. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
 restart in the middle, and stops another program, started with no question, at the cost limit of its task; after the quit and after the stop it looks for the parts'
 `claude` by their process ids. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs

@@ -21,7 +21,7 @@ export type StageHold = {
   answering?: true;
   /** A story note held for its task's merge, not its author (INF-2533). */
   forMerge?: true;
-  /** The merge card of a team lead's crewmate: the lead decides it, so it never reaches the captain; `asked` once the lead tried to merge while its crewmate was at work. */
+  /** A card of a team lead's crewmate that waits for the lead, not the captain; `asked` once the lead tried to merge while its crewmate was at work. */
   forLead?: true | "asked";
   /**
    * A reworked merge card held until its new version's checks end
@@ -75,6 +75,11 @@ export class CardStage {
   /** The merge cards held for their new version's checks. */
   forChecks(): string[] {
     return [...this.holds].filter(([, hold]) => hold.forChecks).map(([id]) => id);
+  }
+
+  /** The cards held for a team lead. */
+  forLead(): string[] {
+    return [...this.holds].filter(([, hold]) => hold.forLead).map(([id]) => id);
   }
 
   /** The story notes held for their task's merge. */

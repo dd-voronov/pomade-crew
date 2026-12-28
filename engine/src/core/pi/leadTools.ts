@@ -127,6 +127,55 @@ export const MERGE_CREWMATE_TOOL = crewmateTool({
     })),
 });
 
+const CARD = Type.String({ description: "The card, by the id you were told." });
+
+export const ANSWER_CARD_TOOL = crewmateTool({
+  name: LEAD_TOOLS.answerCard,
+  label: "Answer card",
+  description:
+    "Answer a card of your crew that waits for you, with one of its choices, in words, or both. The crewmate goes on with your answer, and the card is closed. It is your word, never the captain's.",
+  parameters: Type.Object({
+    card: CARD,
+    choice: Type.Optional(Type.String({ description: "One of its choices, by its id." })),
+    words: Type.Optional(
+      Type.String({ description: "What the crewmate should know beside the choice, or your whole answer." }),
+    ),
+  }),
+  bind: ({ lead }) =>
+    lead &&
+    (async (params, signal) => ({
+      text: await callWithSignal(
+        lead.answerCard,
+        [
+          {
+            card: params.card,
+            ...(params.choice !== undefined ? { choice: params.choice } : {}),
+            ...(params.words !== undefined ? { words: params.words } : {}),
+          },
+        ],
+        signal,
+      ),
+    })),
+});
+
+export const RAISE_CARD_TOOL = crewmateTool({
+  name: LEAD_TOOLS.raiseCard,
+  label: "Raise card",
+  description:
+    "Put a card of your crew before the captain, when only they can answer it: the product, its look, the scope, money, anything that can't be undone. It stays the crewmate's card: the captain's answer goes to the crewmate, and you hear it too. It can't be taken back.",
+  parameters: Type.Object({
+    card: CARD,
+    note: Type.String({
+      description: "What the captain should know to decide, in plain words: what it is part of, and what you would choose.",
+    }),
+  }),
+  bind: ({ lead }) =>
+    lead &&
+    (async (params, signal) => ({
+      text: await callWithSignal(lead.raiseCard, [{ card: params.card, note: params.note }], signal),
+    })),
+});
+
 export const MY_CREW_TOOL = crewmateTool({
   name: LEAD_TOOLS.crew,
   label: "My crew",

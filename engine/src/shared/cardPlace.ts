@@ -101,7 +101,7 @@ function waitWords(wait: CardWait, key: (taskId: string) => string): string {
     case "merge":
       return "its task's merge has a result, as a story note of a task that merges on its own";
     case "lead":
-      return "it is no longer for the team lead alone, who decides this merge";
+      return "its team lead answers it or passes it on";
     case "answer":
       return "its author answers the captain's reply";
     case "close-out":

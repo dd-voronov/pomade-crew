@@ -34,6 +34,8 @@ export const TOOL_WORDS: Readonly<Record<string, string>> = {
   stop_crewmate: "stops one of its crew in its turn",
   close_crewmate: "closes a task of its crew",
   merge_crewmate: "merges the change of one of its crew into its own branch, never into main",
+  answer_card: "answers the card of one of its crew that waits for it",
+  raise_card: "puts the card of one of its crew before the Owner, with a note of its own",
   my_crew: "reads how its crew stands",
   tell_first_mate: "writes to the first mate in the middle of its work",
   prepare_change: "writes what its change is about",

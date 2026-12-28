@@ -47,7 +47,7 @@ import type { TerminalStepRefusal, TerminalSteps } from "../terminalStep/termina
 import { askedAgain } from "./answerDelivery";
 import { CardChoiceUnavailableError } from "./cardActions";
 import { cardQuestionHolds, unreadFirstmateChoices } from "./cardHeldStart";
-import { leadOf } from "./chain";
+import { crewInBacklogWith, isLead, leadOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 import type { InterruptSource } from "./crewRuntime";
 import type { PluginConsentHandler, ProjectSetupHandler } from "./crewSupervisorOptions";
@@ -831,6 +831,7 @@ export class HostOps {
    * backlog, and its crewmate hears everything that waited on its lane,
    * with one line that it left, in the same conversation. A first mate's
    * start names what it rested on (`basis`), on the record and in that line.
+   * The crew that went to the backlog with a team lead leaves with it.
    */
   startFromBacklog(
     record: TaskRecord,
@@ -839,8 +840,10 @@ export class HostOps {
     panel?: string,
     handle = `${record.key || record.id} "${record.title}"`,
     basis?: BacklogStart,
+    /** It leaves with its team lead: a pause of the captain's on this one alone stands. */
+    isWithLead = false,
   ): string {
-    if (actor === "captain" && this.core.options.restartHold) {
+    if (actor === "captain" && !isWithLead && this.core.options.restartHold) {
       this.core.facts.captainActed(record.id);
       this.core.options.inbox.unstick(record.id);
     }
@@ -878,6 +881,9 @@ export class HostOps {
             // The row is durable; the tick sweep retries the resume.
           });
     }
+    if (isLead(record))
+      for (const member of crewInBacklogWith(this.core.options.tasks, record.id))
+        this.startFromBacklog(member, actor, undefined, undefined, undefined, undefined, true);
     this.core.facts.broadcastCrewCounts();
     this.core.intake.graphChanged();
     if (crashHeld)

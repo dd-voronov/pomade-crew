@@ -19,6 +19,8 @@ export function closedCards(
   taskOf: (taskId: string) => TaskRecord | undefined,
   /** Where its work came from: the core adds it to the cards on the stage alone. */
   askedAbout: (card: Card) => CardAsked | undefined,
+  /** Whether a team lead stands above its task: what the lead settled by itself the Owner never had. */
+  isUnderLead: (taskId: string) => boolean,
 ): Omit<EngineCards, "sent"> {
   const cards = new CardStore(db);
   const inbox = new InboxStore(db);
@@ -49,6 +51,30 @@ export function closedCards(
     return delivery?.mergedSha ? { is: "merged", sha: delivery.mergedSha } : undefined;
   };
 
+  const isLeadsOwn = (card: Card): boolean =>
+    card.author === "crewmate" &&
+    card.taskId !== undefined &&
+    card.lifecycleId !== undefined &&
+    isUnderLead(card.taskId) &&
+    cards.lastAvailableOffer(card.id, card.lifecycleId) === undefined;
+
+  /** The newest closed cards that the Owner had. */
+  const newestClosed = (limit: number): { id: string; at: number; card: Card }[] => {
+    const page = db.prepare(
+      "SELECT id, resolved_at AS at FROM cards WHERE resolved_at IS NOT NULL AND ended_json IS NULL ORDER BY resolved_at DESC, id LIMIT ? OFFSET ?",
+    );
+    const found: { id: string; at: number; card: Card }[] = [];
+    for (let from = 0; found.length < limit; from += limit) {
+      const rows = page.all(limit, from) as { id: string; at: number }[];
+      for (const row of rows) {
+        const card = cards.get(row.id);
+        if (card && !isLeadsOwn(card)) found.push({ ...row, card });
+      }
+      if (rows.length < limit) break;
+    }
+    return found.slice(0, limit);
+  };
+
   return {
     taskOf: (id) => {
       const task = taskOf(id);
@@ -63,26 +89,16 @@ export function closedCards(
       );
     },
     closed: (limit) =>
-      (
-        db
-          .prepare(
-            "SELECT id, resolved_at AS at FROM cards WHERE resolved_at IS NOT NULL AND ended_json IS NULL ORDER BY resolved_at DESC, id LIMIT ?",
-          )
-          .all(limit) as { id: string; at: number }[]
-      ).flatMap(({ id, at }): EngineClosedCard[] => {
-        const card = cards.get(id);
-        if (!card) return [];
+      newestClosed(limit).map(({ id, at, card }): EngineClosedCard => {
         const chosen = cards.chosenAction(id);
         const merge = mergeOf(card, chosen);
-        return [
-          {
-            id,
-            at,
-            unheard: isUnheard(card),
-            ...(chosen === PAGE_RETURNED ? { pageReturned: true as const } : {}),
-            ...(merge ? { merge } : {}),
-          },
-        ];
+        return {
+          id,
+          at,
+          unheard: isUnheard(card),
+          ...(chosen === PAGE_RETURNED ? { pageReturned: true as const } : {}),
+          ...(merge ? { merge } : {}),
+        };
       }),
     whole: (id) => {
       const card = cards.get(id);

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { hostPrograms } from "@core/hostPrograms";
 import { nameReadOnlyFolders } from "@core/workspace/readOnlyFolders";
 import { type Core, startCore } from "@core/index";
+import { everUnderLead } from "@core/orchestrator/chain";
 import { OwnCore } from "@core/ownCore";
 import { onStage } from "@shared/cards";
 import { followHourCycle } from "@shared/i18n/format";
@@ -131,6 +132,7 @@ export const startEngine: StartEngine = async ({
     services.recordDatabase,
     (id) => services.tasks.get(id),
     (card) => services.supervisor.cards.askedAbout(card),
+    (taskId) => everUnderLead(services.tasks, taskId),
   );
   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {

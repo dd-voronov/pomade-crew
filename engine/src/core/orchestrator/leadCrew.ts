@@ -1,3 +1,4 @@
+import { mergeActionsOf } from "@shared/mergeHeld";
 import { isAnswerKind } from "@shared/routingPolicy";
 import { LEAD_TOOLS } from "../axi/leadTools";
 import { NOTHING_SPAWNED } from "../pi/crewTools";
@@ -41,6 +42,8 @@ export class LeadCrew {
       stop: (input) => this.stop(task.id, input),
       close: (input) => this.close(task.id, input),
       merge: (input) => this.merge(task.id, input),
+      answerCard: (input) => this.core.leadCards.answer(this.lead(task.id), input),
+      raiseCard: (input) => this.core.leadCards.raise(this.lead(task.id), input),
       crew: () => this.crew(task.id),
       tellFirstmate: (input) => this.tellFirstmate(task, input),
     };
@@ -55,6 +58,17 @@ export class LeadCrew {
         `Nothing was done. "${ref}" is no task of your crew; ${LEAD_TOOLS.crew} lists them.`,
       );
     return record;
+  }
+
+  /** Follow-ups its crew or the lead itself filed, and nobody started: the lead's to judge while it leads. */
+  private filings(leadId: string): { record: TaskRecord; from: TaskRecord }[] {
+    const { tasks } = this.core.options;
+    return tasks.listOpen().flatMap((record) => {
+      if (record.startedAt != null) return [];
+      const from = tasks.crewFilingOrigin(record.id);
+      const isMine = from && (from.id === leadId || leadOf(tasks, from.id)?.id === leadId);
+      return isMine ? [{ record, from }] : [];
+    });
   }
 
   private lead(leadId: string): TaskRecord {
@@ -189,6 +203,7 @@ export class LeadCrew {
     await this.core.steer.steerCrewmate(record.id, text, "firstmate", {
       via: "tool",
       behind: true,
+      lead: true,
     });
     this.note(record, lead, "a message from its team lead");
     // i18n-exempt: served to a team lead's model
@@ -216,7 +231,10 @@ export class LeadCrew {
     input: { task: string; reason: string; confirm?: boolean },
   ): Promise<string> {
     this.lead(leadId);
-    const record = this.mine(leadId, input.task);
+    const named = this.core.options.tasks.resolve(input.task.trim());
+    const record =
+      this.filings(leadId).find((filing) => filing.record.id === named?.id)?.record ??
+      this.mine(leadId, input.task);
     const reason = input.reason.trim();
     // i18n-exempt: served to a team lead's model
     if (!reason) return "Nothing was closed. Say why in reason, in a few words.";
@@ -254,10 +272,25 @@ export class LeadCrew {
     // i18n-exempt: served to a team lead's model
     if (this.core.tasks.get(record.id)?.turn.busy) return "is at work";
     if (this.mergeCard(record)) return `has a change that is not merged; ${LEAD_TOOLS.merge} takes it into your branch`;
+    if (this.waitingCard(record)) return `has a card that waits for you; ${LEAD_TOOLS.answerCard} answers it`;
     if (this.core.cards.snapshot().some((card) => card.taskId === record.id && card.actions.length > 0))
       return "has a card up that waits for the captain";
     const open = this.core.options.tasks.graph.closeRefusal(record.id);
     return open ? `has open tasks under it, ${open.tasks.map((task) => task.key).join(", ")}` : undefined;
+  }
+
+  /** A question of a crewmate that waits for its lead. */
+  private waitingCard(record: TaskRecord): { id: string; title: string } | undefined {
+    const { cards } = this.core;
+    return cards
+      .heldForLeads()
+      .find(
+        (card) =>
+          card.taskId === record.id &&
+          card.actions.length > 0 &&
+          mergeActionsOf(card).length === 0 &&
+          cards.isHeldForLead(card.id),
+      );
   }
 
   private crew(leadId: string): string {
@@ -265,11 +298,13 @@ export class LeadCrew {
     const { tasks } = this.core.options;
     const live = new Map(this.core.facts.crewStatus().map((entry) => [entry.taskId, entry]));
     const members = crewOf(tasks, leadId).filter((record) => !record.shape?.program_part);
+    const filings = this.filings(leadId);
     // i18n-exempt: served to a team lead's model
-    if (members.length === 0) return `You have no crew yet; ${LEAD_TOOLS.start} starts a crewmate.`;
+    if (members.length === 0 && filings.length === 0) return `You have no crew yet; ${LEAD_TOOLS.start} starts a crewmate.`;
     const shown = members.map((record) => {
       const now = TaskService.isClosed(record) ? undefined : live.get(record.id);
       const card = TaskService.isClosed(record) ? undefined : this.mergeCard(record);
+      const asks = TaskService.isClosed(record) ? undefined : this.waitingCard(record);
       return {
         task: record.key || record.id,
         title: record.title,
@@ -278,10 +313,17 @@ export class LeadCrew {
         ...(now?.crewmate ? { crewmate: now.crewmate } : {}),
         ...(now?.gate ? { waits: now.gate } : {}),
         ...(card ? { mergeCard: card.isBehind ? "shows an older version" : "waits for you", branch: record.branch } : {}),
+        ...(asks ? { asksYou: asks.title, card: asks.id } : {}),
         ...(now?.lastReport ? { lastReport: now.lastReport } : {}),
       };
     });
-    return JSON.stringify(shown, null, 2);
+    const filed = filings.map(({ record, from }) => ({
+      task: record.key || record.id,
+      title: record.title,
+      status: "a follow-up, not started",
+      filedBy: from.key || from.id,
+    }));
+    return JSON.stringify([...shown, ...filed], null, 2);
   }
 
   private tellFirstmate(task: TaskRuntime, input: { text: string }): string {

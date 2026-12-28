@@ -82,6 +82,31 @@ export function leadCopyFor(tasks: TaskService, record: TaskRecord): LeadCopy | 
   return { branch: into, dir: lead.worktreeDir };
 }
 
+/** What of a crewmate's timeline says that it went to the backlog with its team lead, in that one move. */
+export const WITH_LEAD_NOTE = "backlogWithLead";
+
+export const withLeadMark = (leadId: string, backlogSince: number): string => `${leadId}@${backlogSince}`;
+
+/** A lead's crew that went to the backlog with it and is there since: it leaves with it too. */
+export function crewInBacklogWith(tasks: TaskService, leadId: string): TaskRecord[] {
+  return crewOf(tasks, leadId).filter(
+    (member) =>
+      member.status === "active" &&
+      member.backlogSince != null &&
+      tasks.hasNoteWith(member.id, WITH_LEAD_NOTE, withLeadMark(leadId, member.backlogSince)),
+  );
+}
+
+/** Whether a team lead stands above the task, open or closed. */
+export function everUnderLead(tasks: TaskService, taskId: string): boolean {
+  const seen = new Set([taskId]);
+  for (let above = tasks.above(taskId); above && !seen.has(above.id); above = tasks.above(above.id)) {
+    if (isLead(above)) return true;
+    seen.add(above.id);
+  }
+  return false;
+}
+
 /** What the workspace asks of team leads' branches (`WorkspaceServiceOptions.leads`). */
 export function leadBranches(tasks: () => TaskService): LeadBranches {
   return {
@@ -111,12 +136,32 @@ export function halfMergedInto(tasks: TaskService, lead: TaskRecord): TaskRecord
   );
 }
 
-/** Whether this is the merge card of a crewmate of a team lead: a decision of the lead's, never the captain's. */
-export function leadDecides(tasks: TaskService, card: Card): boolean {
+/**
+ * Whether a card of a team lead's crewmate is the lead's to answer. A merge
+ * into the lead's branch always is. Any other card is, unless it was before
+ * the captain already in this showing (`isCaptains`), or only the captain's
+ * own press can answer it.
+ */
+export function leadDecides(tasks: TaskService, card: Card, isCaptains: () => boolean): boolean {
+  if (card.author !== "crewmate" || !card.taskId || !leadOf(tasks, card.taskId)) return false;
+  return mergeActionsOf(card).length > 0 || !(needsCaptain(tasks, card) || isCaptains());
+}
+
+/**
+ * Whether the card asks for what no agent may give: a consent the app keeps
+ * as the captain's own, a step only they can do, or a button the app carries
+ * out, such as taking over a page or sending a kept write.
+ */
+function needsCaptain(tasks: TaskService, card: Card): boolean {
+  const delivery = card.taskId ? tasks.get(card.taskId)?.delivery : undefined;
   return (
-    card.author === "crewmate" &&
-    card.taskId !== undefined &&
-    mergeActionsOf(card).length > 0 &&
-    leadOf(tasks, card.taskId) !== undefined
+    card.actions.some((action) => action.effect !== undefined) ||
+    Boolean(card.requiredActions?.length) ||
+    (card.attachment?.kind === "browser" && card.attachment.handoff === true) ||
+    Boolean(delivery?.captainAction) ||
+    delivery?.allowanceOffers?.some((offer) => offer.card === card.id) === true ||
+    delivery?.liveValidation?.permissions.some(
+      (item) => item.state === "requested" && item.decision?.card === card.id,
+    ) === true
   );
 }

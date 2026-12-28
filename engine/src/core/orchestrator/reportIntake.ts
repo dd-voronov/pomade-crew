@@ -50,6 +50,7 @@ import { checkDocuments, documentsUnsaid } from "./briefDocuments";
 import { cardEmitter, crewmateCardId } from "./cardEmit";
 import { lineWriterWords } from "./cardMutationText";
 import type { CardService } from "./cardService";
+import { leadOf } from "./chain";
 import { checkedOutHead, otherCheckedOutBranch } from "./checkedOutHead";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
@@ -598,6 +599,7 @@ export class ReportIntake {
     this.host.noteTaskActivity(task);
     if (responseReceipts.length) this.host.pokeInbox();
     const receipt = ["Reported."];
+    const isOfCrew = leadOf(this.options.tasks, task.id) !== undefined;
     const cut = wholeAsksReceipt(
       declaration?.whole,
       this.options.tasks.get(task.id)?.key || task.id,
@@ -612,7 +614,9 @@ export class ReportIntake {
       );
     if (declaration?.wait) {
       receipt.push(
-        "Your task now waits on the captain: nothing nudges you, and you hear when they act or you are steered.",
+        isOfCrew
+          ? "Your task now waits for an answer: your team lead gives it, or passes your card on to the captain. Nothing nudges you, and you hear it either way."
+          : "Your task now waits on the captain: nothing nudges you, and you hear when they act or you are steered.",
       );
       const named = declared?.wait?.cardId?.trim();
       if (named && !declaration.wait.cardId)
@@ -624,6 +628,7 @@ export class ReportIntake {
           // This report closes out its writer immediately after producing the receipt.
           return (
             keepsCaptainTurn(place) ||
+            (place?.place === "waiting" && place.wait.for === "lead") ||
             (place?.place === "waiting" &&
               place.wait.for === "close-out" &&
               place.wait.writer.kind === "crewmate" &&
@@ -632,7 +637,9 @@ export class ReportIntake {
         })
       ) {
         receipt.push(
-          "No card of yours is up, so the first mate is woken to ask them unless one is up when this turn ends.",
+          isOfCrew
+            ? "No card of yours is up, so your team lead is woken for it unless one is up when this turn ends."
+            : "No card of yours is up, so the first mate is woken to ask them unless one is up when this turn ends.",
         );
       }
     }
@@ -661,7 +668,9 @@ export class ReportIntake {
       );
     } else if (declaration?.finished && this.host.cards.answerNoteForTask(task.id)) {
       receipt.push(
-        "Your saved answer still waits for the captain's Done on its note or record. This report does not close it, and the first mate reads a finish once, not after every reply; putting it away is not an acknowledgement.",
+        isOfCrew
+          ? "Your team lead has your answer with this report, and closes your task when it needs nothing more of you."
+          : "Your saved answer still waits for the captain's Done on its note or record. This report does not close it, and the first mate reads a finish once, not after every reply; putting it away is not an acknowledgement.",
       );
     } else if (
       declaration?.finished &&
@@ -679,7 +688,9 @@ export class ReportIntake {
       const decision = open.some((card) => cardWord(card) === "decision");
       // i18n-exempt: a receipt served to the crewmate's model, never shown to a person
       receipt.push(
-        `${reviewers ? "A card about your task is still open, so finished does not close your task while it is up." : decision ? "A card of yours is still open, so finished does not close your task while it is up." : "A card of yours is still open, so finished does not close your task while it is up; the first mate reads a finish once, not after every reply."} ${ORDINARY_NOTE_READ_ACK} When the captain reads your note, the first mate is woken to close your task and no new turn starts for you. A decision waits for its choice; Done receipts a marked answer note or its record.`,
+        isOfCrew
+          ? "A card of yours is still open, so finished does not close your task while it is up. Your team lead reads your report, and closes your task when it needs nothing more of you."
+          : `${reviewers ? "A card about your task is still open, so finished does not close your task while it is up." : decision ? "A card of yours is still open, so finished does not close your task while it is up." : "A card of yours is still open, so finished does not close your task while it is up; the first mate reads a finish once, not after every reply."} ${ORDINARY_NOTE_READ_ACK} When the captain reads your note, the first mate is woken to close your task and no new turn starts for you. A decision waits for its choice; Done receipts a marked answer note or its record.`,
       );
     } else if (declaration?.finished) {
       receipt.push("The first mate hears it when this turn ends and closes your task.");

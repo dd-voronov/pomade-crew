@@ -14,6 +14,8 @@ type Wait = {
   as?: LaneHeld;
   /** The Owner chose this one by itself, so Continue for all leaves it. */
   alone?: true;
+  /** One of a team lead's crew, which the Owner chose by itself: its lead's Continue leaves it. */
+  own?: true;
 };
 type Kept = {
   pomadeRun: string;
@@ -40,7 +42,7 @@ function read(file: string): Kept | undefined {
     if (typeof pomadeRun !== "string" || typeof waiting !== "object" || waiting === null) return undefined;
     const waits = Object.entries(waiting as Record<string, Partial<Record<keyof Wait, unknown>> | null>).map(([lane, wait]): [string, Wait] => {
       const as = heldOf(wait?.as);
-      return [lane, { ...(as ? { as } : {}), ...(wait?.alone === true ? { alone: true } : {}) }];
+      return [lane, { ...(as ? { as } : {}), ...(wait?.alone === true ? { alone: true } : {}), ...(wait?.own === true ? { own: true } : {}) }];
     });
     const whole = heldOf(group);
     return { pomadeRun, waiting: Object.fromEntries(waits), ...(whole ? { group: whole } : {}) };
@@ -77,7 +79,9 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
     return waiting.get(lane);
   };
   const release = (lane: string): void => {
-    const held = [lane, ...(engine?.under(lane) ?? [])].filter((each) => waitOf(each));
+    const under = engine?.under(lane) ?? [];
+    const stays = new Set(under.filter((each) => waitOf(each)?.own).flatMap((each) => [each, ...(engine?.under(each) ?? [])]));
+    const held = [lane, ...under].filter((each) => waitOf(each) && !stays.has(each));
     if (held.length === 0) return;
     for (const each of held) waiting.delete(each);
     // A first mate at work again may start crewmates.
@@ -117,14 +121,14 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
       };
       const chosen = lane === undefined ? lanes : [lane, ...(engine?.under(lane) ?? [])];
       const changed = chosen.filter(goes);
-      for (const each of changed) waiting.set(each, { as, ...(lane !== undefined || waiting.get(each)?.alone ? { alone: true } : {}) });
+      for (const each of changed) waiting.set(each, { ...waiting.get(each), as, ...(lane !== undefined ? { alone: true } : {}) });
       if (lane === undefined) {
         group = group === "stopped" ? group : as;
         known = new Set(lanes);
       } else {
         for (const each of chosen) {
           const wait = waiting.get(each);
-          if (wait) waiting.set(each, { ...wait, alone: true });
+          if (wait) waiting.set(each, { ...wait, alone: true, ...(each === lane && engine?.ofCrew(lane) ? { own: true } : {}) });
         }
       }
       save();

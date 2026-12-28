@@ -70,6 +70,8 @@ export function crewmateToolDelegate(): Required<
       stop: answer("lead.stop", "stopped"),
       close: answer("lead.close", "closed"),
       merge: answer("lead.merge", "merged"),
+      answerCard: answer("lead.answerCard", "answered"),
+      raiseCard: answer("lead.raiseCard", "raised"),
       crew: () => answer("lead.crew", "no crew")(),
       tellFirstmate: answer("lead.tellFirstmate", "told"),
     },

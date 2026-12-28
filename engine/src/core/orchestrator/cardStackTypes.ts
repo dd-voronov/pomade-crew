@@ -77,8 +77,11 @@ export type CardServiceHost = {
    * has not merged. Read from typed facts, never the card's words.
    */
   holdsUntilMerge?(card: Card): boolean;
-  /** Whether this is the merge card of a team lead's crewmate, which the lead answers with a merge or with words. */
-  leadDecides?(card: Card): boolean;
+  /**
+   * Whether this card of a team lead's crewmate is the lead's to answer;
+   * `isCaptains`, whether this showing of it was before the captain already.
+   */
+  leadDecides?(card: Card, isCaptains: () => boolean): boolean;
   /** Such a card is ready: its lead hears of it, once for each version shown, and again when it has `asked` for the merge too early. */
   tellLead?(card: Card, asked: boolean): void;
   /**

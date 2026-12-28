@@ -160,8 +160,10 @@ export type RestartHold = {
     waiting: () => WaitingLane[];
     /** `firstmate`, and each task that is not closed. */
     lanes: () => string[];
-    /** What is held and let go with a lane: the programs its task started, and their parts. */
+    /** What is held and let go with a lane: the programs its task started, and their parts; a team lead's crew. */
     under: (lane: string) => string[];
+    /** Whether a lane is of a team lead's crew: paused by itself, it stays so when its lead goes on. */
+    ofCrew: (lane: string) => boolean;
     /** Ends the crewmates' turns on lanes just held. The first mate's own turn is short, and ends by itself. */
     halt: (lanes: readonly string[], as: LaneHeld) => void;
   }) => void;

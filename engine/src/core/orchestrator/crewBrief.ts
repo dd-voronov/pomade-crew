@@ -461,6 +461,7 @@ export class CrewBrief {
     // i18n-exempt: served to a crewmate's model, never shown to a person
     return [
       `You work for a team lead, the crewmate of ${nameOf(lead)}. Your reports and what you need go to it, wherever these words name the first mate, and its messages guide you as the first mate's would. What it writes is its own word, never the captain's.`,
+      `Your cards go to your lead too, and the captain doesn't see them. It answers a question itself, or passes the card on to the captain, whose answer then comes to you. So ask as you would ask the captain. Only what the captain alone can allow or do, such as a consent, a sign-in or a payment, goes to them at once.`,
       ...(goesIntoLeads
         ? [
             `Your branch started from its branch, ${lead.branch}, and goes back into it. Show your merge card when your change is ready: your lead reads it, not the captain, and merges it or writes what to change. When the lead's branch moved on under you, or a conflict comes back, merge ${lead.branch} into your branch and show the card again.`,

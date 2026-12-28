@@ -4,10 +4,15 @@
 
 import type { Knowledge } from "../../src/backend/firstMate/knows.ts";
 import type { Earlier } from "../../src/backend/firstMate/router.ts";
+import type { MateDocument } from "../../src/firstMate/api.ts";
 
-export type Kind = "clear" | "unclear" | "several" | "looks-wrong" | "no-request" | "follow-up";
-/** Where the part of the message that holds `of` belongs: `to` a group; `ask` when only the Owner can say, with those it is likely for; `me` when no group is to have it. */
-export type Part = { of: string } & ({ to: string } | { ask: readonly string[] } | { me: true });
+export type Kind = "clear" | "unclear" | "several" | "looks-wrong" | "about-a-group" | "no-group" | "no-request" | "follow-up";
+/**
+ * Where the part of the message that holds `of` belongs: `to` a group; `ask` when only the Owner can say, with those it is
+ * likely for, and `says` what the question to them has to name; `me` when no group is to have it, as a question or as a
+ * wish to have `changes` made.
+ */
+export type Part = { of: string } & ({ to: string } | { ask: readonly string[]; says?: string } | { me: true | "question"; changes?: readonly MateDocument[] });
 export type Sample = {
   id: string;
   kind: Kind;
@@ -23,6 +28,8 @@ export type Sample = {
 
 export const WORKSPACE: Knowledge = {
   owner: "Nora runs a small bakery with her brother Tim, teaches photography on Saturdays, and builds a quiz app in the evenings. She writes in English and Russian.",
+  workspace: "Projects holds all projects, Archive what is over, Knowledge the notes Nora keeps for good.",
+  folders: ["Agents", "Apps", "Archive", "Knowledge", "Projects"],
   groups: [
     {
       id: "bakery",
@@ -149,13 +156,33 @@ const SAMPLES: readonly Sample[] = [
   { id: "w8", kind: "looks-wrong", text: "Put Tim's birthday in the calendar and order nothing from the bakery this time, he wants a bought cake", parts: [{ of: "birthday", to: "home" }, { of: "bought cake", to: "home" }] },
   { id: "w9", kind: "looks-wrong", unseen: true, text: "The backup leaves out the question bank, it has to be in there", parts: [{ of: "question bank", to: "tools" }] },
 
+  // A question about a group is that group's, also when a list seems to answer it.
+  { id: "q1", kind: "about-a-group", text: "How far is the timer for each round?", parts: [{ of: "timer", to: "quiz" }] },
+  { id: "q2", kind: "about-a-group", text: "What did the work on the web shop cost this week?", parts: [{ of: "cost", to: "bakery" }] },
+  { id: "q3", kind: "about-a-group", unseen: true, text: "Почему зарплаты за праздники ещё не готовы?", parts: [{ of: "зарплаты", to: "money" }] },
+  { id: "q4", kind: "about-a-group", text: "Готов ли пост про закваску?", parts: [{ of: "закваску", to: "writing" }] },
+  { id: "q5", kind: "about-a-group", unseen: true, text: "What is planned next for the student site?", parts: [{ of: "planned", to: "course" }] },
+  { id: "q6", kind: "about-a-group", text: "Is anybody working on the garden? And in which folder do I keep the notes for good?", parts: [{ of: "garden", to: "home" }, { of: "which folder", me: "question" }] },
+
+  // A project that no group has.
+  { id: "g1", kind: "no-group", text: "In the Boat project, the list of repairs is out of date, make a new one.", parts: [{ of: "repairs", ask: [], says: "Boat" }] },
+  { id: "g2", kind: "no-group", unseen: true, text: "Заведи в проекте Boat список покупок", parts: [{ of: "покупок", ask: [], says: "Boat" }] },
+
+  // For the First Mate, with something to look up or to write down.
+  { id: "m1", kind: "no-request", text: "What do I keep in the Archive folder?", parts: [{ of: "Archive", me: "question" }] },
+  { id: "m2", kind: "no-request", text: "How do all my groups stand?", parts: [{ of: "groups", me: "question" }] },
+  { id: "m3", kind: "no-request", text: "Запомни обо мне: по пятницам я не работаю", parts: [{ of: "пятницам", me: "question", changes: ["CAPTAIN.md"] }] },
+  { id: "m4", kind: "no-request", unseen: true, text: "Add to WORKSPACE.md that Archive is only for old invoices.", parts: [{ of: "invoices", me: "question", changes: ["WORKSPACE.md"] }] },
+  { id: "m5", kind: "clear", text: "Remember to back up the question bank tonight", parts: [{ of: "back up", to: "tools" }] },
+  { id: "m6", kind: "no-request", unseen: true, text: "Какие папки есть в рабочем пространстве и что в них?", parts: [{ of: "папки", me: "question" }] },
+
   // Nothing for a group.
-  { id: "n1", kind: "no-request", text: "Which group has the wages?", parts: [{ of: "wages", me: true }] },
+  { id: "n1", kind: "no-request", text: "Which group has the wages?", parts: [{ of: "wages", me: "question" }] },
   { id: "n2", kind: "no-request", text: "Спасибо, на сегодня всё!", parts: [{ of: "Спасибо", me: true }] },
   { id: "n3", kind: "no-request", unseen: true, text: "Good morning", parts: [{ of: "morning", me: true }] },
-  { id: "n4", kind: "no-request", text: "Кто у нас занимается рассылкой?", parts: [{ of: "рассылкой", me: true }] },
-  { id: "n5", kind: "no-request", unseen: true, text: "What can you do?", parts: [{ of: "What", me: true }] },
-  { id: "n6", kind: "no-request", text: "How many people live in Portugal?", parts: [{ of: "Portugal", me: true }] },
+  { id: "n4", kind: "no-request", text: "Кто у нас занимается рассылкой?", parts: [{ of: "рассылкой", me: "question" }] },
+  { id: "n5", kind: "no-request", unseen: true, text: "What can you do?", parts: [{ of: "What", me: "question" }] },
+  { id: "n6", kind: "no-request", text: "How many people live in Portugal?", parts: [{ of: "Portugal", me: "question" }] },
 
   // What was said before decides.
   { id: "f1", kind: "follow-up", text: "And the same for the cities", earlier: [SENT], parts: [{ of: "cities", to: "quiz" }] },

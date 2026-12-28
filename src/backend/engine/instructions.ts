@@ -40,8 +40,8 @@ export type Instructions = {
   common: (general?: boolean) => EngineGivenPiece[] | undefined;
   /** For who works in `cwd`, a project's folder or a working copy of it, as `role`. */
   forFolder: (cwd: string, role: EngineRole) => EngineGivenPiece[] | undefined;
-  /** The instructions that lie in a specialist's own folder. */
-  ofFolder: (folder: string) => EngineGivenPiece[] | undefined;
+  /** The instructions that lie in one folder, such as a specialist's own. `may`: whether a file may be given, by where it lies. */
+  ofFolder: (folder: string, may?: (real: string) => boolean) => EngineGivenPiece[] | undefined;
 };
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -216,7 +216,7 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
 
   const crew: Place = { folder: agentFolder };
   return {
-    ofFolder: (folder) => piecesOf(gather([{ folder }], miss), []),
+    ofFolder: (folder, may) => piecesOf(gather([{ folder, ...(may ? { may } : {}) }], miss), []),
     common: (isOn = general()) => given([crew, { folder: workspace }], isOn, [crew]),
     forFolder(cwd, role) {
       const project = projectOf(cwd);

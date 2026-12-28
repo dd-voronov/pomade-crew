@@ -34,6 +34,7 @@ function world() {
       workspace,
       isOn,
       router,
+      answerer: { answer: () => Promise.reject(new Error("nobody asked it")) },
       groups: () => Promise.resolve({ groups: [], ungrouped: [] }),
       knows: () => Promise.resolve({ groups: [], ungrouped: [] }),
       states: () => all.map(({ id: groupId, name }) => (at.isUp ? { groupId, name, status: "running", waiting: [] } : { groupId, name, status: "starting" }) as unknown as EngineState),

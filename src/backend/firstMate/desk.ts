@@ -1,12 +1,13 @@
-// The First Mate at work: takes the Owner's messages, has them sorted one at a time in the order they were written, and
-// hands each request over to its group. All it needs to go on after a stop is in the record. What it cannot do now it
+// The First Mate at work: takes the Owner's messages, has them sorted one at a time in the order they were written, hands
+// each request over to its group, and has what is for the First Mate itself answered. All it needs to go on after a stop is in the record. What it cannot do now it
 // tries again: when the account or an engine is another than it was, and by itself every few minutes.
 
 import type { GroupList } from "../../groups/api.ts";
 import type { MessageLine } from "../../firstMate/api.ts";
+import type { Answerer } from "./answer.ts";
 import type { Delivery } from "./delivery.ts";
 import type { Knowledge } from "./knows.ts";
-import { type GroupName, type LegTask, type Message, messageLines, type Request, type Requests, sentText, stateOf } from "./record.ts";
+import { type GroupName, isUnanswered, type LegTask, type Message, messageLines, type Request, type Requests, sentText, stateOf } from "./record.ts";
 import type { Earlier, Question, Router } from "./router.ts";
 
 /** The most the engine takes in one message (`CONVERSE_TEXT_MAX_CHARS`). */
@@ -24,6 +25,8 @@ const READ_FOR_MS = 24 * 60 * 60_000;
 export type DeskOptions = {
   record: Requests;
   router: Router;
+  /** Finds the First Mate's own answers. */
+  answerer: Answerer;
   delivery: Delivery;
   /** Pomade's groups as they are now. */
   groups: () => Promise<GroupList>;
@@ -57,7 +60,7 @@ export type Desk = {
 
 const triedOf = ({ legs }: Request): { group: string; name: string; said: string }[] => legs.flatMap(({ state, group, groupName, reason }) => (state === "back" ? [{ group, name: groupName, said: reason ?? "" }] : []));
 
-export function deskOf({ record, router, delivery, groups, knows, changed, say, now = Date.now, triesAgainMs = TRIES_AGAIN_MS, readsAfterMs = READS_AFTER_MS }: DeskOptions): Desk {
+export function deskOf({ record, router, answerer, delivery, groups, knows, changed, say, now = Date.now, triesAgainMs = TRIES_AGAIN_MS, readsAfterMs = READS_AFTER_MS }: DeskOptions): Desk {
   const startedAt = now();
   const stopping = new AbortController();
   const { signal } = stopping;
@@ -88,6 +91,14 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
     const end = await router.sort({ message: message.text, knows: knowledge, earlier: earlierThan(message), questions: questions() }, signal);
     if (!end.ok) return end.why;
     if (!signal.aborted) record.sorted(message.id, end.sorted);
+    return undefined;
+  };
+  /** The same, for an answer of its own. */
+  const answer = async (message: Message): Promise<string | undefined> => {
+    const list = await groups();
+    const end = await answerer.answer({ words: message.toMe ?? [], changes: message.changes ?? [], knows: await knows(list), earlier: earlierThan(message), groups: list.groups }, signal);
+    if (!end.ok) return end.why;
+    if (!signal.aborted) record.answered(message.id, end.answer);
     return undefined;
   };
   const lookFurther = async (request: Request): Promise<string | undefined> => {
@@ -169,6 +180,7 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
   const reading = new Map<string, NodeJS.Timeout>();
 
   const nextToSort = (): Message | undefined => record.messages().find(({ stage }) => stage !== "sorted");
+  const nextToAnswer = (): Message | undefined => record.messages().find(isUnanswered);
   const nextToFind = (): Request | undefined => record.requests().find((request) => stateOf(request) === "looking");
 
   /** Goes on until nothing is left, or no run is possible: why. */
@@ -179,8 +191,10 @@ export function deskOf({ record, router, delivery, groups, knows, changed, say, 
       // One that came back was written before any that is still to be sorted.
       const request = nextToFind();
       const message = request ? undefined : nextToSort();
-      if (!request && !message) return undefined;
-      const why = request ? await lookFurther(request) : message && (await sort(message));
+      // What is for a group goes before the First Mate's own answers.
+      const asked = request || message ? undefined : nextToAnswer();
+      if (!request && !message && !asked) return undefined;
+      const why = request ? await lookFurther(request) : message ? await sort(message) : asked && (await answer(asked));
       if (why !== undefined) return why;
     }
     return undefined;

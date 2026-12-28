@@ -21,12 +21,17 @@ import { WORK_CHANGED } from "../../engine/workApi.ts";
 import type { Group, GroupList } from "../../groups/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { closedToOthers } from "../closedToOthers.ts";
-import { aboutsOf, knowledgeOf, openWorkOf } from "../firstMate/knows.ts";
+import { answererOf } from "../firstMate/answer.ts";
+import { mateDocuments } from "../firstMate/documents.ts";
+import { aboutsOf, knowledgeOf, openWorkOf, workspaceFacts } from "../firstMate/knows.ts";
 import { lookedIn } from "../firstMate/looked.ts";
 import { firstMateMethods } from "../firstMate/methods.ts";
 import { workspaceMate } from "../firstMate/mate.ts";
 import { overviewOf } from "../firstMate/overview.ts";
-import { modelRuns, routerOf, sortingModels } from "../firstMate/router.ts";
+import { readingOf } from "../firstMate/readingLock.ts";
+import { routerOf } from "../firstMate/router.ts";
+import { mateModels, modelRuns } from "../firstMate/runs.ts";
+import { mateChoices } from "../firstMate/settings.ts";
 import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
 import { macClock } from "../macClock.ts";
@@ -40,6 +45,7 @@ import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
 import { awakeSetting, firstMateIsOn, generalSetting } from "./fileSwitch.ts";
 import { groupTexts } from "./groupTexts.ts";
+import { crewInstructions } from "./instructions.ts";
 import { keptWorks } from "./keptWork.ts";
 import { limitSettings } from "./limits.ts";
 import { leftOutWork } from "./leftOutWork.ts";
@@ -168,18 +174,23 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, files: sentFiles, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, changed: () => firstMate.changed(), say });
   const abouts = aboutsOf({ workspace, documents, say });
   const looked = lookedIn(state, say);
+  const mateTexts = mateDocuments(workspace);
+  const settings = mateChoices({ workspace, state: () => connected?.state, say });
+  const facts = workspaceFacts({ workspace, documents: mateTexts, instructions: crewInstructions({ workspace, agentFolder: join(workspace, AGENT_FOLDER), say }), readsInstructions: settings.readsInstructions, say });
+  const mateRuns = { ask: modelRuns({ folder: join(state, "first-mate-run"), configDir: join(workspace, AGENT_FOLDER), ended: ({ code }, pick) => void (code === 0 && settings.ran(pick)) }), models: mateModels(() => connected?.state) };
   const mate = workspaceMate({
     workspace,
     isOn: firstMateIsOn({ workspace, say }),
-    router: routerOf({ ask: modelRuns({ folder: join(state, "first-mate-run"), configDir: join(workspace, AGENT_FOLDER) }), models: sortingModels(() => connected?.state) }),
+    router: routerOf(mateRuns),
+    answerer: answererOf({ ...mateRuns, documents: mateTexts, readingOf: (groups) => readingOf(workspace, groups) }),
     groups: listed,
-    knows: async (groups) => knowledgeOf(groups, abouts, await openWorkOf(engines.running(), screens.cards())),
+    knows: async (groups) => knowledgeOf(groups, abouts, await openWorkOf(engines.running(), screens.cards()), facts(groups.groups)),
     states: engines.states,
     engineOf: engines.engineOf,
     changed: () => firstMate.changed(),
     say,
   });
-  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, ...(mate.messages ? { messages: mate.messages } : {}), say }), mate, abouts, looked, say });
+  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, ...(mate.messages ? { messages: mate.messages } : {}), say }), mate, abouts, documents: mateTexts, choices: settings, looked, say });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));

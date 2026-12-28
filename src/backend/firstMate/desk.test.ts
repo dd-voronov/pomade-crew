@@ -2,10 +2,12 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import type { EngineRequest } from "../../engine/contract.ts";
 import { tempFolder } from "../tasks.fixture.ts";
+import type { AnswerAsk, Answerer } from "./answer.ts";
 import type { HandedOver, Handover } from "./delivery.ts";
 import { deskOf } from "./desk.ts";
 import { type Goes, requestsIn } from "./record.ts";
-import type { AgainAnswer, Routed, Router, SortAsk } from "./router.ts";
+import type { AgainAnswer, Router, SortAsk } from "./router.ts";
+import type { Routed } from "./runs.ts";
 
 const GROUPS = [{ id: "g-bakery", name: "Bakery", projects: [] }, { id: "g-quiz", name: "QuizLab", projects: [] }, { id: "g-money", name: "Money", projects: [] }];
 const [BAKERY, QUIZ, MONEY] = GROUPS.map(({ id, name }) => ({ id, name })) as [{ id: string; name: string }, { id: string; name: string }, { id: string; name: string }];
@@ -22,6 +24,8 @@ function world() {
   const at = {
     sort: toBakery as (ask: SortAsk) => Sorted | Promise<Sorted>,
     again: (() => ({ ok: true, likely: [], why: "Nobody.", costUsd: 0 })) as () => Routed<AgainAnswer>,
+    answer: ((ask) => Promise.resolve({ ok: true, answer: { reply: `On ${ask.words.join()}`, changed: [], costUsd: 0.02 } })) as (ask: AnswerAsk) => ReturnType<Answerer["answer"]>,
+    answers: [] as AnswerAsk[],
     end: "there" as HandedOver,
     handed: [] as Handover[],
     sorts: [] as SortAsk[],
@@ -47,6 +51,12 @@ function world() {
           return at.sort(ask);
         },
         again: () => Promise.resolve(at.again()),
+      },
+      answerer: {
+        answer: (ask) => {
+          at.answers.push(ask);
+          return at.answer(ask);
+        },
       },
       delivery: {
         handOver: (message) => {
@@ -306,4 +316,46 @@ it("counts the Owner's choice of a group as their word, however old the message 
   const [request] = second.record.requests();
   expect(second.desk.pick(request?.id ?? "", QUIZ)).toEqual({ status: "done" });
   await vi.waitFor(() => expect(at.handed).toMatchObject([{ text: "One", group: QUIZ, isLeft: false }]));
+});
+
+it("answers what is for the First Mate itself after all that is for a group, with the messages before it", async () => {
+  const { at, engine, start } = world();
+  const { desk, send, record } = start();
+  at.sort = (ask) => (ask.message === "One" ? toBakery(ask) : { ok: true, sorted: { requests: [], answers: [], toMe: [ask.message], changes: ["CAPTAIN.md"], costUsd: 0.01 } });
+  let answer: (end: Awaited<ReturnType<Answerer["answer"]>>) => void = () => {};
+  at.answer = () => new Promise((resolve) => (answer = resolve));
+  send("What lies in Recipes?");
+  send("One");
+  await vi.waitFor(() => expect(at.answers).toHaveLength(1));
+  expect(texts(engine)).toEqual(["One"]);
+  expect(desk.lines()[0]).toMatchObject({ stage: "sorted", answering: true });
+  expect(desk.lines()[0]).not.toHaveProperty("reply");
+  answer({ ok: true, answer: { reply: "Bread.", changed: ["CAPTAIN.md"], costUsd: 0.02 } });
+  await vi.waitFor(() => expect(desk.lines()[0]).toMatchObject({ reply: "Bread.", changed: ["CAPTAIN.md"] }));
+  expect(desk.lines()[0]).not.toHaveProperty("answering");
+  expect(record.messages()[0]?.costUsd).toBe(0.03);
+  send("And the second one?");
+  await vi.waitFor(() => expect(at.answers).toHaveLength(2));
+  expect(at.answers[1]).toMatchObject({ words: ["And the second one?"], changes: ["CAPTAIN.md"], groups: GROUPS, earlier: [{ text: "What lies in Recipes?", reply: "Bread." }, { text: "One" }] });
+});
+
+it("finds an answer again after a stop in the middle, and once a model can run", async () => {
+  const { at, start } = world();
+  at.sort = ({ message }) => ({ ok: true, sorted: { requests: [], answers: [], toMe: [message], costUsd: 0 } });
+  const found = at.answer;
+  at.answer = () => new Promise(() => {});
+  const first = start();
+  first.send("Why?");
+  await vi.waitFor(() => expect(at.answers).toHaveLength(1));
+  first.desk.stop();
+  at.answer = () => Promise.resolve({ ok: false, why: "Claude is signed out." });
+  const second = start();
+  second.desk.look();
+  await vi.waitFor(() => expect(second.desk.hindrance()).toBe("Claude is signed out."));
+  expect(second.desk.lines()[0]).toMatchObject({ answering: true });
+  at.answer = found;
+  second.desk.look();
+  await vi.waitFor(() => expect(second.desk.lines()[0]).toMatchObject({ reply: "On Why?" }));
+  expect(second.desk.hindrance()).toBeUndefined();
+  expect(at.sorts).toHaveLength(1);
 });

@@ -4,6 +4,8 @@
 
 import type { ProjectIcon } from "pomade-kit/protocol";
 
+import type { ModelPick } from "../tasks/models.ts";
+
 export const FIRST_MATE_METHODS = {
   /** No parameters → `FirstMateAnswer`. */
   read: "firstMate.read",
@@ -15,6 +17,14 @@ export const FIRST_MATE_METHODS = {
   about: "firstMate.about",
   /** `SetAboutRequest` → `AboutAnswer`: the Owner's own sentence; an empty one takes it away. */
   setAbout: "firstMate.setAbout",
+  /** `MateDocumentRequest` → `MateDocumentAnswer`: one of its two documents. */
+  document: "firstMate.document",
+  /** `WriteMateDocumentRequest` → `MateDocumentAnswer`: writes it over the version the writer has read. */
+  writeDocument: "firstMate.writeDocument",
+  /** No parameters → `MateSettings`. */
+  settings: "firstMate.settings",
+  /** `SetMateSettingsRequest` → `SetMateSettingsAnswer`: what is not named stays. */
+  setSettings: "firstMate.setSettings",
   /** `LookedRequest` → null: the Owner has the group's screen in front, so what finished there is seen. */
   looked: "firstMate.looked",
 } as const;
@@ -24,6 +34,10 @@ export const FIRST_MATE_CHANGED = "firstMate.changed";
 
 /** The most characters of a sentence about a group or a project. */
 export const ABOUT_MAX = 300;
+
+/** The Owner's texts for it: on the workspace with its main folders, and on the Owner. Crew writes neither unless it is asked to. */
+export const MATE_DOCUMENTS = ["WORKSPACE.md", "CAPTAIN.md"] as const;
+export type MateDocument = (typeof MATE_DOCUMENTS)[number];
 
 export type FirstMateAnswer = {
   /** Whether it takes messages. */
@@ -72,6 +86,10 @@ export type MessageLine = {
   why?: string;
   /** What it answered itself: this part went to no group. */
   reply?: string;
+  /** It still looks for that answer. */
+  answering?: true;
+  /** The documents it changed, as the Owner asked. */
+  changed?: MateDocument[];
   requests: RequestLine[];
 };
 
@@ -101,7 +119,25 @@ export type SetAboutRequest = AboutRequest & { text: string };
 export type AboutAnswer = { status: "ok"; about: About | null } | /** Pomade has no such top-level group or project. */ { status: "missing" } | { status: "refused"; reason: string };
 export type LookedRequest = { groupId: string };
 
-export type SendRequest = { text: string };
+export type MateDocumentRequest = { name: MateDocument };
+/** `version` is that of the text the writer has read; null when there was no document. */
+export type WriteMateDocumentRequest = { name: MateDocument; text: string; version: string | null };
+/** `path` is relative to the workspace; `text` and `version` are null while there is no document. `changed`: nothing was written, the document is not the one the writer has read. */
+export type MateDocumentAnswer = { status: "ok" | "changed"; path: string; text: string | null; version: string | null };
+
+export type MateSettings = {
+  model: ModelPick;
+  /** What its last run since the start of Crew was made with: another model when the account does not have the chosen one, or used it up. */
+  ran: ModelPick | null;
+  /** Whether it reads the workspace's `CLAUDE.md` with what that imports. */
+  instructions: boolean;
+};
+/** `model`: null is the one it starts with. */
+export type SetMateSettingsRequest = { model?: ModelPick | null; instructions?: boolean };
+export type SetMateSettingsAnswer = { status: "ok"; settings: MateSettings } | { status: "refused"; reason: string };
+
+/** `files`: a message with files is refused, for no way leads them to a group's leader. */
+export type SendRequest = { text: string; files?: { id: string; name: string }[] };
 /** `message`: its id in `FirstMateAnswer`. */
 export type SendAnswer = { status: "done"; message: string } | { status: "refused"; reason: string };
 /** `request`: the id of a request that asks or is looked for, or of a whole message that nobody could sort yet. */

@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { MessageLine, RequestLine } from "../../firstMate/api.ts";
+import type { MateDocument, MessageLine, RequestLine } from "../../firstMate/api.ts";
 import { ENGINES_FOLDER } from "../engine/offWay.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 
@@ -28,9 +28,12 @@ export type Message = {
   /** `waits`: no model could sort it; `why` says so. */
   stage: MessageLine["stage"];
   why?: string;
-  /** The parts meant for the First Mate itself, and its short reply. */
+  /** The parts meant for the First Mate itself. Without a `reply` it still has to find one. */
   toMe?: string[];
   reply?: string;
+  /** The documents the Owner asks it to change, and those it did. */
+  changes?: MateDocument[];
+  changed?: MateDocument[];
   /** Of all runs for it and its requests, by list prices. */
   costUsd?: number;
 };
@@ -71,8 +74,10 @@ export type Request = {
 export type GroupName = { id: string; name: string };
 /** Where a request goes: to one group, or to the Owner with a question. */
 export type Goes = { to: GroupName; by: Leg["by"] } | { asks: { likely: string[]; why: string } };
-/** What became of a message, saved in one write. */
-export type SortedMessage = { requests: { words: string; goes: Goes }[]; answers: { request: string; to: GroupName; added: string }[]; toMe?: string[]; reply?: string; costUsd: number };
+/** What became of a message, saved in one write. `toMe` without a `reply` is a question, or a wish to have `changes` made. */
+export type SortedMessage = { requests: { words: string; goes: Goes }[]; answers: { request: string; to: GroupName; added: string }[]; toMe?: string[]; reply?: string; changes?: MateDocument[]; costUsd: number };
+/** The First Mate's own answer. */
+export type Answered = { reply: string; changed: MateDocument[]; costUsd: number };
 
 export type RequestState = RequestLine["state"];
 
@@ -109,6 +114,8 @@ export type Requests = {
   waits: (message: string, why: string) => void;
   /** Nothing is changed of a message that was sorted before. */
   sorted: (message: string, to: SortedMessage) => void;
+  /** Nothing is changed of a message that has a reply. */
+  answered: (message: string, answer: Answered) => void;
   /** Another leg begins, or the Owner is asked; a question that was open is answered. `ends`: why the last leg comes back in the same write. */
   goesOn: (request: string, goes: Goes, more?: { costUsd?: number; ends?: string }) => void;
   /** A leg moves on. An unknown `askId` changes nothing. */
@@ -121,6 +128,9 @@ type Saved = { messages: Message[]; requests: Request[] };
 
 /** Nothing is on its way, asked or looked for any more. */
 const isSettled = (request: Request): boolean => ["taken", "called-back"].includes(stateOf(request)) && request.legs.at(-1)?.state !== "calling-back";
+
+/** The First Mate has to answer a part of it. */
+export const isUnanswered = ({ stage, toMe, reply }: Message): boolean => stage === "sorted" && toMe !== undefined && reply === undefined;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 function savedIn(text: string): Saved {
@@ -157,7 +167,7 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
   }
 
   const withoutOld = ({ messages, requests }: Saved): Saved => {
-    const isOver = ({ id, stage }: Message): boolean => stage === "sorted" && requests.every((request) => request.message !== id || isSettled(request));
+    const isOver = (message: Message): boolean => message.stage === "sorted" && !isUnanswered(message) && requests.every((request) => request.message !== message.id || isSettled(request));
     let over = messages.length - KEPT_MESSAGES;
     const gone = new Set(
       messages.flatMap((message) => {
@@ -210,13 +220,13 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
       if (stage === "sorted" || (stage === "waits" && before === why)) return;
       change((draft) => Object.assign(draft.messages.find((each) => each.id === id) ?? {}, { stage: "waits", why }));
     },
-    sorted(id, { requests, answers, toMe, reply, costUsd }) {
+    sorted(id, { requests, answers, toMe, reply, changes, costUsd }) {
       if ((saved.messages.find((each) => each.id === id)?.stage ?? "sorted") === "sorted") return;
       change((draft) => {
         const message = draft.messages.find((each) => each.id === id);
         if (!message) return;
         delete message.why;
-        Object.assign(message, { stage: "sorted" }, toMe ? { toMe } : {}, reply === undefined ? {} : { reply });
+        Object.assign(message, { stage: "sorted" }, toMe ? { toMe } : {}, reply === undefined ? {} : { reply }, changes ? { changes } : {});
         addCost(draft, id, costUsd);
         for (const { request, to, added } of answers) {
           const asked = draft.requests.find((each) => each.id === request && each.ask);
@@ -229,6 +239,13 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
           goes(request, where);
           draft.requests.push(request);
         }
+      });
+    },
+    answered(id, { reply, changed, costUsd }) {
+      if (!saved.messages.some((each) => each.id === id && isUnanswered(each))) return;
+      change((draft) => {
+        Object.assign(draft.messages.find((each) => each.id === id) ?? {}, { reply }, changed.length > 0 ? { changed } : {});
+        addCost(draft, id, costUsd);
       });
     },
     goesOn(id, where, { costUsd, ends } = {}) {
@@ -278,8 +295,8 @@ export function messageLines({ messages, requests }: Pick<Requests, "messages" |
   };
   return messages().flatMap((message): MessageLine[] => {
     const own = requests().filter((each) => each.message === message.id);
-    if (message.at < now - DAY_MS && message.stage === "sorted" && own.every(isSettled)) return [];
-    const { id, at, text, stage, why, reply } = message;
-    return [{ id, at, text, stage, ...(why === undefined ? {} : { why }), ...(reply === undefined ? {} : { reply }), requests: own.map(lineOf) }];
+    if (message.at < now - DAY_MS && message.stage === "sorted" && !isUnanswered(message) && own.every(isSettled)) return [];
+    const { id, at, text, stage, why, reply, changed } = message;
+    return [{ id, at, text, stage, ...(why === undefined ? {} : { why }), ...(reply === undefined ? {} : { reply }), ...(isUnanswered(message) ? { answering: true } : {}), ...(changed ? { changed } : {}), requests: own.map(lineOf) }];
   });
 }

@@ -5,6 +5,7 @@ import type { EnginePassedRequests } from "../../engine/contract.ts";
 import type { GroupList } from "../../groups/api.ts";
 import { FAILED_NEWS, HOLDS_NEWS, STARTED_NEWS } from "../engine/engines.ts";
 import { deliveryTo, type DeliveryOptions } from "./delivery.ts";
+import type { Answerer } from "./answer.ts";
 import { type Desk, deskOf, type DeskOptions } from "./desk.ts";
 import { type Leg, requestsIn } from "./record.ts";
 import type { Router } from "./router.ts";
@@ -17,6 +18,7 @@ export type WorkspaceMateOptions = DeliveryOptions & {
   workspace: string;
   isOn: boolean;
   router: Router;
+  answerer: Answerer;
   groups: () => Promise<GroupList>;
   knows: DeskOptions["knows"];
   changed: () => void;
@@ -36,10 +38,11 @@ export type WorkspaceMate = Pick<Desk, "send" | "pick" | "look" | "groupsAre" | 
   heard: (groupId: string, channel: string) => void;
 };
 
-export function workspaceMate({ workspace, isOn, router, groups, knows, states, engineOf, changed, say }: WorkspaceMateOptions): WorkspaceMate {
+export function workspaceMate({ workspace, isOn, router, answerer, groups, knows, states, engineOf, changed, say }: WorkspaceMateOptions): WorkspaceMate {
   const record = requestsIn({ workspace, changed, say });
-  const off: Router = { sort: () => Promise.resolve({ ok: false, why: OFF }), again: () => Promise.resolve({ ok: false, why: OFF }) };
-  const desk = deskOf({ record, router: isOn ? router : off, delivery: deliveryTo({ states, engineOf }), groups, knows, changed, say });
+  const none = (): Promise<{ ok: false; why: string }> => Promise.resolve({ ok: false, why: OFF });
+  const off: Router & Answerer = { sort: none, again: none, answer: none };
+  const desk = deskOf({ record, router: isOn ? router : off, answerer: isOn ? answerer : off, delivery: deliveryTo({ states, engineOf }), groups, knows, changed, say });
   const legsIn = (groupId: string): Leg[] => record.requests().flatMap(({ legs }) => legs.filter(({ group }) => group === groupId));
   const isOpen = ({ state }: Leg): boolean => state === "sending" || state === "there";
 

@@ -1,36 +1,59 @@
-// What the First Mate knows when it sorts a message: a short text about the Owner, the groups with their projects and a
-// sentence for each, the projects no group has, and what is open in each group. It is put together anew for each run.
-// It is given its reader, which opens two files of Crew's own and the groups' documents: no project's folder.
+// What the First Mate knows in each of its runs: its two documents on the Owner and the workspace, the names of the
+// workspace's folders, with a switch its instructions, the groups with their projects and a sentence for each, the
+// projects no group has, and what is open in each group. It is put together anew for each run, and opens no project's folder.
 
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { ABOUT_MAX, type About } from "../../firstMate/api.ts";
-import type { GroupList } from "../../groups/api.ts";
+import { ABOUT_MAX, type About, type MateDocument } from "../../firstMate/api.ts";
+import type { Group, GroupList } from "../../groups/api.ts";
 import { isOfCrew, isWaiting } from "../../cards/ofCrew.ts";
 import type { OwnShown } from "../engine/cardShapes.ts";
 import type { RunningGroup } from "../engine/engines.ts";
 import type { EngineTask } from "../engine/taskShapes.ts";
+import type { Instructions } from "../engine/instructions.ts";
+import { isInside } from "../engine/readOnlyFolders.ts";
 import type { GroupDocuments } from "../groupDocuments.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
+import { MATE_FOLDER, type MateDocuments, mateDocumentPath } from "./documents.ts";
+import { projectFolders } from "./readingLock.ts";
 
-const FOLDER = "Apps/pomade-crew/first-mate";
-export const ABOUT_OWNER_FILE = `${FOLDER}/ABOUT-ME.md`;
 /** `{ groups: { <id>: text }, projects: { <id>: text } }`. It goes with the workspace, as the Owner's own words do. */
-export const SENTENCES_FILE = `${FOLDER}/groups.json`;
-const ABOUT_OWNER_MAX = 6000;
+export const SENTENCES_FILE = `${MATE_FOLDER}/groups.json`;
+/** Of each of its documents. */
+const DOCUMENT_MAX = 6000;
 const OPEN_LISTED = 40;
 /** The heading of a group's document that says what the group is for (`groupDocuments.ts`). */
 const FOR_WHAT = /^##\s+What this group is for\s*$/im;
 
-export type OpenWork = { key?: string; title: string; is: "task" | "card" };
+/** `began`: somebody works or worked on the task. */
+export type OpenWork = { key?: string; title: string; is: "task" | "card"; began?: boolean };
 export type KnownGroup = { id: string; name: string; about?: string; projects: { name: string; about?: string }[]; open: OpenWork[] };
-export type Knowledge = { owner?: string; groups: KnownGroup[]; ungrouped: string[] };
+/** What it knows of the workspace itself: `CAPTAIN.md`, `WORKSPACE.md`, the folders at the top, the workspace's instructions. */
+export type KnownWorkspace = { owner?: string; workspace?: string; folders?: string[]; instructions?: string };
+export type Knowledge = KnownWorkspace & { groups: KnownGroup[]; ungrouped: string[] };
 
 /** The text to its limit, on one line, with "…" where it was cut. */
 export function shortened(text: string, most: number): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length <= most ? line : `${line.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`;
+}
+
+/** What cannot be read is as if it were not there, and is said once. */
+function forgiving(say: (words: string) => void): <T>(what: string, from: () => T) => T | undefined {
+  const said = new Map<string, string>();
+  return (what, from) => {
+    try {
+      const answer = from();
+      said.delete(what);
+      return answer;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (said.get(what) !== reason) say(`${what} cannot be read: ${reason}`);
+      said.set(what, reason);
+      return undefined;
+    }
+  };
 }
 
 type Kind = "groups" | "projects";
@@ -42,8 +65,6 @@ export type Abouts = {
   project: (id: string) => About | null;
   /** The Owner's sentence; an empty one is taken away. Why it was not written: a file that cannot be read is theirs to mend. */
   set: (kind: Kind, id: string, text: string) => string | undefined;
-  /** The short text about the Owner; undefined while there is none. */
-  owner: () => string | undefined;
 };
 
 export type AboutsOptions = {
@@ -56,20 +77,7 @@ export type AboutsOptions = {
 
 /** The sentences on groups and projects, each read when it is asked for. */
 export function aboutsOf({ workspace, documents, readFile = (path) => whenThere(() => readFileSync(join(workspace, path), "utf8")), say }: AboutsOptions): Abouts {
-  const said = new Map<string, string>();
-  /** What cannot be read is as if it were not there, and is said once. */
-  const read = <T>(what: string, from: () => T): T | undefined => {
-    try {
-      const answer = from();
-      said.delete(what);
-      return answer;
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      if (said.get(what) !== reason) say(`${what} cannot be read: ${reason}`);
-      said.set(what, reason);
-      return undefined;
-    }
-  };
+  const read = forgiving(say);
   const raw = (): Record<string, unknown> => {
     const text = readFile(SENTENCES_FILE);
     const value: unknown = text === undefined ? {} : JSON.parse(text);
@@ -115,11 +123,43 @@ export function aboutsOf({ workspace, documents, readFile = (path) => whenThere(
       writeWhole(file, `${JSON.stringify({ groups: {}, projects: {}, ...before, [kind]: { ...others, ...(words === "" ? {} : { [id]: words }) } }, null, 2)}\n`);
       return undefined;
     },
-    owner() {
-      const text = read(ABOUT_OWNER_FILE, () => readFile(ABOUT_OWNER_FILE))?.trim() ?? "";
-      if (text === "") return undefined;
-      return text.length <= ABOUT_OWNER_MAX ? text : `${text.slice(0, ABOUT_OWNER_MAX).replace(/[\uD800-\uDBFF]$/, "")}…`;
-    },
+  };
+}
+
+export type WorkspaceOptions = {
+  workspace: string;
+  documents: Pick<MateDocuments, "read">;
+  instructions: Pick<Instructions, "ofFolder">;
+  /** Whether the Owner lets it read the workspace's instructions. */
+  readsInstructions: () => boolean;
+  /** The names of the folders at the top of the workspace. */
+  foldersIn?: (workspace: string) => string[];
+  say: (words: string) => void;
+};
+
+/** A name with a dot in front is a setting. A link to a folder is one of them. */
+const topFolders = (workspace: string): string[] =>
+  readdirSync(workspace, { withFileTypes: true })
+    .filter((each) => !each.name.startsWith(".") && (each.isDirectory() || (each.isSymbolicLink() && whenThere(() => statSync(join(workspace, each.name)))?.isDirectory() === true)))
+    .map(({ name }) => name)
+    .sort((a, b) => a.localeCompare(b));
+
+/** What it knows of the workspace itself, read when it is asked for. What the instructions import from a project of these groups is left out. */
+export function workspaceFacts({ workspace, documents, instructions, readsInstructions, foldersIn = topFolders, say }: WorkspaceOptions): (groups: readonly Group[]) => KnownWorkspace {
+  const read = forgiving(say);
+  const documentOf = (name: MateDocument): string => {
+    const text = read(mateDocumentPath(name), () => documents.read(name).text)?.trim() ?? "";
+    return text.length <= DOCUMENT_MAX ? text : `${text.slice(0, DOCUMENT_MAX).replace(/[\uD800-\uDBFF]$/, "")}…`;
+  };
+  const rulesFor = (groups: readonly Group[]): string => {
+    const closed = projectFolders(workspace, groups);
+    return (instructions.ofFolder(workspace, (real) => !closed.some((folder) => isInside(folder, real))) ?? []).map(({ text }) => text).join("");
+  };
+  return (groups) => {
+    const [owner, about] = [documentOf("CAPTAIN.md"), documentOf("WORKSPACE.md")];
+    const folders = read("the workspace's folder", () => foldersIn(workspace)) ?? [];
+    const rules = readsInstructions() ? rulesFor(groups) : "";
+    return { ...(owner === "" ? {} : { owner }), ...(about === "" ? {} : { workspace: about }), ...(folders.length === 0 ? {} : { folders }), ...(rules === "" ? {} : { instructions: rules }) };
   };
 }
 
@@ -136,7 +176,7 @@ export async function openWorkOf(running: readonly RunningGroup[], cards: readon
         group.id,
         [
           ...waiting.sort((a, b) => b.createdAt - a.createdAt).map(({ title }): OpenWork => ({ is: "card", title })),
-          ...open.sort((a, b) => b.createdAt - a.createdAt).map(({ key, title }): OpenWork => ({ is: "task", key, title })),
+          ...open.sort((a, b) => b.createdAt - a.createdAt).map(({ key, title, status }): OpenWork => ({ is: "task", key, title, began: status === "active" })),
         ].slice(0, OPEN_LISTED),
       ];
     }),
@@ -145,11 +185,10 @@ export async function openWorkOf(running: readonly RunningGroup[], cards: readon
 }
 
 /** All of it for one run. */
-export function knowledgeOf({ groups, ungrouped }: GroupList, abouts: Pick<Abouts, "group" | "project" | "owner">, open: ReadonlyMap<string, OpenWork[]>): Knowledge {
-  const owner = abouts.owner();
+export function knowledgeOf({ groups, ungrouped }: GroupList, abouts: Pick<Abouts, "group" | "project">, open: ReadonlyMap<string, OpenWork[]>, workspace: KnownWorkspace = {}): Knowledge {
   const withAbout = (about: About | null): { about?: string } => (about ? { about: about.text } : {});
   return {
-    ...(owner === undefined ? {} : { owner }),
+    ...workspace,
     groups: groups.map(({ id, name, projects }) => ({ id, name, ...withAbout(abouts.group(id)), projects: projects.map((project) => ({ name: project.name, ...withAbout(abouts.project(project.id)) })), open: open.get(id) ?? [] })),
     ungrouped: ungrouped.map(({ name }) => name),
   };

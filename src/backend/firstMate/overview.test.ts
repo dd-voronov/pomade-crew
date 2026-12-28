@@ -1,19 +1,24 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { ProjectListResult } from "pomade-kit/protocol";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { APP_ID } from "../../app.ts";
 import type { EngineCrewFacts } from "../../engine/contract.ts";
 import type { EngineState } from "../../engine/api.ts";
-import type { AboutAnswer, FirstMateAnswer, MessageLine, RequestLine } from "../../firstMate/api.ts";
+import type { AboutAnswer, FirstMateAnswer, MateDocumentAnswer, MateSettings, MessageLine, RequestLine } from "../../firstMate/api.ts";
 import { testPomade } from "../cards.fixture.ts";
 import { AT, FEE, fakeEngine, type FakeEngine, MERGE, PLAN, SHIPPING } from "../engine/engineCards.fixture.ts";
 import { groupCards } from "../engine/groupCards.ts";
 import { groupDocuments } from "../groupDocuments.ts";
 import { tempFolder } from "../tasks.fixture.ts";
+import { mateDocuments } from "./documents.ts";
 import { aboutsOf } from "./knows.ts";
 import { lookedIn } from "./looked.ts";
 import { firstMateMethods } from "./methods.ts";
 import { overviewOf } from "./overview.ts";
+import { mateChoices } from "./settings.ts";
 
 const HOUR = 60 * 60_000;
 const fact = (id: string, more: Partial<EngineCrewFacts> = {}): [string, EngineCrewFacts] => [id, { id, key: id.toUpperCase(), title: `Title of ${id}`, status: "active", createdAt: AT, startedAt: AT, cost: { ownUsd: 0, totalUsd: 0, limitUsd: null }, ...more }];
@@ -36,13 +41,15 @@ async function world(engines: FakeEngine[], { failed = [] as string[], messages 
   await cards.all();
   const abouts = aboutsOf({ workspace, documents: groupDocuments(workspace), say: () => {} });
   const looked = lookedIn(state, () => {}, () => at.now);
+  const kept = new Map<string, unknown>();
+  const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), say: () => {} });
   const list = () => Promise.resolve(tree);
   const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, ...(messages ? { messages: { lines: () => messages, problem: () => undefined } } : {}), say: () => {}, now: () => at.now });
   const mate = { send: vi.fn((text: string) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => ({ status: "done" as const })) };
-  const methods = firstMateMethods({ host: () => host, list, read, mate, abouts, looked, say: () => {}, settlesMs: 5 });
+  const methods = firstMateMethods({ host: () => host, list, read, mate, abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
-  return { at, mate, ask, read: () => ask("firstMate.read"), methods, published, state, cards };
+  return { at, mate, ask, read: () => ask("firstMate.read"), methods, published, state, cards, workspace, choices };
 }
 
 it("shows each group with its cards, the oldest first, and counts the groups that need the Owner", async () => {
@@ -167,4 +174,48 @@ it("takes a message as it was written, and the group the Owner names, from Crew 
   expect(await ask("firstMate.pick", { request: "r", groupId: "g-gone" })).toEqual({ status: "missing" });
   await expect(ask("firstMate.send", { text: "One" }, "pomade-notes")).rejects.toThrow();
   expect(mate.send).toHaveBeenCalledTimes(2);
+});
+
+it("refuses files in words, and the message with them", async () => {
+  const { ask, mate } = await world([fakeEngine()]);
+  expect(await ask("firstMate.send", { text: "Look", files: [{ id: "f", name: "a.png" }] })).toMatchObject({ status: "refused", reason: expect.stringContaining("cannot pass files on") as string });
+  expect(mate.send).not.toHaveBeenCalled();
+  expect(await ask("firstMate.send", { text: "Look", files: [] })).toMatchObject({ status: "done" });
+});
+
+it("reads and writes its two documents, over the version that was read alone", async () => {
+  const { ask, published, workspace } = await world([fakeEngine()]);
+  const path = "Apps/pomade-crew/first-mate/CAPTAIN.md";
+  const missing = { status: "ok", path, text: null, version: null };
+  expect(await ask<MateDocumentAnswer>("firstMate.document", { name: "CAPTAIN.md" })).toEqual(missing);
+  // To read makes no file.
+  expect(existsSync(join(workspace, "Apps"))).toBe(false);
+  const first = await ask<MateDocumentAnswer>("firstMate.writeDocument", { name: "CAPTAIN.md", text: "Nora bakes.\n", version: null });
+  expect(first).toMatchObject({ status: "ok", path, text: "Nora bakes.\n" });
+  expect(readFileSync(join(workspace, path), "utf8")).toBe("Nora bakes.\n");
+  await vi.waitFor(() => expect(published).toHaveBeenCalledWith("firstMate.changed", {}));
+  writeFileSync(join(workspace, path), "Nora teaches.\n");
+  for (const version of [null, first.version]) expect(await ask<MateDocumentAnswer>("firstMate.writeDocument", { name: "CAPTAIN.md", text: "Mine.", version })).toMatchObject({ status: "changed", text: "Nora teaches.\n" });
+  expect(readFileSync(join(workspace, path), "utf8")).toBe("Nora teaches.\n");
+  expect(await ask("firstMate.document", { name: "WORKSPACE.md" })).toMatchObject({ text: null });
+  for (const name of ["../settings.json", "GROUP.md"]) await expect(ask("firstMate.writeDocument", { name, text: "x", version: null })).rejects.toMatchObject({ code: "invalid-params" });
+  await expect(ask("firstMate.document", { name: "CAPTAIN.md" }, "pomade-notes")).rejects.toMatchObject({ code: "capability-denied" });
+});
+
+it("keeps the model and the switch for the workspace's instructions, and leaves the other settings", async () => {
+  const { ask, workspace, choices } = await world([fakeEngine()]);
+  const file = join(workspace, "Apps/pomade-crew/settings.json");
+  expect(await ask<MateSettings>("firstMate.settings")).toEqual({ model: { model: "haiku", effort: "low" }, ran: null, instructions: false });
+  mkdirSync(join(workspace, "Apps/pomade-crew"), { recursive: true });
+  writeFileSync(file, '{ "sessions": "own" }\n');
+  expect(await ask("firstMate.setSettings", { model: { model: "sonnet", effort: "medium" } })).toMatchObject({ status: "ok", settings: { model: { model: "sonnet" }, instructions: false } });
+  expect(await ask("firstMate.setSettings", { instructions: true })).toMatchObject({ settings: { model: { model: "sonnet" }, instructions: true } });
+  expect(choices.readsInstructions()).toBe(true);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: "own", firstMateInstructions: true });
+  choices.ran({ model: "opus", effort: "medium" });
+  expect(await ask("firstMate.setSettings", { model: null })).toMatchObject({ settings: { model: { model: "haiku" }, ran: { model: "opus" } } });
+  for (const wrong of [{ model: "haiku" }, { model: { model: "haiku" } }, { instructions: "yes" }]) await expect(ask("firstMate.setSettings", wrong)).rejects.toMatchObject({ code: "invalid-params" });
+  writeFileSync(file, "{");
+  expect(await ask("firstMate.setSettings", { instructions: false, model: { model: "fable", effort: "low" } })).toMatchObject({ status: "refused" });
+  expect(await ask<MateSettings>("firstMate.settings")).toMatchObject({ model: { model: "haiku" }, instructions: false });
 });

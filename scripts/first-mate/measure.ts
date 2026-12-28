@@ -10,15 +10,20 @@ import { parseArgs } from "node:util";
 
 import type { KnownGroup } from "../../src/backend/firstMate/knows.ts";
 import type { SortedMessage } from "../../src/backend/firstMate/record.ts";
-import { modelRuns, routerOf } from "../../src/backend/firstMate/router.ts";
+import { routerOf } from "../../src/backend/firstMate/router.ts";
+import { modelRuns } from "../../src/backend/firstMate/runs.ts";
 import { messages, type Sample, WORKSPACE } from "./messages.ts";
 
 const { values } = parseArgs({ options: { model: { type: "string", default: "haiku" }, effort: { type: "string", default: "low" }, unseen: { type: "boolean", default: false }, only: { type: "string" }, "names-only": { type: "boolean", default: false }, "at-once": { type: "string", default: "5" }, out: { type: "string" } } });
 
-type Verdict = "right" | "wrong-send" | "needless-question" | "kept" | "unasked";
+type Verdict = "right" | "wrong-send" | "needless-question" | "kept" | "unasked" | "mismarked";
 type Judged = { verdicts: { part: string; is: Verdict; went: string }[]; requests: number };
 
-/** `kept`: the First Mate took for itself what a group should have. `unasked`: the captain is asked about what is no request. */
+/**
+ * `kept`: the First Mate took for itself what a group should have. `unasked`: the captain is asked about what is no request.
+ * `mismarked`: a question for the First Mate is not marked as one or a greeting is, other documents are to be changed than
+ * the captain said, or the question to the captain does not name what it has to.
+ */
 function judge({ parts, answers }: Sample, sorted: SortedMessage): Judged {
   const verdicts = parts.map((part): Judged["verdicts"][number] => {
     const holding = sorted.requests.filter(({ words }) => words.includes(part.of));
@@ -29,8 +34,13 @@ function judge({ parts, answers }: Sample, sorted: SortedMessage): Judged {
     const is = ((): Verdict => {
       if (sent.some((id) => !("to" in part) || id !== part.to)) return "wrong-send";
       if ("to" in part) return sent.length > 0 ? "right" : asked.length > 0 ? "needless-question" : "kept";
-      if ("ask" in part) return asked.length > 0 ? "right" : "kept";
-      return asked.length > 0 ? "unasked" : "right";
+      if ("ask" in part) {
+        const { says } = part;
+        if (asked.length === 0) return "kept";
+        return says === undefined || holding.every(({ goes }) => "asks" in goes && goes.asks.why.includes(says)) ? "right" : "mismarked";
+      }
+      if (asked.length > 0) return "unasked";
+      return (sorted.reply === undefined) === (part.me === "question") && (sorted.changes ?? []).join() === (part.changes ?? []).join() ? "right" : "mismarked";
     })();
     return { part: part.of, is, went };
   });
@@ -80,9 +90,9 @@ for (const { sample, judged, sorted, why } of results.sort((a, b) => samples.ind
   const wanted = new Set(sample.parts.map((part) => ("to" in part ? part.to : "ask" in part ? "ask" : "me")).filter((where) => where !== "me")).size;
   const split = judged && judged.requests > wanted ? `  (${judged.requests} requests, ${wanted} expected)` : "";
   if (why !== undefined) console.log(`${sample.id}  NOT RUN: ${why}`);
-  else if (bad.length > 0 || split !== "") console.log(`${sample.id}  ${bad.map(({ part, is, went }) => `${is}: "${part}" went to ${went || "nobody"}`).join("; ")}${split}\n      ${JSON.stringify(sorted?.requests.map(({ words, goes }) => [words, "to" in goes ? goes.to.id : goes.asks]))}`);
+  else if (bad.length > 0 || split !== "") console.log(`${sample.id}  ${bad.map(({ part, is, went }) => `${is}: "${part}" went to ${went || "nobody"}`).join("; ")}${split}\n      ${JSON.stringify(sorted?.requests.map(({ words, goes }) => [words, "to" in goes ? goes.to.id : goes.asks]))} ${JSON.stringify([sorted?.toMe, sorted?.reply, sorted?.changes])}`);
 }
 const parts = results.flatMap(({ judged }) => judged?.verdicts ?? []).length;
-console.log(`\n${values.model} ${values.effort}, ${results.length} messages, ${parts} parts: ${count("right")} right, ${count("wrong-send")} wrong sends, ${count("needless-question")} needless questions, ${count("kept")} kept from a group, ${count("unasked")} asked for nothing`);
+console.log(`\n${values.model} ${values.effort}, ${results.length} messages, ${parts} parts: ${count("right")} right, ${count("wrong-send")} wrong sends, ${count("needless-question")} needless questions, ${count("kept")} kept from a group, ${count("unasked")} asked for nothing, ${count("mismarked")} marked wrongly`);
 console.log(`${runs.length} runs, ${runs.length - results.length} of them a second try; a message takes ${(middle(results.map(({ ms }) => ms)) / 1000).toFixed(1)} s (middle), ${(Math.max(...results.map(({ ms }) => ms)) / 1000).toFixed(1)} s (longest); a run reads ${middle(runs.map(({ tokensIn }) => tokensIn))} tokens and writes ${middle(runs.map(({ tokensOut }) => tokensOut))} (middle); all cost $${runs.reduce((sum, { costUsd }) => sum + costUsd, 0).toFixed(4)}`);
 if (values.out) writeFileSync(values.out, JSON.stringify({ results, runs }, null, 2));

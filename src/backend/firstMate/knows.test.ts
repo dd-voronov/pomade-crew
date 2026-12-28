@@ -7,7 +7,9 @@ import { AT, FEE, fakeEngine, PLAN, SHIPPING } from "../engine/engineCards.fixtu
 import { groupCards } from "../engine/groupCards.ts";
 import { documentPathOf, firstText, groupDocuments } from "../groupDocuments.ts";
 import { tempFolder } from "../tasks.fixture.ts";
-import { ABOUT_OWNER_FILE, aboutsOf, knowledgeOf, openWorkOf, SENTENCES_FILE } from "./knows.ts";
+import { mateDocumentPath, mateDocuments } from "./documents.ts";
+import { crewInstructions } from "../engine/instructions.ts";
+import { aboutsOf, knowledgeOf, openWorkOf, SENTENCES_FILE, workspaceFacts } from "./knows.ts";
 
 const GROUP = { id: "g-shop", name: "Shop", projects: [{ id: "p-till", name: "Till", root: "Projects/till" }] };
 
@@ -44,8 +46,6 @@ it("cuts long texts, without half a character", () => {
   const { text } = abouts.group("g-shop")!;
   expect(text.length).toBeLessThanOrEqual(300);
   expect(text.endsWith("🥐…")).toBe(true);
-  put(ABOUT_OWNER_FILE, "n".repeat(7000));
-  expect(abouts.owner()).toHaveLength(6001);
 });
 
 it("leaves a file it cannot read as it is, and goes on with the names", () => {
@@ -67,12 +67,39 @@ it("keeps what else stands in the file", () => {
   expect(JSON.parse(readFileSync(join(workspace, SENTENCES_FILE), "utf8"))).toEqual({ note: "mine", groups: { "g-gone": "Gone.", "g-shop": "The bakery." }, projects: {} });
 });
 
-it("opens its own two files and the groups' documents, and nothing of a project", () => {
+it("opens its own files and the groups' documents, and nothing of a project", () => {
   const opened: string[] = [];
   const abouts = aboutsOf({ workspace: "/Users/me/ws", documents: { read: (id) => (opened.push(documentPathOf(id)), { path: "", text: null, version: null }) }, readFile: (path) => void opened.push(path), say: () => {} });
-  const knows = knowledgeOf({ groups: [GROUP], ungrouped: [{ id: "w", name: "Workspace", root: "" }] }, abouts, new Map());
-  expect(knows).toEqual({ groups: [{ id: "g-shop", name: "Shop", projects: [{ name: "Till" }], open: [] }], ungrouped: ["Workspace"] });
-  expect([...new Set(opened)].sort()).toEqual([ABOUT_OWNER_FILE, SENTENCES_FILE, documentPathOf("g-shop")].sort());
+  const facts = workspaceFacts({ workspace: "/Users/me/ws", documents: { read: (name) => (opened.push(mateDocumentPath(name)), { path: "", text: null, version: null }) }, instructions: { ofFolder: (folder) => void opened.push(folder) }, readsInstructions: () => false, foldersIn: () => ["Projects"], say: () => {} });
+  const knows = knowledgeOf({ groups: [GROUP], ungrouped: [{ id: "w", name: "Workspace", root: "" }] }, abouts, new Map(), facts([GROUP]));
+  expect(knows).toEqual({ folders: ["Projects"], groups: [{ id: "g-shop", name: "Shop", projects: [{ name: "Till" }], open: [] }], ungrouped: ["Workspace"] });
+  expect([...new Set(opened)].sort()).toEqual([mateDocumentPath("CAPTAIN.md"), mateDocumentPath("WORKSPACE.md"), SENTENCES_FILE, documentPathOf("g-shop")].sort());
+});
+
+it("knows its two documents to their limit, the folders' names, and the instructions with the switch on alone", () => {
+  const { workspace, put, said } = world();
+  let isOn = false;
+  const instructions = crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), say: () => {}, home: workspace });
+  const facts = workspaceFacts({ workspace, documents: mateDocuments(workspace), instructions, readsInstructions: () => isOn, say: (words) => said.push(words) });
+  // Nothing is made for the Owner.
+  expect(facts([GROUP])).toEqual({});
+  put(".git/HEAD", "");
+  put("Recipes/rules.md", "Weigh the flour.");
+  put("notes.txt", "");
+  put("Projects/till/notes.md", "The till counts cents.");
+  put("Agents/Crew-agent/CLAUDE.md", "For the crew.");
+  put("CLAUDE.md", "Be brief.\n@Recipes/rules.md\n@Projects/till/notes.md\n");
+  put(mateDocumentPath("CAPTAIN.md"), " Nora bakes.\n");
+  put(mateDocumentPath("WORKSPACE.md"), "w".repeat(7000));
+  expect(facts([GROUP])).toEqual({ owner: "Nora bakes.", workspace: `${"w".repeat(6000)}…`, folders: ["Agents", "Apps", "Projects", "Recipes"] });
+  isOn = true;
+  const { instructions: given } = facts([GROUP]);
+  expect(given).toContain("Be brief.");
+  expect(given).toContain("Weigh the flour.");
+  expect(given).not.toContain("For the crew.");
+  // A group's project stays shut, whoever names it.
+  expect(given).not.toContain("cents");
+  expect(said).toEqual([]);
 });
 
 it("has the titles of what is open, the newest first, and no crew of a lead", async () => {
@@ -82,7 +109,7 @@ it("has the titles of what is open, the newest first, and no crew of a lead", as
   engine.crew.set("t-3", { id: "t-3", key: "SHOP-11", title: "", status: "active", createdAt: AT, startedAt: AT, lead: "t-2", cost: { ownUsd: 0, totalUsd: 0, limitUsd: null } });
   const cards = groupCards({ running: () => [engine.running], changed: () => {}, say: () => {} });
   const open = await openWorkOf([engine.running], await cards.all());
-  expect(open.get("g-shop")).toEqual([{ is: "card", title: "Which shipping fee?" }, { is: "card", title: "The week’s plan" }, { is: "task", key: "SHOP-10", title: "Codes" }, { is: "task", key: "SHOP-9", title: "Shipping" }]);
+  expect(open.get("g-shop")).toEqual([{ is: "card", title: "Which shipping fee?" }, { is: "card", title: "The week’s plan" }, { is: "task", key: "SHOP-10", title: "Codes", began: false }, { is: "task", key: "SHOP-9", title: "Shipping", began: true }]);
   engine.board = Array.from({ length: 60 }, (_, at) => ({ ...SHIPPING, id: `t-${at}`, createdAt: at }));
   expect((await openWorkOf([engine.running], [])).get("g-shop")).toHaveLength(40);
 });

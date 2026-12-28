@@ -17,6 +17,8 @@ import { ownerOfProject } from "./caller.ts";
 import { type CardTasks, changeOf } from "./cardService.ts";
 import { type CrewmateCalls, crewmateCalls } from "./crewmateCalls.ts";
 import { crewmateCards } from "./crewmateCards.ts";
+import { type CrewmateCosts, crewmateCosts } from "./crewmateCosts.ts";
+import { limitSetting } from "./engine/limits.ts";
 import { type CrewmateHolds, crewmateHolds } from "./crewmateHolds.ts";
 import { type CrewmateStates, crewmateStates } from "./crewmateStates.ts";
 import { type CrewmateTabs, crewmateTabs } from "./crewmateTabs.ts";
@@ -197,7 +199,10 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     messages: { deliver: messages.deliver, of: (folder) => (isSteered(folder) ? steers.of(folder) : messages.of(folder)) },
     news: wakingNews,
     // A turn may end with a commit the crewmate's merge card does not show.
-    turnEnded: (folder) => void merge.follow(folder).catch((error: unknown) => say(`the merge cards of ${folder} were not looked at: ${String(error)}`)),
+    turnEnded(folder) {
+      void merge.follow(folder).catch((error: unknown) => say(`the merge cards of ${folder} were not looked at: ${String(error)}`));
+      void costs.turnEnded(folder);
+    },
     say,
     now,
   });
@@ -217,6 +222,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     turns.forget(folder);
     steering.forget(folder);
     directions.forget(folder);
+    costs.forget(folder);
   };
   const mergesToShow = directionMergesShown({ state, say });
   const landings: TaskLandings = taskLandings({
@@ -260,6 +266,22 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     isLanding: landings.isLanding,
     host,
     taskChanged,
+    say,
+    now,
+  });
+  const costs: CrewmateCosts = crewmateCosts({
+    state,
+    files,
+    store,
+    host,
+    steering,
+    isLanding: landings.isLanding,
+    taskOf(id) {
+      const task = taskOfId(files, index, id);
+      return task && { folder: taskFolderOf(task), task };
+    },
+    limit: limitSetting(workspace, "taskCostLimit", say),
+    changed,
     say,
     now,
   });
@@ -472,7 +494,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     cardTasks: {
       ownTask,
       mates: ownCards,
-      newProjects: projects,
+      crewsOwn: [projects, costs],
       ownerActed(place) {
         const row = store.index.list({ owner: place.owner }).cards.find(({ path }) => path === cardPaths(place).card);
         ownerActed(row ? cardGroup(row) : null);

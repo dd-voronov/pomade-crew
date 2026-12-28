@@ -34,6 +34,7 @@ export function crewHost({
   quietLooks,
   leftOut,
   runbooks,
+  programRules,
 }: {
   dataDir: string;
   copiesDir?: string | undefined;
@@ -58,6 +59,7 @@ export function crewHost({
   quietLooks?: HostCapabilities["quietLooks"];
   leftOut?: HostCapabilities["leftOut"];
   runbooks?: HostCapabilities["runbooks"];
+  programRules?: HostCapabilities["programRules"];
 }): HostCapabilities {
   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
   return {
@@ -94,6 +96,7 @@ export function crewHost({
     ...(quietLooks ? { quietLooks } : {}),
     ...(leftOut ? { leftOut } : {}),
     ...(runbooks ? { runbooks } : {}),
+    ...(programRules ? { programRules } : {}),
     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
     notifications: { supported: () => false, focused: () => true, show: () => {} },
     presence: {

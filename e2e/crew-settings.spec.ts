@@ -381,10 +381,10 @@ test("the page of runbooks turns one for all groups, and follows a first mate th
     const { settings, engine } = window;
     await openRunbooks(window);
     const builtIn = settings.getByRole("region", { name: "Built in" });
-    await expect(builtIn).toContainText("7 of 11 on");
+    await expect(builtIn).toContainText("8 of 12 on");
     await builtIn.getByRole("switch", { name: "Heartbeat" }).click();
     await expect(builtIn.getByRole("switch", { name: "Heartbeat" })).toBeChecked();
-    await expect(builtIn).toContainText("8 of 11 on");
+    await expect(builtIn).toContainText("9 of 12 on");
     engine.set("testing", false);
     await expect(builtIn.getByRole("switch", { name: "Testing rules" })).not.toBeChecked();
   });
@@ -396,8 +396,8 @@ test("a runbook that is not in Crew yet stays off and says why; one with a text 
     await openRunbooks(window);
     const notYet = settings.getByRole("region", { name: "Not in Crew yet" });
     const batches = notYet.getByRole("switch", { name: "Batched pull requests" });
-    await expect(notYet.getByRole("switch")).toHaveCount(7);
-    await expect(notYet.getByRole("button", { name: /^View / })).toHaveCount(3);
+    await expect(notYet.getByRole("switch")).toHaveCount(6);
+    await expect(notYet.getByRole("button", { name: /^View / })).toHaveCount(2);
     await batches.hover();
     await expect(settings.getByRole("tooltip")).toHaveText("Left for a later version.");
     await batches.dispatchEvent("click");

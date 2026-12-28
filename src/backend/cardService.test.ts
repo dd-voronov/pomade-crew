@@ -24,7 +24,7 @@ const params = { title: "Flour is low", body: "<p>One bag left.</p>", id: "flour
 /** Agents of no task. */
 const NO_TASKS: CardTasks = {
   mates: { groupOf: () => undefined, writerOf: () => ({ role: "crewmate", scope: "", meta: "" }), refusalOf: () => undefined, withMerges: (_group, body) => ({ body, listed: () => {} }), answer: () => {}, of: () => null },
-  newProjects: { isPress: () => false, press: () => "", emitRefusal: () => undefined },
+  crewsOwn: [],
   ownerActed: () => {},
   ownersWords: () => undefined,
   bringBack: () => Promise.reject(new Error("bringBack")),

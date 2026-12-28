@@ -12,7 +12,7 @@ import type { ProjectCreateParams } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import { seedClaudeFolderLogin, writeMockClaudeClient } from "../../../engine/tests/e2e/mockClaudeClient.ts";
-import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, type StubRequest, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
+import { answerText, beginAnthropicStream, finishAnthropicStream, startStubApi, type StubRequest, writeAnthropicText, writeAnthropicToolUse } from "../../../engine/tests/helpers/anthropicDialect.ts";
 import { type Card, onStage } from "../../../engine/src/shared/cards.ts";
 import { type EnginesOptions, enginesOf } from "../../../src/backend/engine/engines.ts";
 import { gitOf } from "../../../src/backend/git.ts";
@@ -70,7 +70,8 @@ writeFileSync(standIn, readFileSync(standIn, "utf8").replace(`exec '${process.ex
 process.env.INFINITARY_CLAUDE_CLI = standIn;
 seedClaudeFolderLogin(claudeFolder, { email: "user@example.com", plan: "max", accountUuid: "11111111-1111-4111-8111-111111111111" });
 
-export type Answer = { role: string; say?: string; call?: { name: string; args: unknown } };
+/** `spends`: the tokens the answer counts as, where what it costs matters. */
+export type Answer = { role: string; say?: string; call?: { name: string; args: unknown }; spends?: number };
 
 /** In each of the names nameOfTheMac.cjs gives this Mac. */
 const NAME_OF_THE_MAC = /marzipan/i;
@@ -90,8 +91,12 @@ export function answerBy(script: (request: StubRequest) => Answer | Promise<Answ
     const at = request.raw.search(NAME_OF_THE_MAC);
     if (at >= 0) named.add(`${answer.role}: ${request.raw.slice(Math.max(0, at - 60), at + 60)}`);
     appendFileSync(trace, `${JSON.stringify({ role: answer.role, last: request.body.messages?.at(-1), answer: answer.call ?? answer.say })}\n`);
-    if (!answer.call) return answerText(request, res, answer.say ?? "Noted.");
+    if (!answer.call && answer.spends === undefined) return answerText(request, res, answer.say ?? "Noted.");
     beginAnthropicStream(res, 42, request.n);
+    if (!answer.call) {
+      writeAnthropicText(res, 0, answer.say ?? "Noted.");
+      return finishAnthropicStream(res, "end_turn", answer.spends ?? 0);
+    }
     writeAnthropicToolUse(res, 0, { id: `toolu_trip_${request.n}`, name: answer.call.name, args: answer.call.args });
     finishAnthropicStream(res, "tool_use", 9);
   });

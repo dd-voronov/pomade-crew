@@ -46,7 +46,7 @@ async function world(files: string[], { host: over, searchMs, mateOf }: { host?:
   const task = taskRecord({ worktreeDir: worktree.slice(tmp.length + 1) });
   const tasks: CardTasks = {
     mates: { groupOf: () => mateOf, writerOf: () => ({ role: "crewmate", scope: "mate-shop", meta: "" }), refusalOf: () => undefined, withMerges: (_group, body) => ({ body, listed: () => {} }), answer: () => {}, of: () => null },
-    newProjects: { isPress: () => false, press: () => "", emitRefusal: () => undefined },
+    crewsOwn: [],
     ownerActed: () => {},
     ownersWords: () => undefined,
     bringBack: () => Promise.reject(new Error("bringBack")),

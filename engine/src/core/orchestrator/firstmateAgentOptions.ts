@@ -62,6 +62,8 @@ export type FirstmateAgentOptions = {
   inbox: InboxStore;
   /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
   restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
+  /** What the host holds of the programs crewmates start (`HostCapabilities.programRules`). */
+  programRules?: import("./programRules").HostProgramRules;
   /** A message a quit or crash cut is served again whole (`HostCapabilities.servesCutAgain`). */
   servesCutAgain?: true;
   /**

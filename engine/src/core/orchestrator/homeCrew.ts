@@ -347,6 +347,7 @@ export function startHomeCrew({
       computers: () => automaticPlacement.hoursComputers(),
     },
     ...(host.restartHold ? { restartHold: host.restartHold } : {}),
+    ...(host.programRules ? { programRules: host.programRules } : {}),
     // A program's script runs in a process of its own; its ask() is one typed read.
     ...(host.programProcess ? { programProcess: host.programProcess } : {}),
     ...(host.agentTexts?.crewmate ? { hostBriefSection: host.agentTexts.crewmate } : {}),

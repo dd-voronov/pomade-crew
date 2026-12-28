@@ -444,6 +444,9 @@ export type SetupExtras = {
   recallUpdateCard?: CrewSupervisorOptions["recallUpdateCard"];
   /** The process a program's script runs in (docs/programs.md). */
   programProcess?: CrewSupervisorOptions["programProcess"];
+  /** What the host holds of the programs crewmates start. */
+  programRules?: CrewSupervisorOptions["programRules"];
+  restartHold?: CrewSupervisorOptions["restartHold"];
   /** The host's own section of a fresh brief; absent, none. */
   hostBriefSection?: CrewSupervisorOptions["hostBriefSection"];
   /** The one-question session a program's ask() reads its answer from. */
@@ -750,6 +753,8 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.commitName ? { commitName: extras.commitName } : {}),
     ...(extras.recallUpdateCard ? { recallUpdateCard: extras.recallUpdateCard } : {}),
     ...(extras.programProcess ? { programProcess: extras.programProcess } : {}),
+    ...(extras.programRules ? { programRules: extras.programRules } : {}),
+    ...(extras.restartHold ? { restartHold: extras.restartHold } : {}),
     ...(extras.hostBriefSection ? { hostBriefSection: extras.hostBriefSection } : {}),
     ...(extras.answerJson ? { answerJson: extras.answerJson } : {}),
     ...(extras.readerCheck ? { readerCheck: extras.readerCheck } : {}),

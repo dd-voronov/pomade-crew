@@ -13,7 +13,11 @@ Unless your brief asks for a program, one part, or parts that each build on the 
 
 Read the code first, so the script's `args` are real: the files, areas, questions or items each part works on.
 Choose `bound`, your upper bound on the script's `task()` calls.
-A program spends the captain's plan's allowance, one crewmate per part: when the bound is large, ask the captain on a card first, saying what each part does and the bound you propose.
+A program spends the captain's plan's allowance, one crewmate per part, and what its parts cost counts to your task's own cost limit.
+Up to 8 parts, over all programs of your task, start with no question.
+For more, call `{{tool:start_program}}` with the bound the work needs, never a smaller one to pass: when the captain is to be asked, it files nothing and says so.
+Then ask on a card, saying how many parts and what they are for, with one button whose label has the number, such as "Start 14 parts", and call it again in the turn their answer starts.
+The app looks for the number in the button they press or in their own words; nobody else's word passes it.
 Call `{{tool:start_program}}` with a sentence-case `title`, a one-sentence `goal`, the `script`, its `args` and the `bound`.
 It is filed where your task is, found on your task, and starts at once; your task waits on it and cannot merge until it closes.
 End your turn: the program's end steers you once, and then you read its result with `{{tool:tasks}}` and its key.
@@ -43,10 +47,11 @@ A thrown error, or a `branch` naming no part that finished done, stops the progr
 
 ## Bounds
 
-Parts open at once follow the computer's processors; a call past that waits for a part to close.
+Parts start as the captain's limit of crewmates at work leaves room, and the others wait; once your turn ended you take no place of theirs.
 A call past `bound` is held and nothing more is filed, and you hear it once.
-Ask the captain on a card whether it may go on, saying what has run and the new bound; on their words call `{{tool:start_program}}` with `program` (its key) and the larger `bound`, or with `program` and `stop` true to drop it.
-Once your task has closed, the first mate hears it instead.
+When it should go on, call `{{tool:start_program}}` with `program` (its key) and the larger `bound`; past 8 parts in all that needs the captain's yes as a start does, on a card that also says what has run.
+To drop it, call with `program` and `stop` true.
+It ends by itself, its parts' work saved, once your task closes or goes back to the backlog.
 
 ## Six shapes
 

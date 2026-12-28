@@ -142,8 +142,9 @@ export class CostLimits {
   private step(record: TaskRecord, limit: number): number {
     const facts = this.options.costLimits;
     if (!facts) return limit;
+    const above = facts.store.above(record.id);
     const inherited = effectiveCostLimit({
-      task: record.parentId ? facts.store.taskLimit(record.parentId)?.limit : null,
+      task: above ? facts.store.taskLimit(above)?.limit : null,
       project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
       app: facts.appLimit(),
     }).limit;
@@ -168,8 +169,19 @@ export class CostLimits {
         : source === "project"
           ? "the limit set for its project"
           : "the app's own limit";
-    const hasParts = this.options.tasks.graph.children(record.id).length > 0;
-    const counted = hasParts ? "This task and the work under it have" : "This task has";
+    const counts = this.options.costLimits?.store.below(record.id) ?? [];
+    const programs = counts.flatMap((id) => {
+      const below = this.options.tasks.get(id);
+      return below?.shape?.program ? [below] : [];
+    });
+    const ends = programs.some((program) => !TaskService.isClosed(program))
+      ? " and ends its program, whose parts' work is kept too"
+      : "";
+    const counted = programs.length > 0
+      ? "This task and the program it started have"
+      : counts.length > 0
+        ? "This task and the work under it have"
+        : "This task has";
     const stopped = record.assignee
       ? "Its crewmate stopped at a safe point: the step it was running finished, and nothing new starts until you answer."
       : "Work under this task stops at a safe point, and nothing new starts until you answer.";
@@ -182,7 +194,7 @@ export class CostLimits {
       meta: "",
       body: [
         `<p>${counted} spent about ${formatUsd(spent)}, past ${setAt}, ${formatUsd(limit)}. ${stopped}</p>`,
-        `<p>Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept. To set another amount, reply here.</p>`,
+        `<p>Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept${ends}. To set another amount, reply here.</p>`,
         `<p class="inf-muted">The amount is an estimate at the models' listed prices, not your bill. Some models report their cost only when a turn ends, so a task can pass its limit by up to one turn.${unpriced > 0 ? ` ${unpriced === 1 ? "One response" : `${unpriced} responses`} could not be priced and ${unpriced === 1 ? "adds" : "add"} nothing here.` : ""}</p>`,
       ].join(""),
       // A reply goes to the first mate, which can set another amount or
@@ -373,7 +385,8 @@ export class CostLimits {
     while (record && !seen.has(record.id)) {
       chain.push(record);
       seen.add(record.id);
-      record = record.parentId ? this.options.tasks.get(record.parentId) : undefined;
+      const above = this.options.costLimits?.store.above(record.id);
+      record = above ? this.options.tasks.get(above) : undefined;
     }
     return chain;
   }
@@ -387,7 +400,7 @@ export class CostLimits {
       const record = this.options.tasks.get(id);
       if (!record) return;
       out.push(record);
-      for (const child of this.options.tasks.graph.children(id)) visit(child.id);
+      for (const child of this.options.costLimits?.store.below(id) ?? []) visit(child);
     };
     visit(taskId);
     return out;

@@ -30,6 +30,7 @@ import {
   splitWaits,
 } from "./outsideWaits";
 import { servedNewestBody, servedResolutionForTask } from "./readerResolution";
+import { partsInAll, partsRefusal, saysNumber } from "./programRules";
 import { startedReply } from "./replyLine";
 import { RepositoryMoves } from "./repositoryMoves";
 import { intoChecker } from "./taskInto";
@@ -449,10 +450,27 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
             if (held) throw new TaskGraphRefusal(held);
           }
           // A program's bound is the captain's consent (INF-799): raised only on the captain's turn.
-          if (input.programBound !== undefined && host.authority().origin !== "captain-turn")
-            throw new TaskGraphRefusal(
-              "program_bound is raised only on the captain's words: ask the captain on a card first.",
-            );
+          if (input.programBound !== undefined) {
+            const { origin, asked, clicks } = host.authority();
+            const starter = tasks.crewFilingOrigin(record.id);
+            if (host.options.programRules && starter) {
+              const parts = partsInAll(tasks, starter.id, input.programBound, record.id);
+              const held = partsRefusal(
+                { tasks, programRules: host.options.programRules },
+                starter.id,
+                parts,
+                () =>
+                  [...asked, ...clicks.flatMap((click) => [click.choice, click.written ?? ""])].some((words) =>
+                    saysNumber(words, parts.all),
+                  ),
+                `raise it with ${seatTool("update_task")} program_bound`,
+              );
+              if (held) throw new TaskGraphRefusal(held);
+            } else if (origin !== "captain-turn")
+              throw new TaskGraphRefusal(
+                "program_bound is raised only on the captain's words: ask the captain on a card first.",
+              );
+          }
           const rest = {
             // A title past its room is refused by updateFields, never cut here.
             ...(input.title !== undefined ? { title: input.title.trim() } : {}),

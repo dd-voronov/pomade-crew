@@ -28,7 +28,7 @@ export const TOOL_WORDS: Readonly<Record<string, string>> = {
   note_progress: "says where it is, against its plan",
   file_followup: "files what it found on the side",
   revise_required_action: "changes a step it asked the Owner for",
-  start_program: "starts a script that hands out work; not while the runbook Programs is off, which it stays for now",
+  start_program: "starts a script that hands out work; not while the runbook Programs is off, nor in a project without git",
   prepare_change: "writes what its change is about",
   show_merge_card: "pushes its branch where the project has a pull request, and puts up its merge card",
   open_change: "pushes its branch and opens the pull request",

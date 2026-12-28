@@ -147,7 +147,7 @@ async function world() {
     await mates.started(GROUP, engine.running.engine.sessions);
     const hold = groupHold({ file: join(workspace, "Apps/pomade-crew/engine", GROUP, ".pomade/data/crew-restart.json"), pomadeRun, say: saying });
     hold.begin(LANES);
-    hold.attach({ goOn: () => {}, halt: () => {}, lanes: () => LANES, waiting: () => LANES.filter((lane) => hold.holds(lane)).map((lane) => ({ lane, crashed: false })) });
+    hold.attach({ goOn: () => {}, halt: () => {}, lanes: () => LANES, under: () => [], waiting: () => LANES.filter((lane) => hold.holds(lane)).map((lane) => ({ lane, crashed: false })) });
     engine.running.waiting = hold.waiting;
     engine.running.goOn = hold.goOn;
     const left = terminalsCrew({ workspace, mates: states, ended: ended.ofTab });

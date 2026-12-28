@@ -1,0 +1,66 @@
+[
+  {
+    "files": [
+      "resources/runbooks/programs/guide.md"
+    ],
+    "upstream": "Never write the script yourself.",
+    "crew": "Never write the script yourself. A project without git runs no program: its crewmate does\nthe parts one after another. Up to 8 parts start by themselves; for more the crewmate asks\nthe captain on a card, and only the captain's own press or words with that number pass.\nWhat the parts cost counts to that crewmate's task and its cost limit.",
+    "reason": "Crew asks before a large program, counts its cost to the task that started it, and has projects without git."
+  },
+  {
+    "files": [
+      "resources/runbooks/programs/skills/programs/SKILL.md"
+    ],
+    "upstream": "Choose `bound`, your upper bound on the script's `task()` calls.\nA program spends the captain's plan's allowance, one crewmate per part: when the bound is large, ask the captain on a card first, saying what each part does and the bound you propose.",
+    "crew": "Choose `bound`, your upper bound on the script's `task()` calls.\nA program spends the captain's plan's allowance, one crewmate per part, and what its parts cost counts to your task's own cost limit.\nUp to 8 parts, over all programs of your task, start with no question.\nFor more, call `{{tool:start_program}}` with the bound the work needs, never a smaller one to pass: when the captain is to be asked, it files nothing and says so.\nThen ask on a card, saying how many parts and what they are for, with one button whose label has the number, such as \"Start 14 parts\", and call it again in the turn their answer starts.\nThe app looks for the number in the button they press or in their own words; nobody else's word passes it.",
+    "reason": "Crew holds the number of parts itself, and one cost limit covers a task and its program."
+  },
+  {
+    "files": [
+      "resources/runbooks/programs/skills/programs/SKILL.md"
+    ],
+    "upstream": "Parts open at once follow the computer's processors; a call past that waits for a part to close.",
+    "crew": "Parts start as the captain's limit of crewmates at work leaves room, and the others wait; once your turn ended you take no place of theirs.",
+    "reason": "Crew's one limit of crewmates holds the parts too."
+  },
+  {
+    "files": [
+      "resources/runbooks/programs/skills/programs/SKILL.md"
+    ],
+    "upstream": "Ask the captain on a card whether it may go on, saying what has run and the new bound; on their words call `{{tool:start_program}}` with `program` (its key) and the larger `bound`, or with `program` and `stop` true to drop it.\nOnce your task has closed, the first mate hears it instead.",
+    "crew": "When it should go on, call `{{tool:start_program}}` with `program` (its key) and the larger `bound`; past 8 parts in all that needs the captain's yes as a start does, on a card that also says what has run.\nTo drop it, call with `program` and `stop` true.\nIt ends by itself, its parts' work saved, once your task closes or goes back to the backlog.",
+    "reason": "In Crew a raise follows the same rule as a start, and a program ends with the task that started it."
+  },
+  {
+    "files": [
+      "src/core/pi/crewmateTaskTools.ts"
+    ],
+    "upstream": "start one program for them instead of doing them one after another. Unless your brief",
+    "crew": "start one program for them instead of doing them one after another. Up to 8 parts start at once; when more need the captain's yes on a card, it files nothing and says so. Unless your brief",
+    "reason": "Crew holds the number of parts itself."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/startWakes.ts"
+    ],
+    "upstream": "Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on their words raise it with ${appTool(\"start_program\")} program and bound, or stop it with ${appTool(\"start_program\")} program and stop.",
+    "crew": "When it should go on, raise it with ${appTool(\"start_program\")} program and bound: up to 8 parts in all for your task need no question, and past that it says when to ask the captain on a card, which then also says what has run. Or stop it with ${appTool(\"start_program\")} program and stop.",
+    "reason": "In Crew a raise follows the same rule as a start."
+  },
+  {
+    "files": [
+      "src/core/orchestrator/startWakes.ts"
+    ],
+    "upstream": "Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on the captain's words raise it with ${seatTool(\"update_task\")} program_bound, or drop the program.",
+    "crew": "When it should go on, raise it with ${seatTool(\"update_task\")} program_bound: up to 8 parts in all for the task that started it need no question, and past that it says when to ask the captain on a card, which then also says what has run. Or drop the program.",
+    "reason": "In Crew a raise follows the same rule as a start."
+  },
+  {
+    "files": [
+      "src/shared/holds.ts"
+    ],
+    "upstream": "on the captain's words the crewmate that started it raises it with start_program, or the first mate with update_task program_bound",
+    "crew": "the crewmate that started it raises it with start_program, or the first mate with update_task program_bound, past 8 parts in all on the captain's words",
+    "reason": "In Crew a raise follows the same rule as a start."
+  }
+]

@@ -58,6 +58,7 @@ export const startEngine: StartEngine = async ({
   programs,
   leftOut,
   runbooks,
+  programRules,
 }) => {
   readyProcess(claudeFolder, instructions);
   // One computer, and so one answer for every core.
@@ -105,6 +106,7 @@ export const startEngine: StartEngine = async ({
       ...(quietLooks ? { quietLooks } : {}),
       ...(leftOut ? { leftOut } : {}),
       ...(switches ? { runbooks: switches } : {}),
+      ...(programRules ? { programRules } : {}),
     });
     return startCore(
       { ...host, agentTexts: texts },

@@ -13,6 +13,19 @@ export type CostLimitScope = "task" | "project";
  */
 export type CostHold = { taskId: string; limitUsd: number; spentUsd: number; at: number };
 
+/**
+ * The task a task's cost counts to, for a query that reads it as `t`: the
+ * crewmate's task that started it for a program, else its parent. A
+ * follow-up a crewmate files is found on its task by the same link and
+ * counts to nobody else's.
+ */
+// i18n-exempt: SQL, never shown to a person
+const COUNTS_TO = `COALESCE(
+  (SELECT link.to_id FROM task_links link JOIN task_programs p ON p.task_id = link.from_id
+   WHERE link.from_id = t.id AND link.type = 'discovered-from' AND link.actor = 'crewmate'
+     AND json_type(p.value_json, '$.program') = 'object'),
+  t.parent_id)`;
+
 /** What a task and everything under it spent, as the usage ledger estimates it. */
 export type FamilySpend = {
   /** Estimated dollars, summed over every priced record. */
@@ -56,12 +69,29 @@ export class CostLimitStore {
       seen.add(id);
       const limit = this.limitOf("task", id);
       if (limit) return { limit, taskId: id };
-      const row = prepared(this.db, "SELECT parent_id FROM tasks WHERE id = ?").get(id) as
-        | { parent_id: string | null }
-        | undefined;
-      id = row?.parent_id ?? null;
+      id = this.above(id) ?? null;
     }
     return undefined;
+  }
+
+  /** The task this one's cost counts to: the one that started it for a program, else its parent. */
+  above(taskId: string): string | undefined {
+    const row = prepared(this.db, `SELECT ${COUNTS_TO} AS above FROM tasks t WHERE t.id = ?`).get(
+      taskId,
+    ) as { above: string | null } | undefined;
+    return row?.above ?? undefined;
+  }
+
+  /** The tasks whose cost counts to this one directly: its parts and the programs it started. */
+  below(taskId: string): string[] {
+    const rows = prepared(
+      this.db,
+      `SELECT t.id FROM tasks t WHERE t.parent_id = @id AND ${COUNTS_TO} = @id
+       UNION SELECT t.id FROM tasks t WHERE t.id IN (
+         SELECT from_id FROM task_links WHERE to_id = @id AND type = 'discovered-from'
+       ) AND ${COUNTS_TO} = @id`,
+    ).all({ id: taskId }) as { id: string }[];
+    return rows.map((row) => row.id);
   }
 
   /** Sets one task's or one project's limit; null lets it follow the next level again. */
@@ -104,15 +134,20 @@ export class CostLimitStore {
 
   /**
    * What a task and every task under it spent, read from the usage ledger:
-   * the captain's choice on INF-3112's plan, so a program's parts, a plan's
-   * pieces and a review count against the task they sit under.
+   * the captain's choice on INF-3112's plan, so a plan's pieces and a review
+   * count against the task they sit under, and a program's parts against the
+   * task that started it.
    */
   familySpend(taskId: string): FamilySpend {
     const row = prepared(
       this.db,
       `WITH RECURSIVE family(id) AS (
          SELECT ?
-         UNION SELECT tasks.id FROM tasks JOIN family ON tasks.parent_id = family.id
+         UNION SELECT t.id FROM family
+           JOIN tasks t ON t.id IN (
+             SELECT id FROM tasks WHERE parent_id = family.id
+             UNION SELECT from_id FROM task_links WHERE to_id = family.id AND type = 'discovered-from'
+           ) AND ${COUNTS_TO} = family.id
        )
        SELECT COALESCE(SUM(CASE WHEN cost > 0 THEN cost END), 0) AS usd,
               COALESCE(SUM(CASE WHEN ${PRICED_RECORD} THEN 0 ELSE 1 END), 0) AS unpriced
@@ -145,7 +180,7 @@ export class CostLimitStore {
     while (unknown.length > 0) {
       const found = prepared(
         this.db,
-        "SELECT id, parent_id FROM tasks WHERE id IN (SELECT value FROM json_each(?))",
+        `SELECT t.id, ${COUNTS_TO} AS parent_id FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?))`,
       ).all(JSON.stringify(unknown)) as { id: string; parent_id: string | null }[];
       for (const id of unknown) parentOf.set(id, null);
       for (const row of found) {

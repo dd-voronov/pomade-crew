@@ -159,6 +159,8 @@ export type RestartHold = {
     waiting: () => WaitingLane[];
     /** `firstmate`, and each task that is not closed. */
     lanes: () => string[];
+    /** What is held and let go with a lane: the programs its task started, and their parts. */
+    under: (lane: string) => string[];
     /** Ends the crewmates' turns on lanes just held. The first mate's own turn is short, and ends by itself. */
     halt: (lanes: readonly string[], as: LaneHeld) => void;
   }) => void;
@@ -312,6 +314,12 @@ export type EngineRunbooks = {
   onChange: (hear: () => void) => void;
 };
 
+/** What Crew holds of the programs its crewmates start, which split one piece of work into many same parts. */
+export type EngineProgramRules = {
+  /** How many parts one task's programs may have in all before the Owner is asked; `Infinity` when they never are. */
+  freeParts: () => number;
+};
+
 /** What the engine's one group is started with. */
 export type EngineStart = {
   /** The folder it keeps everything in; made when missing. */
@@ -367,6 +375,8 @@ export type EngineStart = {
   leftOut?: import("./leftOut.ts").EngineLeftOut;
   /** Without them the engine keeps the switches itself, and serves no runbook of the Owner's own. */
   runbooks?: EngineRunbooks;
+  /** Without them a crewmate's program of any size starts by itself, and outlives the task that started it. */
+  programRules?: EngineProgramRules;
   /** The crewmates' web pages; without it they have no browser. */
   browsers?: import("./browsers.ts").EngineBrowsers;
 };

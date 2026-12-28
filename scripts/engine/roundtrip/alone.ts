@@ -31,11 +31,11 @@ await until("each engine has its project", 20, async () => (await reposOf("g-one
 const settings = async (method: keyof typeof RUNBOOK_METHODS, params: JsonValue = null) => (await runbooks.handlers[RUNBOOK_METHODS[method]]?.(params)) as unknown;
 const isOn = async (group: string, id: string) => ((await running.get(group)?.ask("inf:settings:runbooks:get", [])) as { id: string; enabled: boolean }[]).find((each) => each.id === id)?.enabled;
 const { builtIn, notYet, own } = (await settings("list")) as RunbookLists;
-expect("the settings have eleven runbooks, seven of them on, and none of the Owner's own", builtIn.length === 11 && builtIn.filter(({ on }) => on).length === 7 && notYet.length === 7 && own.length === 0);
+expect("the settings have twelve runbooks, eight of them on, and none of the Owner's own", builtIn.length === 12 && builtIn.filter(({ on }) => on).length === 8 && notYet.length === 6 && own.length === 0);
 await settings("set", { id: "heartbeat", on: true });
 expect("one turned on in the settings is on in every group", (await isOn("g-one", "heartbeat")) === true && (await isOn("g-two", "heartbeat")) === true);
 await settings("set", { id: "heartbeat", on: false });
-expect("one that is not in Crew yet stays off", (await running.get("g-two")?.ask("inf:settings:runbooks:set", ["programs", true]).then(() => false, () => true)) === true && (await isOn("g-one", "programs")) === false);
+expect("one that is not in Crew yet cannot be turned on, and no group has it", (await running.get("g-two")?.ask("inf:settings:runbooks:set", ["lessons", true]).then(() => false, () => true)) === true && (await isOn("g-one", "lessons")) === undefined);
 await running.get("g-two")?.ask("inf:settings:runbooks:copy", ["testing", "phone", "Testing on a phone"]);
 await running.get("g-two")?.ask("inf:settings:runbooks:set", ["phone", true]);
 expect("a group's copy of one serves the other group in its place", (await isOn("g-one", "phone")) === true && (await isOn("g-one", "testing")) === false && ((await settings("list")) as RunbookLists).own[0]?.on === true);

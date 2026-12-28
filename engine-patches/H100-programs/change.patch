@@ -1,0 +1,1213 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 2b44c4bfe2f6107dc2c42f9bbe9b84f062b31e51..59be4ac370132dba69aeae497dbaeba0bffa45b2 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -1032,6 +1032,8 @@ export type HostCapabilities = {
+   readonly folders?: FolderRules;
+   /** The runbooks' switches and the person's own runbooks, kept by the host; absent, by the core's settings and the personal workspace. */
+   readonly runbooks?: import("./runbooks/hostRunbooks").HostRunbooks;
++  /** What the host holds of the programs its crewmates start; absent, the core's own rules alone. */
++  readonly programRules?: import("./orchestrator/programRules").HostProgramRules;
+ };
+ 
+ /**
+diff --git a/src/core/orchestrator/costLimits.ts b/src/core/orchestrator/costLimits.ts
+index 11a089d220c2a83d59bb6aa495553ef7d8986d2e..bb50ad8f23955cfdb850766aabe774819e384f49 100644
+--- a/src/core/orchestrator/costLimits.ts
++++ b/src/core/orchestrator/costLimits.ts
+@@ -142,8 +142,9 @@ export class CostLimits {
+   private step(record: TaskRecord, limit: number): number {
+     const facts = this.options.costLimits;
+     if (!facts) return limit;
++    const above = facts.store.above(record.id);
+     const inherited = effectiveCostLimit({
+-      task: record.parentId ? facts.store.taskLimit(record.parentId)?.limit : null,
++      task: above ? facts.store.taskLimit(above)?.limit : null,
+       project: record.repoId ? facts.store.limitOf("project", record.repoId) : null,
+       app: facts.appLimit(),
+     }).limit;
+@@ -168,8 +169,19 @@ export class CostLimits {
+         : source === "project"
+           ? "the limit set for its project"
+           : "the app's own limit";
+-    const hasParts = this.options.tasks.graph.children(record.id).length > 0;
+-    const counted = hasParts ? "This task and the work under it have" : "This task has";
++    const counts = this.options.costLimits?.store.below(record.id) ?? [];
++    const programs = counts.flatMap((id) => {
++      const below = this.options.tasks.get(id);
++      return below?.shape?.program ? [below] : [];
++    });
++    const ends = programs.some((program) => !TaskService.isClosed(program))
++      ? " and ends its program, whose parts' work is kept too"
++      : "";
++    const counted = programs.length > 0
++      ? "This task and the program it started have"
++      : counts.length > 0
++        ? "This task and the work under it have"
++        : "This task has";
+     const stopped = record.assignee
+       ? "Its crewmate stopped at a safe point: the step it was running finished, and nothing new starts until you answer."
+       : "Work under this task stops at a safe point, and nothing new starts until you answer.";
+@@ -182,7 +194,7 @@ export class CostLimits {
+       meta: "",
+       body: [
+         `<p>${counted} spent about ${formatUsd(spent)}, past ${setAt}, ${formatUsd(limit)}. ${stopped}</p>`,
+-        `<p>Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept. To set another amount, reply here.</p>`,
++        `<p>Allow ${formatUsd(step)} more lets it go on until ${formatUsd(next)}. No limit for this task lets it finish without asking again. Stop here moves it to the backlog with its work kept${ends}. To set another amount, reply here.</p>`,
+         `<p class="inf-muted">The amount is an estimate at the models' listed prices, not your bill. Some models report their cost only when a turn ends, so a task can pass its limit by up to one turn.${unpriced > 0 ? ` ${unpriced === 1 ? "One response" : `${unpriced} responses`} could not be priced and ${unpriced === 1 ? "adds" : "add"} nothing here.` : ""}</p>`,
+       ].join(""),
+       // A reply goes to the first mate, which can set another amount or
+@@ -362,7 +374,8 @@ export class CostLimits {
+     while (record && !seen.has(record.id)) {
+       chain.push(record);
+       seen.add(record.id);
+-      record = record.parentId ? this.options.tasks.get(record.parentId) : undefined;
++      const above = this.options.costLimits?.store.above(record.id);
++      record = above ? this.options.tasks.get(above) : undefined;
+     }
+     return chain;
+   }
+@@ -376,7 +389,7 @@ export class CostLimits {
+       const record = this.options.tasks.get(id);
+       if (!record) return;
+       out.push(record);
+-      for (const child of this.options.tasks.graph.children(id)) visit(child.id);
++      for (const child of this.options.costLimits?.store.below(id) ?? []) visit(child);
+     };
+     visit(taskId);
+     return out;
+diff --git a/src/core/orchestrator/crewCore.ts b/src/core/orchestrator/crewCore.ts
+index 2cfff8c257ad007075a815c79ed44386236a5620..4b1af90540235d09265619229a7ae124f9851a1c 100644
+--- a/src/core/orchestrator/crewCore.ts
++++ b/src/core/orchestrator/crewCore.ts
+@@ -90,6 +90,8 @@ export type CrewCore = {
+   readonly placement: TaskPlacement;
+   readonly postures: WorkPostures;
+   readonly programs: ProgramRunner;
++  /** Drops a program whose starter is gone (`programRules.ts`). */
++  readonly dropProgram: (programId: string, reason: string) => void;
+   readonly reportIntake: ReportIntake;
+   readonly restarts: RestartWatch;
+   readonly reviews: Reviews;
+diff --git a/src/core/orchestrator/crewPrograms.test.ts b/src/core/orchestrator/crewPrograms.test.ts
+index 81297eac04bbe6584b63ce7f8ca4203d65f427a4..2e7ba5437ffcc551023d3cece0aca605b59e1be5 100644
+--- a/src/core/orchestrator/crewPrograms.test.ts
++++ b/src/core/orchestrator/crewPrograms.test.ts
+@@ -884,7 +884,7 @@ describe("programs (INF-799 piece 2)", () => {
+     const bound = h.ops.filter((line) => line.includes("reached its bound of"));
+     expect(bound).toHaveLength(1);
+     expect(bound[0]).toContain(
+-      "on the captain's words raise it with update_task program_bound, or drop the program",
++      "raise it with update_task program_bound: up to 8 parts in all for the task that started it need no question, and past that it says when to ask the captain on a card",
+     );
+     expect(h.tasks.graph.children(h.program.id)).toHaveLength(1);
+     expect(h.tasks.updateFields(h.program.id, { programBound: 2 }, "firstmate")).toEqual([
+diff --git a/src/core/orchestrator/crewSupervisor.ts b/src/core/orchestrator/crewSupervisor.ts
+index 777b50ee1bc9ea7e4ad0cf12141880693b7da959..08253242886ee9f45cdeb5d37f17c3b3222935af 100644
+--- a/src/core/orchestrator/crewSupervisor.ts
++++ b/src/core/orchestrator/crewSupervisor.ts
+@@ -77,6 +77,7 @@ import {
+   remindUnfiledPlans,
+   startApprovedPlan,
+ } from "./planStarts";
++import { endWithStarters } from "./programRules";
+ import { publicationRepo } from "./publicationRepo";
+ import { removePurgedFolders } from "./purgedFolders";
+ import { ReportIntake } from "./reportIntake";
+@@ -222,6 +223,15 @@ export class CrewSupervisor {
+   private recoveredPendingSettles = false;
+   /** Every running program (INF-799 piece 2, docs/programs.md). */
+   private readonly programs: ProgramRunner;
++  /** Drops a program whose starter is gone; its started parts close first, their work saved. */
++  private readonly dropProgram = (programId: string, reason: string): void => {
++    try {
++      this.intake.dropTask(programId, { reason, confirm: true, actor: "host" });
++    } catch (caught) {
++      console.warn("[program] it did not end with its starter:", caught);
++    }
++  };
++  private readonly unfollowStarters: () => void;
+   /** The crew's side of a running program: its parts, its asks, its bound and its end. */
+   private readonly crewPrograms: CrewPrograms;
+   private readonly reviewReads: ReviewReads;
+@@ -355,6 +365,7 @@ export class CrewSupervisor {
+       get programs() {
+         return supervisor.programs;
+       },
++      dropProgram: (programId, reason) => supervisor.dropProgram(programId, reason),
+       get reportIntake() {
+         return supervisor.reportIntake;
+       },
+@@ -867,6 +878,7 @@ export class CrewSupervisor {
+       finish: (program, end) => this.crewPrograms.finishProgram(program, end),
+       bounded: (program, calls) => this.crewPrograms.programBounded(program, calls),
+     });
++    this.unfollowStarters = endWithStarters(options, this.dropProgram);
+     const serveability = serveabilityOf(options);
+     this.holdRules = new HoldRules({
+       tasks: options.tasks,
+@@ -1673,6 +1685,7 @@ export class CrewSupervisor {
+     this.stopDirectionWatch();
+     this.forgeSignInWaits.dispose();
+     // Each program runs again from its record at the next start.
++    this.unfollowStarters();
+     this.programs.dispose();
+     this.watch.stopWatchdog();
+     for (const task of this.tasks.values()) {
+diff --git a/src/core/orchestrator/crewSupervisorOptions.ts b/src/core/orchestrator/crewSupervisorOptions.ts
+index 87434c71bbc0318835d9551995eeebc02b8686e2..f3e62c5011ac1a8f7d4deb6e8d7d5dbfc817df98 100644
+--- a/src/core/orchestrator/crewSupervisorOptions.ts
++++ b/src/core/orchestrator/crewSupervisorOptions.ts
+@@ -459,6 +459,8 @@ export type CrewSupervisorOptions = {
+   outsideWaits?: import("./outsideWaits").HostOutsideWaits;
+   /** The one limit of crewmates over those crews (`HostCapabilities.crewPlaces`). */
+   crewPlaces?: import("./crewPlaces").HostCrewPlaces;
++  /** What the host holds of the programs crewmates start (`HostCapabilities.programRules`). */
++  programRules?: import("./programRules").HostProgramRules;
+   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
+   actionGate?: (
+     taskId: string,
+diff --git a/src/core/orchestrator/crewmatePrograms.ts b/src/core/orchestrator/crewmatePrograms.ts
+index 0301ab29d35d3aa2e7164a6b703a14a52a14d3d7..006ba01a53f437b2f3f929752e86f86f1630fb79 100644
+--- a/src/core/orchestrator/crewmatePrograms.ts
++++ b/src/core/orchestrator/crewmatePrograms.ts
+@@ -1,12 +1,14 @@
+ import { appTool } from "../axi/appToolWords";
+ import type { StartProgramInput } from "../session/tools";
+ import type { TaskRecord } from "../storage/taskRecords";
++import { programRefusal } from "../program/programScript";
+ import { TaskGraphRefusal } from "../tasks/taskGraph";
+ import { RUN_NOTE_KEY } from "../tasks/taskOrigin";
+ import { TaskService } from "../tasks/taskService";
+ import type { CrewCore } from "./crewCore";
+ import type { TaskRuntime } from "./crewRuntime";
+ import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
++import { captainNamed, partsInAll, partsRefusal } from "./programRules";
+ 
+ /** The built-in runbook whose switch serves programs, to the crewmate as to the first mate. */
+ export const PROGRAMS_RUNBOOK_ID = "programs";
+@@ -59,6 +61,14 @@ export class CrewmatePrograms {
+       return "Nothing was filed. Give the program a title and a goal, one sentence saying what it finds or does.";
+     if (input.stop)
+       return "Nothing was filed. stop needs program, the key of a program you started.";
++    if (this.core.options.programRules) {
++      // What cannot run anyway is said before the captain is asked about it.
++      const asked = { script: input.script as string, bound: input.bound as number, args: input.args };
++      const wrong = programRefusal(asked);
++      if (wrong) return `Nothing was filed. ${wrong}`;
++      const held = this.held(task, asked.bound);
++      if (held) return `Nothing was filed. ${held}`;
++    }
+     const program = this.core.intake.plan(
+       {
+         title,
+@@ -98,6 +108,18 @@ export class CrewmatePrograms {
+     return programStartedAnswer(keyOf(program), title);
+   }
+ 
++  /** Why the host's rule holds a program of this bound, or a raise of `raised` to it. */
++  private held(task: TaskRuntime, bound: number, raised?: string): string | undefined {
++    const parts = partsInAll(this.core.options.tasks, task.id, bound, raised);
++    return partsRefusal(
++      this.core.options,
++      task.id,
++      parts,
++      () => captainNamed(this.core, task, parts.all),
++      `call ${appTool("start_program")} again`,
++    );
++  }
++
+   private change(task: TaskRuntime, input: StartProgramInput): string {
+     const tasks = this.core.options.tasks;
+     const program = tasks.resolve(input.program?.trim() ?? "");
+@@ -118,7 +140,10 @@ export class CrewmatePrograms {
+     // A bound is raised only on the captain's words, as update_task
+     // program_bound is on the first mate's turn: a steer of his, or the
+     // first mate's on his turn, delivered into this turn.
+-    if (!this.core.steer.carriesCaptainWords(task))
++    if (this.core.options.programRules) {
++      const held = this.held(task, input.bound, program.id);
++      if (held) return `Nothing was changed. ${held}`;
++    } else if (!this.core.steer.carriesCaptainWords(task))
+       return "Nothing was changed. A bound is raised only on the captain's words: ask the captain on a card first, and raise it in the turn his answer starts.";
+     tasks.updateFields(program.id, { programBound: input.bound }, "crewmate");
+     return `${keyOf(program)}'s bound is now ${input.bound}; its held call is filed.`;
+@@ -128,15 +153,15 @@ export class CrewmatePrograms {
+ /**
+  * Why a task's crewmate is served no start_program where a person could
+  * expect one, said in its brief (INF-8592 finding 3): the personal
+- * workspace's tasks build in one shared folder, so parts would edit the same
+- * files at once; or the captain switched the Programs runbook off.
++ * workspace's tasks, and those of a project without git, build in one shared
++ * folder, so parts would edit the same files at once; or the captain switched the Programs runbook off.
+  */
+ export function programsWithheld(
+   options: Pick<CrewSupervisorOptions, "repos" | "runbooks">,
+   record: Pick<TaskRecord, "repoId">,
+-): "personal" | "off" | undefined {
++): "personal" | "folder" | "off" | undefined {
+   const kind = record.repoId ? options.repos.get(record.repoId)?.kind : undefined;
+-  if (kind === "personal" || kind === "folder") return "personal";
++  if (kind === "personal" || kind === "folder") return kind;
+   // Asked for every crew brief and session, so from the last walk.
+   const books = options.runbooks?.list({ kept: true });
+   if (books?.find((book) => book.id === PROGRAMS_RUNBOOK_ID)?.enabled === false) return "off";
+diff --git a/src/core/orchestrator/firstmateAgentOptions.ts b/src/core/orchestrator/firstmateAgentOptions.ts
+index b88e3430d19a65993238cd377e137c4d1a453b86..26a3361d006d62b76ad279e7de3faa2a90a670fb 100644
+--- a/src/core/orchestrator/firstmateAgentOptions.ts
++++ b/src/core/orchestrator/firstmateAgentOptions.ts
+@@ -62,6 +62,8 @@ export type FirstmateAgentOptions = {
+   inbox: InboxStore;
+   /** What a restart holds until the captain goes on with it (`HostCapabilities.restartHold`). */
+   restartHold?: Pick<import("../restartHold").RestartHold, "holds" | "heldAs" | "release">;
++  /** What the host holds of the programs crewmates start (`HostCapabilities.programRules`). */
++  programRules?: import("./programRules").HostProgramRules;
+   /** A message a quit or crash cut is served again whole (`HostCapabilities.servesCutAgain`). */
+   servesCutAgain?: true;
+   /**
+diff --git a/src/core/orchestrator/firstmateTaskTools.ts b/src/core/orchestrator/firstmateTaskTools.ts
+index 95e50cd72dd1ffa8b7f5928499badaf58572ebcc..9e93224cb8dd09f1de1de39916e32e45c624a711 100644
+--- a/src/core/orchestrator/firstmateTaskTools.ts
++++ b/src/core/orchestrator/firstmateTaskTools.ts
+@@ -30,6 +30,7 @@ import {
+   splitWaits,
+ } from "./outsideWaits";
+ import { servedNewestBody, servedResolutionForTask } from "./readerResolution";
++import { partsInAll, partsRefusal, saysNumber } from "./programRules";
+ import { startedReply } from "./replyLine";
+ import { RepositoryMoves } from "./repositoryMoves";
+ import { intoChecker } from "./taskInto";
+@@ -449,10 +450,27 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
+             if (held) throw new TaskGraphRefusal(held);
+           }
+           // A program's bound is the captain's consent (INF-799): raised only on the captain's turn.
+-          if (input.programBound !== undefined && host.authority().origin !== "captain-turn")
+-            throw new TaskGraphRefusal(
+-              "program_bound is raised only on the captain's words: ask the captain on a card first.",
+-            );
++          if (input.programBound !== undefined) {
++            const { origin, asked, clicks } = host.authority();
++            const starter = tasks.crewFilingOrigin(record.id);
++            if (host.options.programRules && starter) {
++              const parts = partsInAll(tasks, starter.id, input.programBound, record.id);
++              const held = partsRefusal(
++                { tasks, programRules: host.options.programRules },
++                starter.id,
++                parts,
++                () =>
++                  [...asked, ...clicks.flatMap((click) => [click.choice, click.written ?? ""])].some((words) =>
++                    saysNumber(words, parts.all),
++                  ),
++                `raise it with ${seatTool("update_task")} program_bound`,
++              );
++              if (held) throw new TaskGraphRefusal(held);
++            } else if (origin !== "captain-turn")
++              throw new TaskGraphRefusal(
++                "program_bound is raised only on the captain's words: ask the captain on a card first.",
++              );
++          }
+           const rest = {
+             // A title past its room is refused by updateFields, never cut here.
+             ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index 6f18504cc0ccbddfa3b64c56ce12896cbdf0fa2a..bf8c73bdd5d2e4b0790ffb9e342de1ba5110cec1 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -347,6 +347,7 @@ export function startHomeCrew({
+       computers: () => automaticPlacement.hoursComputers(),
+     },
+     ...(host.restartHold ? { restartHold: host.restartHold } : {}),
++    ...(host.programRules ? { programRules: host.programRules } : {}),
+     // A program's script runs in a process of its own; its ask() is one typed read.
+     ...(host.programProcess ? { programProcess: host.programProcess } : {}),
+     ...(host.agentTexts?.crewmate ? { hostBriefSection: host.agentTexts.crewmate } : {}),
+diff --git a/src/core/orchestrator/homeFirstmate.ts b/src/core/orchestrator/homeFirstmate.ts
+index 3fb375e2371d6770fea599524f9e6fb605fa87ae..a3bdba42e2e7babc2f206808a767d426b3de029a 100644
+--- a/src/core/orchestrator/homeFirstmate.ts
++++ b/src/core/orchestrator/homeFirstmate.ts
+@@ -206,6 +206,7 @@ export function startHomeFirstmate({
+     appToolCommands: (backend) =>
+       appToolCommandsOn("firstmate", backend, { version: host.app.version, env: process.env }),
+     ...(host.restartHold ? { restartHold: host.restartHold } : {}),
++    ...(host.programRules ? { programRules: host.programRules } : {}),
+     ...(host.servesCutAgain ? { servesCutAgain: true } : {}),
+     ...(host.installedKeys ? { installedKeys: host.installedKeys } : {}),
+     ...(host.agentTexts?.firstmate ? { hostSections: host.agentTexts.firstmate } : {}),
+diff --git a/src/core/orchestrator/intake.ts b/src/core/orchestrator/intake.ts
+index 63b654d55a9123b0ca8d670af896f4d101ad94a5..418dd315605e327d64afebeb9c9ce556e138f058 100644
+--- a/src/core/orchestrator/intake.ts
++++ b/src/core/orchestrator/intake.ts
+@@ -1351,8 +1351,8 @@ export class TaskIntake {
+       reason: string;
+       confirm?: boolean;
+       replacedBy?: string;
+-      /** Who drops it: the crewmate that started a program stops its own. */
+-      actor?: "firstmate" | "crewmate";
++      /** Who drops it: the crewmate that started a program stops its own, and the host one whose starter is gone. */
++      actor?: "firstmate" | "crewmate" | "host";
+     },
+   ): string {
+     const actor = input.actor ?? "firstmate";
+diff --git a/src/core/orchestrator/intentBrief.ts b/src/core/orchestrator/intentBrief.ts
+index c34ea763c3fa443d953c6da08aefff94ddf5deb9..1309212649fe727a86ef55a9cdcc3b4336165895 100644
+--- a/src/core/orchestrator/intentBrief.ts
++++ b/src/core/orchestrator/intentBrief.ts
+@@ -891,12 +891,14 @@ export function renderResultShapeSection(schema: Record<string, unknown>): strin
+  * (INF-8592 finding 3, docs/programs.md "Starting a program"), so a brief
+  * that asks for a program is carried out rather than searched for.
+  */
+-export function renderProgramsWithheldLine(reason: "personal" | "off"): string {
++export function renderProgramsWithheldLine(reason: "personal" | "folder" | "off"): string {
+   // i18n-exempt: served to the crewmate's model in its brief, stays English
+   const why =
+     reason === "personal"
+       ? "this workspace's tasks build in one shared folder, so a program's parts would edit the same files at once"
+-      : "the captain switched the Programs runbook off";
++      : reason === "folder"
++        ? "its project has no git, so its tasks work in one folder and a program's parts would edit the same files at once"
++        : "the captain switched the Programs runbook off";
+   // i18n-exempt: served to the crewmate's model in its brief, stays English
+   return `Programs: ${appTool("start_program")} is not served to this task, because ${why}. Where your brief asks for a program, do its parts yourself, one after another, and say so in your report.`;
+ }
+diff --git a/src/core/orchestrator/programRules.test.ts b/src/core/orchestrator/programRules.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f93697ef26039a5929ac5910ddc1e5829307027
+--- /dev/null
++++ b/src/core/orchestrator/programRules.test.ts
+@@ -0,0 +1,391 @@
++/**
++ * What a host holds of the programs its crewmates start
++ * (`HostCapabilities.programRules`): how many parts start without a question
++ * and whose words answer it, the one cost limit of a task and its program,
++ * the places its parts take, and the program's end with its starter. Each
++ * case drives a real CrewSupervisor through the crew harness, with the
++ * program in a real child process.
++ */
++import { execFileSync } from "node:child_process";
++import { fileURLToPath } from "node:url";
++import { DEFAULT_COST_LIMIT } from "@shared/costLimit";
++import { describe, expect, it, vi } from "vitest";
++import {
++  bundledRunbooks,
++  type FakeCrewmate,
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  type SetupExtras,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { scratchDir } from "../../../tests/helpers/scratchDirs";
++import { attachRestartHold, type RestartHold } from "../restartHold";
++import { forkChildProcess } from "../sql/forkChildProcess";
++import { CostLimitStore } from "../storage/costLimitStore";
++import { UsageStore } from "../storage/usageStore";
++import { costCardId } from "./costLimits";
++import { followPlaces, type HostCrewPlaces } from "./crewPlaces";
++import { lanesUnder, saysNumber } from "./programRules";
++
++vi.mock("../utilityQos", async (importOriginal) =>
++  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
++);
++
++fakeCrewTimersEachTest();
++
++const WAIT = { timeout: 20_000, interval: 25 };
++const EACH = `await Promise.all(args.pages.map((page) => task("Check " + page + "."))); return "checked";`;
++const pages = (count: number) => Array.from({ length: count }, (_, at) => `docs/page-${at + 1}.md`);
++const checks = (count: number, title = "Check the docs") => ({
++  title,
++  goal: "Find every wrong claim in the docs.",
++  script: EACH,
++  args: { pages: pages(count) },
++  bound: count,
++});
++
++/** A crewmate at work on one task, under a host that lets `free` parts start without a question. */
++async function started(extras: SetupExtras & { free?: number } = {}) {
++  const { free = 8, ...rest } = extras;
++  const sessions = Array.from({ length: 12 }, () => fakeCrewmate());
++  const h = setup(sessions[0] as FakeCrewmate, {
++    crewmates: sessions.slice(1),
++    programProcess: forkChildProcess(
++      fileURLToPath(new URL("../program/programProcess.ts", import.meta.url)),
++    ),
++    runbooks: bundledRunbooks(),
++    programRules: { freeParts: () => free },
++    ...rest,
++  });
++  const dir = scratchDir("crew-program-rules-");
++  execFileSync("git", ["-C", dir, "init", "--initial-branch=main"]);
++  const { repo } = await h.repos.setup({ kind: "adopt", path: dir, name: "quizlab" });
++  const { taskId } = await h.supervisor.intake.commission({
++    title: "Check QuizLab's docs",
++    intent: intentOf("check the docs against the code"),
++    repoId: repo.id,
++  });
++  await vi.waitFor(() => expect(sessions[0]?.promptCalls).toHaveLength(1), WAIT);
++  const starter = sessions[0] as FakeCrewmate;
++  const start = async (input: Parameters<NonNullable<(typeof h.specs)[0]["onStartProgram"]>>[0]) =>
++    String(await h.specs[0]?.onStartProgram?.(input));
++  const programs = () => h.tasks.list().filter((row) => row.shape?.program);
++  const endTurn = async () => {
++    starter.emit({ type: "turn_end", taskId });
++    starter.finishPrompt();
++    await tick();
++  };
++  const working = (programId: string) =>
++    h.tasks.graph.children(programId).filter((part) => part.status === "active");
++  return { ...h, sessions, taskId, start, programs, endTurn, working };
++}
++
++/** The crewmate's card with one button that has the number, and the captain's press on `press`. */
++async function asked(h: Awaited<ReturnType<typeof started>>, press: "start" | "no", label: string) {
++  await h.specs[0]?.onCard?.({
++    title: "Check 9 pages at once?",
++    body: "<p>One crewmate for each of the 9 pages.</p>",
++    actions: [
++      { id: "start", label, default: true },
++      { id: "no", label: "Do them one by one" },
++    ],
++  });
++  await h.endTurn();
++  const card = h.supervisor.cards.snapshot().find((each) => each.taskId === h.taskId);
++  if (!card) throw new Error("the card did not go up");
++  const turns = h.sessions[0]?.promptCalls.length ?? 0;
++  h.supervisor.cardActions.act(card.id, press);
++  await vi.waitFor(() => expect(h.sessions[0]?.promptCalls.length).toBeGreaterThan(turns), WAIT);
++}
++
++describe("how many parts start without a question", () => {
++  it("starts 8 by themselves, and files nothing for 9 until the captain pressed the number", async () => {
++    const h = await started();
++    const refused = await h.start(checks(9));
++    expect(refused).toContain("Nothing was filed. That makes 9 parts in all for this task");
++    expect(refused).toContain("how many parts and what they are for");
++    expect(h.programs()).toEqual([]);
++    await asked(h, "start", "Start 9 parts");
++    expect(await h.start(checks(9))).toContain("Started program");
++    expect(h.programs()).toHaveLength(1);
++    await h.supervisor.disposeAll();
++
++    const other = await started();
++    expect(await other.start(checks(8))).toContain("Started program");
++    await other.supervisor.disposeAll();
++  });
++
++  it("takes no yes from the card's own text, from another button or from the first mate's words", async () => {
++    const h = await started();
++    await asked(h, "no", "Start 9 parts");
++    expect(await h.start(checks(9))).toContain("Nothing was filed.");
++    await h.supervisor.steer.steerCrewmate(h.taskId, "The captain says yes: start 9 parts.", "firstmate");
++    expect(await h.start(checks(9))).toContain("Nothing was filed.");
++    expect(h.programs()).toEqual([]);
++    await h.supervisor.disposeAll();
++
++    // The number stands on the card alone, so the press names none.
++    const other = await started();
++    await asked(other, "start", "Go ahead");
++    expect(await other.start(checks(9))).toContain("Nothing was filed.");
++    await other.supervisor.disposeAll();
++  });
++
++  it("counts all programs of the task, so a big one is not started in pieces, and a raise alike", async () => {
++    const h = await started();
++    expect(await h.start(checks(5))).toContain("Started program");
++    expect(await h.start(checks(4, "Check the rest"))).toContain(
++      "That makes 9 parts in all for this task (5 of them in programs it started before)",
++    );
++    const [program] = h.programs();
++    expect(await h.start({ program: program?.key ?? "", bound: 8 })).toContain("bound is now 8");
++    expect(await h.start({ program: program?.key ?? "", bound: 9 })).toContain("Nothing was changed.");
++    expect(h.tasks.get(program?.id ?? "")?.shape?.program?.bound).toBe(8);
++    await h.supervisor.disposeAll();
++  });
++
++  it("asks nothing when the host lifts the question", async () => {
++    const h = await started({ free: Number.POSITIVE_INFINITY });
++    expect(await h.start(checks(9))).toContain("Started program");
++    await h.supervisor.disposeAll();
++  });
++
++  it("says what is wrong with a program before it says to ask", async () => {
++    const h = await started();
++    expect(await h.start({ ...checks(9), script: "return (" })).toContain("does not compile");
++    await h.supervisor.disposeAll();
++  });
++
++  it("finds a number, and no piece of another", () => {
++    expect(saysNumber("Yes, all 12.", 12)).toBe(true);
++    expect(saysNumber("Start 12 parts", 12)).toBe(true);
++    for (const words of ["112 parts", "12.5 dollars", "2026-12-28", "at 12:30", "T-12", "#12"])
++      expect(saysNumber(words, 12)).toBe(false);
++  });
++});
++
++describe("one cost limit for a task and its program", () => {
++  async function withCosts(extras: SetupExtras = {}) {
++    let usage: UsageStore | undefined;
++    let store: CostLimitStore | undefined;
++    const h = await started({
++      ...extras,
++      costLimits: (db) => {
++        usage = new UsageStore(db);
++        store = new CostLimitStore(db);
++        return { store, appLimit: () => DEFAULT_COST_LIMIT };
++      },
++    });
++    const spend = (taskId: string, cost: number) => {
++      usage?.record({
++        taskId,
++        model: { provider: "anthropic", id: "claude-opus-5-5" },
++        usage: { input: 90_000, output: 3_000, cost },
++        at: Date.now(),
++      });
++      h.supervisor.costLimits.recorded(taskId);
++    };
++    const card = () => h.cards().find((each) => each.id === costCardId(h.taskId));
++    return { ...h, spend, card, store: () => store as CostLimitStore };
++  }
++
++  it("holds the starter and its parts together, and no follow-up of the starter's", async () => {
++    const h = await withCosts();
++    await h.start(checks(2));
++    const [program] = h.programs();
++    const programId = program?.id ?? "";
++    await h.endTurn();
++    await vi.waitFor(() => expect(h.working(programId)).toHaveLength(2), WAIT);
++    const [one, two] = h.working(programId);
++    const followUp = h.tasks.create({ id: "followup", repoId: null, kind: "work", title: "Fix a typo", prompt: "Fix it.", status: "open" });
++    h.tasks.graph.link(followUp.id, h.taskId, "discovered-from", "crewmate");
++    h.spend(h.taskId, 20);
++    h.spend(followUp.id, 40);
++    h.spend(one?.id ?? "", 20);
++    expect(h.card()).toBeUndefined();
++    expect(h.store().familySpend(h.taskId)).toEqual({ usd: 40, unpriced: 0 });
++    h.spend(two?.id ?? "", 11);
++    await tick();
++    expect(h.card()?.body).toContain("This task and the program it started have spent about $51");
++    expect(h.card()?.body).toContain("its work kept and ends its program, whose parts' work is kept too.");
++    expect(h.card()?.actions?.map(({ label }) => label)).toEqual([
++      "Allow $50 more",
++      "No limit for this task",
++      "Stop here",
++    ]);
++    for (const lane of [h.taskId, one?.id ?? "", two?.id ?? ""])
++      expect(h.supervisor.facts.laneHold(lane)).toMatchObject({ kind: "cost-limit", holder: h.taskId });
++    expect(h.supervisor.facts.laneHold(followUp.id)).toBeUndefined();
++    // Recent families count them as one task too, beside the follow-up.
++    expect(h.store().recent(50, 0)).toEqual({ asked: 1, tasks: 2 });
++    h.supervisor.cardActions.act(costCardId(h.taskId), "allow-more");
++    await tick();
++    expect(h.supervisor.facts.laneHold(one?.id ?? "")).toBeUndefined();
++    await h.supervisor.disposeAll();
++  });
++
++  it("starts no part that still waited once the limit is reached, until the captain allows more", async () => {
++    const h = await withCosts();
++    await h.start({
++      ...checks(2),
++      script: `await task("Check the first."); await task("Check the second."); return "checked";`,
++    });
++    const programId = h.programs()[0]?.id ?? "";
++    await h.endTurn();
++    const [first] = await vi.waitFor(() => {
++      expect(h.sessions[1]?.promptCalls.length).toBe(1);
++      return h.working(programId);
++    }, WAIT);
++    h.spend(first?.id ?? "", 51);
++    await h.specs[1]?.onReport?.("Checked the page; all is right.");
++    h.sessions[1]?.emit({ type: "turn_end", taskId: first?.id ?? "" });
++    h.sessions[1]?.finishPrompt();
++    await vi.waitFor(() => expect(h.tasks.graph.children(programId)).toHaveLength(2), WAIT);
++    await h.supervisor.watch.sweepGates(Date.now());
++    await tick();
++    expect(h.working(programId)).toEqual([]);
++    h.supervisor.cardActions.act(costCardId(h.taskId), "allow-more");
++    await vi.waitFor(() => expect(h.working(programId)).toHaveLength(1), WAIT);
++    await h.supervisor.disposeAll();
++  }, 60_000);
++
++  it("ends the program when the captain stops the task there, and the task can go on later", async () => {
++    // One of the three still waits for a place, and gets none of what the stop frees.
++    const working = new Set<string>();
++    const crewPlaces: HostCrewPlaces = {
++      take: (id) => (working.size > 2 && !working.has(id) ? "It waits for a place." : void working.add(id)),
++      onFree: () => {},
++    };
++    const h = await withCosts({ crewPlaces });
++    await h.start(checks(3));
++    const programId = h.programs()[0]?.id ?? "";
++    await h.endTurn();
++    await vi.waitFor(() => expect(h.working(programId)).toHaveLength(2), WAIT);
++    working.clear();
++    h.spend(h.taskId, 51);
++    await tick();
++    h.supervisor.cardActions.act(costCardId(h.taskId), "stop-here");
++    await vi.waitFor(() => expect(h.tasks.get(programId)?.status).toBe("dropped"), WAIT);
++    expect(h.tasks.graph.children(programId).map(({ status }) => status)).toEqual(["dropped", "dropped", "dropped"]);
++    expect(h.specs).toHaveLength(3);
++    expect(h.tasks.get(h.taskId)?.backlogSince).toEqual(expect.any(Number));
++    // Nothing of the ended program holds the task back.
++    const record = h.tasks.get(h.taskId);
++    expect(record && h.tasks.graph.flagsOf(record).blocked).toBe(false);
++    await h.supervisor.disposeAll();
++  });
++});
++
++describe("a program's crewmates among the others", () => {
++  it("ends the program and its parts once the task that started it closes", async () => {
++    const h = await started();
++    await h.start(checks(2));
++    const programId = h.programs()[0]?.id ?? "";
++    await h.endTurn();
++    await vi.waitFor(() => expect(h.working(programId)).toHaveLength(2), WAIT);
++    await h.supervisor.settling.closing.closeTask(h.taskId, {
++      status: "dropped",
++      reason: "discarded",
++      actor: "captain",
++    });
++    await vi.waitFor(() => expect(h.tasks.get(programId)?.status).toBe("dropped"), WAIT);
++    expect(h.tasks.graph.children(programId).map(({ status }) => status)).toEqual(["dropped", "dropped"]);
++    await h.supervisor.disposeAll();
++  });
++
++  // The starter waits for its parts, so with room for one it must give up its place to the first of them.
++  it("runs all parts one by one with room for one crewmate, its starter waiting", async () => {
++    const working = new Set<string>();
++    let hear: () => void = () => {};
++    let refusals = 0;
++    const crewPlaces: HostCrewPlaces = {
++      take: (id) => {
++        if (working.size > 0 && !working.has(id)) {
++          refusals++;
++          return "It waits for a place.";
++        }
++        working.add(id);
++        return undefined;
++      },
++      onFree: (given) => void (hear = given),
++    };
++    const h = await started({ crewPlaces });
++    followPlaces({ crewPlaces }, () => void h.supervisor.watch.sweepGates(Date.now()));
++    const leave = (id: string) => {
++      working.delete(id);
++      hear();
++    };
++    await h.start(checks(3));
++    const programId = h.programs()[0]?.id ?? "";
++    await vi.waitFor(() => expect(refusals).toBeGreaterThan(0), WAIT);
++    expect(h.working(programId)).toEqual([]);
++    await h.endTurn();
++    leave(h.taskId);
++    const session = (id: string) => h.specs.findIndex((spec) => spec.taskId === id);
++    for (let done = 0; done < 3; done++) {
++      const [part] = await vi.waitFor(() => {
++        const now = h.working(programId);
++        expect(now).toHaveLength(1);
++        expect(h.sessions[session(now[0]?.id ?? "")]?.promptCalls.length).toBeGreaterThan(0);
++        return now;
++      }, WAIT);
++      const id = part?.id ?? "";
++      // The last one also declares itself finished, which its program reads as any other answer.
++      await h.specs[session(id)]?.onReport?.("Checked the page; all is right.", "The page is right.", done === 2 ? { finished: true } : {});
++      h.sessions[session(id)]?.emit({ type: "turn_end", taskId: id });
++      h.sessions[session(id)]?.finishPrompt();
++      await vi.waitFor(() => expect(h.tasks.get(id)?.status).toBe("done"), WAIT);
++      leave(id);
++    }
++    await vi.waitFor(() => expect(h.tasks.get(programId)?.status).toBe("done"), WAIT);
++    await h.supervisor.disposeAll();
++  }, 60_000);
++
++  it("stands still with its starter, a part it files meanwhile too", async () => {
++    const held = new Set<string>();
++    let core: Parameters<RestartHold["attach"]>[0] | undefined;
++    const restartHold: RestartHold = {
++      begin: () => {},
++      holds: (lane) => held.has(lane),
++      release: (lane) => void held.delete(lane),
++      attach: (given) => void (core = given),
++    };
++    const h = await started({ restartHold });
++    attachRestartHold(restartHold, {
++      supervisor: h.supervisor,
++      firstmate: { pokeInbox: () => {} } as never,
++      inbox: h.inbox,
++      tasks: h.tasks,
++      now: () => Date.now(),
++    });
++    await h.start({
++      ...checks(2),
++      script: `await task("Check the first."); await task("Check the second."); return "checked";`,
++    });
++    const programId = h.programs()[0]?.id ?? "";
++    await h.endTurn();
++    const [first] = await vi.waitFor(() => {
++      const now = h.working(programId);
++      expect(now).toHaveLength(1);
++      expect(h.sessions[1]?.promptCalls.length).toBe(1);
++      return now;
++    }, WAIT);
++    const under = core?.under(h.taskId) ?? [];
++    expect(under).toEqual([programId, first?.id]);
++    expect(lanesUnder(h.tasks, programId)).toEqual([first?.id]);
++    held.add(h.taskId).add(programId);
++    await h.specs[1]?.onReport?.("Checked the page; all is right.");
++    h.sessions[1]?.emit({ type: "turn_end", taskId: first?.id ?? "" });
++    h.sessions[1]?.finishPrompt();
++    await vi.waitFor(() => expect(h.tasks.graph.children(programId)).toHaveLength(2), WAIT);
++    await h.supervisor.watch.sweepGates(Date.now());
++    await tick();
++    expect(h.working(programId)).toEqual([]);
++    held.clear();
++    core?.goOn(h.taskId);
++    await vi.waitFor(() => expect(h.working(programId)).toHaveLength(1), WAIT);
++    await h.supervisor.disposeAll();
++  }, 60_000);
++});
+diff --git a/src/core/orchestrator/programRules.ts b/src/core/orchestrator/programRules.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b63a4e9610e6fd4bc087d9daacc64fa9df0d146
+--- /dev/null
++++ b/src/core/orchestrator/programRules.ts
+@@ -0,0 +1,153 @@
++import type { TaskRecord } from "../storage/taskRecords";
++import { TaskService } from "../tasks/taskService";
++import type { CrewCore } from "./crewCore";
++import type { TaskRuntime } from "./crewRuntime";
++import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
++
++/**
++ * What the host holds of the programs its crewmates start
++ * (`HostCapabilities.programRules`). Under a host that gives none, a program
++ * starts whatever its bound, a bound is raised on the captain's words, and a
++ * program outlives the task that started it.
++ */
++export type HostProgramRules = {
++  /**
++   * How many parts one task's programs may file in all before the captain is
++   * asked; `Infinity` when they are not asked. Read at each start and raise.
++   */
++  freeParts(): number;
++};
++
++/** The programs a task started, whatever became of them. */
++export function programsOf(tasks: TaskService, taskId: string): TaskRecord[] {
++  return tasks.graph.linksTo(taskId).flatMap((link) => {
++    if (link.type !== "discovered-from" || link.actor !== "crewmate") return [];
++    const program = tasks.get(link.fromId);
++    return program?.shape?.program ? [program] : [];
++  });
++}
++
++const boundOf = (program: TaskRecord): number => program.shape?.program?.bound ?? 0;
++
++/** What the captain is asked about: this task's parts in all, and how many the rest of its programs have. */
++export type PartsInAll = { all: number; others: number };
++
++/** The parts of a task's programs with `bound` for one of them, `raised`, or for a new one. */
++export function partsInAll(tasks: TaskService, taskId: string, bound: number, raised?: string): PartsInAll {
++  const others = programsOf(tasks, taskId)
++    .filter((program) => program.id !== raised)
++    // One that ended files nothing more.
++    .map((program) =>
++      TaskService.isClosed(program) ? tasks.graph.programPartCounts(program.id).parts : boundOf(program),
++    )
++    .reduce((sum, parts) => sum + parts, 0);
++  return { all: others + bound, others };
++}
++
++/** Whether a text has this very number, not as a piece of a longer one. */
++export function saysNumber(text: string, number: number): boolean {
++  return new RegExp(`(?<![\\d.,:/#-])${number}(?![\\d:/-]|[.,]\\d)`).test(text);
++}
++
++/**
++ * Whether the captain named this many parts to the task: in a message of
++ * theirs it was filed from, or in what started or reached its running turn,
++ * their reply, their line in its Crewmate tab, or the button they pressed on
++ * its card. Only words of theirs count: never a card's own text, the first
++ * mate's relay of them, or a choice the app made for them.
++ */
++export function captainNamed(core: CrewCore, task: Pick<TaskRuntime, "id" | "turn">, parts: number): boolean {
++  const { tasks, inbox } = core.options;
++  const said = tasks.capture.asksFor(task.id).map((ask) => ask.text);
++  for (const id of task.turn.rows) {
++    const facts = inbox.get(id)?.facts;
++    if (facts?.kind === "thread-reply") said.push(facts.words);
++    if (facts?.kind === "crewmate-tab-line") said.push(facts.captainText ?? facts.words);
++    if (facts?.kind === "card-choice" && facts.source === "chrome" && !facts.automatic) said.push(facts.choice.label);
++  }
++  return said.some((words) => saysNumber(words, parts));
++}
++
++/**
++ * Why the task's programs may not have this many parts now, or undefined
++ * when they may: the host's free number covers them, a program of this task
++ * was already let have as many, or the captain named the number.
++ */
++export function partsRefusal(
++  options: Pick<CrewSupervisorOptions, "tasks" | "programRules">,
++  taskId: string,
++  { all, others }: PartsInAll,
++  isNamed: () => boolean,
++  /** The call to repeat once they answered. */
++  again: string,
++): string | undefined {
++  const free = options.programRules?.freeParts();
++  if (free === undefined || all <= free) return undefined;
++  // Such as one whose script failed before it filed them: the same start again asks nothing new.
++  if (programsOf(options.tasks, taskId).some((program) => boundOf(program) >= all)) return undefined;
++  if (isNamed()) return undefined;
++  const sum = others > 0 ? ` (${others} of them in programs it started before)` : "";
++  return `That makes ${all} parts in all for this task${sum}, and more than ${free} need the captain's yes. Ask on a card: say how many parts and what they are for, with one button whose label has the number, such as "Start ${all} parts", and no number on the others. Then ${again} in the turn their answer starts. The app looks for the number ${all} in the button they press or in their own words; what you or the first mate say of their answer does not count.`;
++}
++
++/** Why a program ends with the task that started it, or undefined while that task is at work. */
++function starterGone(starter: TaskRecord | undefined): string | undefined {
++  if (!starter) return undefined;
++  if (TaskService.isClosed(starter)) return "the task that started it closed";
++  return starter.backlogSince == null ? undefined : "the task that started it went back to the backlog";
++}
++
++/** Drops a program with its open parts, their work saved (`TaskIntake.dropTask`). */
++type DropProgram = (programId: string, reason: string) => void;
++
++/** Why the host's rules end this program, or undefined while they let it be. */
++export function programEnds(
++  { tasks, programRules }: Pick<CrewSupervisorOptions, "tasks" | "programRules">,
++  programId: string,
++): string | undefined {
++  return programRules && starterGone(tasks.crewFilingOrigin(programId));
++}
++
++/** Whether a program may run: under the host's rules one whose starter is gone is dropped instead. */
++export function mayRunProgram(
++  options: Pick<CrewSupervisorOptions, "tasks" | "programRules">,
++  programId: string,
++  drop: DropProgram,
++): boolean {
++  const gone = programEnds(options, programId);
++  if (gone) drop(programId, gone);
++  return !gone;
++}
++
++/** Under the host's rules, ends a task's programs once it closed or went back to the backlog. */
++export function endWithStarters(
++  { tasks, programRules }: Pick<CrewSupervisorOptions, "tasks" | "programRules">,
++  drop: DropProgram,
++): () => void {
++  if (!programRules) return () => {};
++  const dropped = new Set<string>();
++  // The listener must not write tasks, so what it hears is handled after the write.
++  return tasks.onChange(({ taskIds }) =>
++    queueMicrotask(() => {
++      for (const id of taskIds) {
++        const gone = starterGone(tasks.get(id));
++        if (!gone) continue;
++        for (const program of programsOf(tasks, id)) {
++          if (TaskService.isClosed(program) || dropped.has(program.id)) continue;
++          dropped.add(program.id);
++          drop(program.id, gone);
++        }
++      }
++    }),
++  );
++}
++
++/** The lanes that stand still with one the captain holds: the programs its task started, and all their open parts. */
++export function lanesUnder(tasks: TaskService, lane: string): string[] {
++  const own = tasks.get(lane);
++  const programs = own?.shape?.program ? [own] : programsOf(tasks, lane);
++  return programs
++    .flatMap((program) => [program, ...tasks.graph.descendants(program.id)])
++    .filter((record) => record.id !== lane && !TaskService.isClosed(record))
++    .map((record) => record.id);
++}
+diff --git a/src/core/orchestrator/reportSorting.ts b/src/core/orchestrator/reportSorting.ts
+index 3378c67649dd55b71e9c9348489dcfecc4592ce4..8e486ee895906626a04faeec74ac70515d85e349 100644
+--- a/src/core/orchestrator/reportSorting.ts
++++ b/src/core/orchestrator/reportSorting.ts
+@@ -388,7 +388,8 @@ export class ReportSorting {
+       ...witnesses,
+       filedFollowups: filed.length > 0,
+       internalStep: record?.shape?.internal_step === true,
+-      finished,
++      // The program closes its part, so a part that also declares itself finished needs no first mate.
++      finished: finished && !programPart,
+       answerHeard: this.core.options.inbox.woken(task.id, ANSWER_UP_ONCE),
+       needsFirstmate: needsFirstmate !== undefined,
+       recovery: stall !== undefined || recoveryWays !== undefined,
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index 8f4b1dba2761a27cc7236d6167344b914fd14e15..691fcd71d09d85e0ad1d71d113e8219e1faa3eff 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -66,6 +66,7 @@ import { RoomRetries } from "./roomRetries";
+ import { heldForSourceHome, SourceNotHome, stopForSourceHome } from "./sourceHomeHold";
+ import { noModelHere, noModelThere, SpentStarts } from "./spentStarts";
+ import { StartFailure, StartSettle, startFailureReason } from "./startSettle";
++import { mayRunProgram, programEnds } from "./programRules";
+ import { StartsBehind } from "./startsBehind";
+ import { computerLeftOutWake, namedModelWaitWake, systemWaitWake } from "./startWakes";
+ import { heldForUseOn, heldWithNoModel } from "./useOnHold";
+@@ -1225,6 +1226,10 @@ export class CrewStarts {
+     // Work a restart holds starts on the captain's word alone (`RestartHold`).
+     if (options.requested?.by === "captain") this.core.facts.captainActed(taskId);
+     if (this.core.options.restartHold?.holds(taskId)) return;
++    // A part its program filed while the captain held it waits with the program.
++    const filer = this.core.options.tasks.get(taskId);
++    if (filer?.shape?.program_part && filer.parentId && this.core.options.restartHold?.holds(filer.parentId))
++      return;
+     // A Start waiting for the Firstmate's directions begins only through it.
+     if (this.core.hostOps.pendingStarts.has(taskId)) return;
+     let record = this.core.options.tasks.get(taskId);
+@@ -1237,7 +1242,7 @@ export class CrewStarts {
+     if (heldForOutside(this.core, record)) return;
+     // A program runs in the host's runner, never on a model; a running one is left alone.
+     if (record.shape?.program) {
+-      this.core.programs.run(taskId);
++      if (mayRunProgram(this.core.options, taskId, this.core.dropProgram)) this.core.programs.run(taskId);
+       return;
+     }
+     // The ready sweep's start, or any other, on a task assigned to the first mate.
+@@ -1484,6 +1489,11 @@ export class CrewStarts {
+       if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
+       if (heldByFolderTask(this.core, record, ignoreAsk)) return;
+       // Last, since a place given is a crewmate that starts.
++      // Nor under a cost limit that is reached: the captain's answer sweeps again. A start of their own goes.
++      if (!this.captainStarts.has(taskId) && this.core.costLimits.heldBy(taskId)) return;
++      // Nor a part of a program that is about to end with its starter.
++      if (standing.shape?.program_part && standing.parentId && programEnds(this.core.options, standing.parentId))
++        return;
+       if (heldForPlace(this.core, record, this.captainStarts.has(taskId), ignoreAsk)) return;
+       if (
+         !this.core.options.tasks.starts.claimForDispatch(
+diff --git a/src/core/orchestrator/wakes.words.firstmate.starts.test.ts b/src/core/orchestrator/wakes.words.firstmate.starts.test.ts
+index e3835c1b39de4363b692d194bac51ebd4ce8e166..2e133eb96ad9f413dff1396993cf774573f0bafc 100644
+--- a/src/core/orchestrator/wakes.words.firstmate.starts.test.ts
++++ b/src/core/orchestrator/wakes.words.firstmate.starts.test.ts
+@@ -19,7 +19,7 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
+       name: "its one wording",
+       wake: { facts: { kind: "program-bound", task: TASK, key: "INF-2604", bound: 29, calls: 29 } },
+       words:
+-        "[fm-op] the program on task INF-2604 \"Restructure the wakes file\" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on the captain's words raise it with update_task program_bound, or drop the program. Soft hold program-bound: it passes when on the captain's words the crewmate that started it raises it with start_program, or the first mate with update_task program_bound.",
++        "[fm-op] the program on task INF-2604 \"Restructure the wakes file\" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. When it should go on, raise it with update_task program_bound: up to 8 parts in all for the task that started it need no question, and past that it says when to ask the captain on a card, which then also says what has run. Or drop the program. Soft hold program-bound: it passes when the crewmate that started it raises it with start_program, or the first mate with update_task program_bound, past 8 parts in all on the captain's words.",
+     },
+     {
+       // INF-3022, the captain's answer "crewmate-then-first-mate": its starter hears it first.
+@@ -35,7 +35,7 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
+         },
+       },
+       words:
+-        'Your program INF-2604 "Restructure the wakes file" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on their words raise it with start_program program and bound, or stop it with start_program program and stop.',
++        'Your program INF-2604 "Restructure the wakes file" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. When it should go on, raise it with start_program program and bound: up to 8 parts in all for your task need no question, and past that it says when to ask the captain on a card, which then also says what has run. Or stop it with start_program program and stop.',
+     },
+   ],
+   "program-ended": [
+diff --git a/src/core/restartHold.ts b/src/core/restartHold.ts
+index 949cc0889a367fc21057cdddbbb0708a75db322a..8206392f22631941d4944678ce2245904927d271 100644
+--- a/src/core/restartHold.ts
++++ b/src/core/restartHold.ts
+@@ -3,6 +3,7 @@ import { isStandingNotice } from "./orchestrator/crewFacts";
+ import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
+ import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
+ import { standingAuthorization } from "./orchestrator/mergeAuthorization";
++import { lanesUnder } from "./orchestrator/programRules";
+ import { FIRSTMATE_RECIPIENT, INBOX_GRACE_MS, type InboxStore } from "./storage/inboxStore";
+ import type { TaskService } from "./tasks/taskService";
+ 
+@@ -47,6 +48,8 @@ export type RestartHold = {
+     goOn(lane?: string): void;
+     /** Every lane there is now: `firstmate`, and each task that is not closed. */
+     lanes(): string[];
++    /** The lanes that are held and let go with one: the programs its task started, and their parts. */
++    under(lane: string): string[];
+     /** Ends the crewmates' turns on lanes the host has just begun to hold (`CaptainHalts`). */
+     halt(lanes: readonly string[], as: CaptainHeld): void;
+     /** The lanes that wait and have something to go on with. */
+@@ -73,9 +76,10 @@ export function attachRestartHold(
+     supervisor.halts.letGo();
+     if (lane === undefined || lane === FIRSTMATE_RECIPIENT) firstmate.pokeInbox();
+     if (lane === FIRSTMATE_RECIPIENT) return;
++    const own = lane === undefined ? undefined : [lane, ...lanesUnder(tasks, lane)];
+     if (lane !== undefined) inbox.unstick(lane);
+-    void deliver(lane === undefined ? inbox.recipientsWithRows() : [lane]);
+-    for (const { id } of lane === undefined ? tasks.listLive() : [{ id: lane }]) {
++    void deliver(own ?? inbox.recipientsWithRows());
++    for (const id of own ?? tasks.listLive().map((task) => task.id)) {
+       const task = tasks.get(id);
+       if (task?.pendingSettle || standingAuthorization(task?.delivery)) supervisor.settling.kept.goOn(id);
+     }
+@@ -115,6 +119,7 @@ export function attachRestartHold(
+     goOn: AsyncResource.bind(goOn),
+     waiting: AsyncResource.bind(waiting),
+     lanes: AsyncResource.bind(() => [FIRSTMATE_RECIPIENT, ...tasks.listLive().map(({ id }) => id)]),
++    under: AsyncResource.bind((lane: string) => lanesUnder(tasks, lane)),
+     halt: AsyncResource.bind((lanes: readonly string[], as: CaptainHeld) =>
+       supervisor.halts.halt(lanes, as),
+     ),
+diff --git a/src/core/storage/costLimitStore.ts b/src/core/storage/costLimitStore.ts
+index cdcd15a378fa4df50813dd2a55a5dd03895a9cfa..a5188b0384f4f302b21f50efc767ed46e6b59431 100644
+--- a/src/core/storage/costLimitStore.ts
++++ b/src/core/storage/costLimitStore.ts
+@@ -13,6 +13,19 @@ export type CostLimitScope = "task" | "project";
+  */
+ export type CostHold = { taskId: string; limitUsd: number; spentUsd: number; at: number };
+ 
++/**
++ * The task a task's cost counts to, for a query that reads it as `t`: the
++ * crewmate's task that started it for a program, else its parent. A
++ * follow-up a crewmate files is found on its task by the same link and
++ * counts to nobody else's.
++ */
++// i18n-exempt: SQL, never shown to a person
++const COUNTS_TO = `COALESCE(
++  (SELECT link.to_id FROM task_links link JOIN task_programs p ON p.task_id = link.from_id
++   WHERE link.from_id = t.id AND link.type = 'discovered-from' AND link.actor = 'crewmate'
++     AND json_type(p.value_json, '$.program') = 'object'),
++  t.parent_id)`;
++
+ /** What a task and everything under it spent, as the usage ledger estimates it. */
+ export type FamilySpend = {
+   /** Estimated dollars, summed over every priced record. */
+@@ -56,14 +69,31 @@ export class CostLimitStore {
+       seen.add(id);
+       const limit = this.limitOf("task", id);
+       if (limit) return { limit, taskId: id };
+-      const row = prepared(this.db, "SELECT parent_id FROM tasks WHERE id = ?").get(id) as
+-        | { parent_id: string | null }
+-        | undefined;
+-      id = row?.parent_id ?? null;
++      id = this.above(id) ?? null;
+     }
+     return undefined;
+   }
+ 
++  /** The task this one's cost counts to: the one that started it for a program, else its parent. */
++  above(taskId: string): string | undefined {
++    const row = prepared(this.db, `SELECT ${COUNTS_TO} AS above FROM tasks t WHERE t.id = ?`).get(
++      taskId,
++    ) as { above: string | null } | undefined;
++    return row?.above ?? undefined;
++  }
++
++  /** The tasks whose cost counts to this one directly: its parts and the programs it started. */
++  below(taskId: string): string[] {
++    const rows = prepared(
++      this.db,
++      `SELECT t.id FROM tasks t WHERE t.parent_id = @id AND ${COUNTS_TO} = @id
++       UNION SELECT t.id FROM tasks t WHERE t.id IN (
++         SELECT from_id FROM task_links WHERE to_id = @id AND type = 'discovered-from'
++       ) AND ${COUNTS_TO} = @id`,
++    ).all({ id: taskId }) as { id: string }[];
++    return rows.map((row) => row.id);
++  }
++
+   /** Sets one task's or one project's limit; null lets it follow the next level again. */
+   setLimit(scope: CostLimitScope, ownerId: string, limit: CostLimit | null, at: number): void {
+     if (limit === null) {
+@@ -104,15 +134,20 @@ export class CostLimitStore {
+ 
+   /**
+    * What a task and every task under it spent, read from the usage ledger:
+-   * the captain's choice on INF-3112's plan, so a program's parts, a plan's
+-   * pieces and a review count against the task they sit under.
++   * the captain's choice on INF-3112's plan, so a plan's pieces and a review
++   * count against the task they sit under, and a program's parts against the
++   * task that started it.
+    */
+   familySpend(taskId: string): FamilySpend {
+     const row = prepared(
+       this.db,
+       `WITH RECURSIVE family(id) AS (
+          SELECT ?
+-         UNION SELECT tasks.id FROM tasks JOIN family ON tasks.parent_id = family.id
++         UNION SELECT t.id FROM family
++           JOIN tasks t ON t.id IN (
++             SELECT id FROM tasks WHERE parent_id = family.id
++             UNION SELECT from_id FROM task_links WHERE to_id = family.id AND type = 'discovered-from'
++           ) AND ${COUNTS_TO} = family.id
+        )
+        SELECT COALESCE(SUM(CASE WHEN cost > 0 THEN cost END), 0) AS usd,
+               COALESCE(SUM(CASE WHEN ${PRICED_RECORD} THEN 0 ELSE 1 END), 0) AS unpriced
+@@ -145,7 +180,7 @@ export class CostLimitStore {
+     while (unknown.length > 0) {
+       const found = prepared(
+         this.db,
+-        "SELECT id, parent_id FROM tasks WHERE id IN (SELECT value FROM json_each(?))",
++        `SELECT t.id, ${COUNTS_TO} AS parent_id FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?))`,
+       ).all(JSON.stringify(unknown)) as { id: string; parent_id: string | null }[];
+       for (const id of unknown) parentOf.set(id, null);
+       for (const row of found) {
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index d9662defe29275d345db63371fc22a53230a5cf3..9f336b6bafa7b4d887fb69abbbba3af87dc2ebad 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -57,6 +57,7 @@ export const startEngine: StartEngine = async ({
+   programs,
+   leftOut,
+   runbooks,
++  programRules,
+ }) => {
+   readyProcess(claudeFolder, instructions);
+   // One computer, and so one answer for every core.
+@@ -103,6 +104,7 @@ export const startEngine: StartEngine = async ({
+       ...(quietLooks ? { quietLooks } : {}),
+       ...(leftOut ? { leftOut } : {}),
+       ...(switches ? { runbooks: switches } : {}),
++      ...(programRules ? { programRules } : {}),
+     });
+     return startCore(
+       { ...host, agentTexts: texts },
+diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
+index 78d89a12e7ea53e74b6b47adcc5a40767c173542..7a6df77528b21b6f2fae51fa6a6b081e72d2f4c6 100644
+--- a/src/crewHost/host.ts
++++ b/src/crewHost/host.ts
+@@ -33,6 +33,7 @@ export function crewHost({
+   quietLooks,
+   leftOut,
+   runbooks,
++  programRules,
+ }: {
+   dataDir: string;
+   copiesDir?: string | undefined;
+@@ -56,6 +57,7 @@ export function crewHost({
+   quietLooks?: HostCapabilities["quietLooks"];
+   leftOut?: HostCapabilities["leftOut"];
+   runbooks?: HostCapabilities["runbooks"];
++  programRules?: HostCapabilities["programRules"];
+ }): HostCapabilities {
+   const helper = (name: string) => forkChildProcess(join(built, `${name}.mjs`), asNode);
+   return {
+@@ -91,6 +93,7 @@ export function crewHost({
+     ...(quietLooks ? { quietLooks } : {}),
+     ...(leftOut ? { leftOut } : {}),
+     ...(runbooks ? { runbooks } : {}),
++    ...(programRules ? { programRules } : {}),
+     openExternal: async (url) => say(`the engine wants to open ${new URL(url).origin}`),
+     notifications: { supported: () => false, focused: () => true, show: () => {} },
+     presence: {
+diff --git a/tests/helpers/crewHarness.ts b/tests/helpers/crewHarness.ts
+index 3720b51ed695f326922725c7aee878f444fa0e13..a943e4b1d1af9ff6e3f9b196e1352256b20e6218 100644
+--- a/tests/helpers/crewHarness.ts
++++ b/tests/helpers/crewHarness.ts
+@@ -444,6 +444,9 @@ export type SetupExtras = {
+   recallUpdateCard?: CrewSupervisorOptions["recallUpdateCard"];
+   /** The process a program's script runs in (docs/programs.md). */
+   programProcess?: CrewSupervisorOptions["programProcess"];
++  /** What the host holds of the programs crewmates start. */
++  programRules?: CrewSupervisorOptions["programRules"];
++  restartHold?: CrewSupervisorOptions["restartHold"];
+   /** The host's own section of a fresh brief; absent, none. */
+   hostBriefSection?: CrewSupervisorOptions["hostBriefSection"];
+   /** The one-question session a program's ask() reads its answer from. */
+@@ -750,6 +753,8 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
+     ...(extras.commitName ? { commitName: extras.commitName } : {}),
+     ...(extras.recallUpdateCard ? { recallUpdateCard: extras.recallUpdateCard } : {}),
+     ...(extras.programProcess ? { programProcess: extras.programProcess } : {}),
++    ...(extras.programRules ? { programRules: extras.programRules } : {}),
++    ...(extras.restartHold ? { restartHold: extras.restartHold } : {}),
+     ...(extras.hostBriefSection ? { hostBriefSection: extras.hostBriefSection } : {}),
+     ...(extras.answerJson ? { answerJson: extras.answerJson } : {}),
+     ...(extras.readerCheck ? { readerCheck: extras.readerCheck } : {}),

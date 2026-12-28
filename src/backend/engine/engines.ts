@@ -28,6 +28,7 @@ import type { MergeAloneChoice } from "./mergeAlone.ts";
 import { mergeRules } from "./mergeRules.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
 import { ENGINES_FOLDER } from "./offWay.ts";
+import { programRules } from "./programRules.ts";
 import { type GroupPrograms, groupPrograms } from "./programs.ts";
 import { groupProjects, type GroupProjects } from "./projects.ts";
 import { type ReadOnlyLock, readOnlyLock, realOf } from "./readOnlyFolders.ts";
@@ -166,6 +167,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
   const kept = new Map<string, Kept>();
   let order: readonly string[] | undefined;
   const git = projects?.git ?? gitOf();
+  const rules = programRules(workspace, say);
   let stopped = false;
   let work: Promise<void> = Promise.resolve();
   let loaded: Promise<StartEngine> | undefined;
@@ -282,7 +284,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
         places.heard(id, now);
         changes.heard(now);
         atWork?.(() => each.group, now);
-      }, ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, hourCycle: macHours, programs, say: told });
+      }, ...(browsers ? { browsers: browsers.ofGroup(() => each.group) } : {}), quietLooks: LOOKS, hourCycle: macHours, programs, programRules: rules, say: told });
       for (const limit of account?.standing() ?? []) engine.account?.hear(limit);
       await started?.(id, engine);
       list?.attach(engine);

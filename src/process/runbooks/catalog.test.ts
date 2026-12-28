@@ -25,10 +25,10 @@ describe("the catalog", () => {
     expect(RUNBOOK_CATALOG.map((entry) => entry.id)).toEqual(INFINITARY_ORDER);
   });
 
-  it("splits 7, 5, 2 and 4 across its four states", () => {
-    expect(idsIn("on").sort()).toEqual(["care", "casual-projects", "delivery", "naming", "outside-work-items", "sequences", "testing"]);
+  it("splits 8, 5, 1 and 4 across its four states", () => {
+    expect(idsIn("on").sort()).toEqual(["care", "casual-projects", "delivery", "naming", "outside-work-items", "programs", "sequences", "testing"]);
     expect(idsIn("off").sort()).toEqual(["architecture", "batches", "formal-verification", "heartbeat", "pull-comments"]);
-    expect(idsIn("waiting").sort()).toEqual(["lessons", "programs"]);
+    expect(idsIn("waiting").sort()).toEqual(["lessons"]);
     expect(idsIn("not-ported").sort()).toEqual(["bring-secrets", "computer-cleanup", "feedback", "from-firstmate"]);
   });
 

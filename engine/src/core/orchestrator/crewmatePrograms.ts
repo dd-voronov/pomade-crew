@@ -1,12 +1,14 @@
 import { appTool } from "../axi/appToolWords";
 import type { StartProgramInput } from "../session/tools";
 import type { TaskRecord } from "../storage/taskRecords";
+import { programRefusal } from "../program/programScript";
 import { TaskGraphRefusal } from "../tasks/taskGraph";
 import { RUN_NOTE_KEY } from "../tasks/taskOrigin";
 import { TaskService } from "../tasks/taskService";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+import { captainNamed, partsInAll, partsRefusal } from "./programRules";
 
 /** The built-in runbook whose switch serves programs, to the crewmate as to the first mate. */
 export const PROGRAMS_RUNBOOK_ID = "programs";
@@ -59,6 +61,14 @@ export class CrewmatePrograms {
       return "Nothing was filed. Give the program a title and a goal, one sentence saying what it finds or does.";
     if (input.stop)
       return "Nothing was filed. stop needs program, the key of a program you started.";
+    if (this.core.options.programRules) {
+      // What cannot run anyway is said before the captain is asked about it.
+      const asked = { script: input.script as string, bound: input.bound as number, args: input.args };
+      const wrong = programRefusal(asked);
+      if (wrong) return `Nothing was filed. ${wrong}`;
+      const held = this.held(task, asked.bound);
+      if (held) return `Nothing was filed. ${held}`;
+    }
     const program = this.core.intake.plan(
       {
         title,
@@ -98,6 +108,18 @@ export class CrewmatePrograms {
     return programStartedAnswer(keyOf(program), title);
   }
 
+  /** Why the host's rule holds a program of this bound, or a raise of `raised` to it. */
+  private held(task: TaskRuntime, bound: number, raised?: string): string | undefined {
+    const parts = partsInAll(this.core.options.tasks, task.id, bound, raised);
+    return partsRefusal(
+      this.core.options,
+      task.id,
+      parts,
+      () => captainNamed(this.core, task, parts.all),
+      `call ${appTool("start_program")} again`,
+    );
+  }
+
   private change(task: TaskRuntime, input: StartProgramInput): string {
     const tasks = this.core.options.tasks;
     const program = tasks.resolve(input.program?.trim() ?? "");
@@ -118,7 +140,10 @@ export class CrewmatePrograms {
     // A bound is raised only on the captain's words, as update_task
     // program_bound is on the first mate's turn: a steer of his, or the
     // first mate's on his turn, delivered into this turn.
-    if (!this.core.steer.carriesCaptainWords(task))
+    if (this.core.options.programRules) {
+      const held = this.held(task, input.bound, program.id);
+      if (held) return `Nothing was changed. ${held}`;
+    } else if (!this.core.steer.carriesCaptainWords(task))
       return "Nothing was changed. A bound is raised only on the captain's words: ask the captain on a card first, and raise it in the turn his answer starts.";
     tasks.updateFields(program.id, { programBound: input.bound }, "crewmate");
     return `${keyOf(program)}'s bound is now ${input.bound}; its held call is filed.`;
@@ -128,15 +153,15 @@ export class CrewmatePrograms {
 /**
  * Why a task's crewmate is served no start_program where a person could
  * expect one, said in its brief (INF-8592 finding 3): the personal
- * workspace's tasks build in one shared folder, so parts would edit the same
- * files at once; or the captain switched the Programs runbook off.
+ * workspace's tasks, and those of a project without git, build in one shared
+ * folder, so parts would edit the same files at once; or the captain switched the Programs runbook off.
  */
 export function programsWithheld(
   options: Pick<CrewSupervisorOptions, "repos" | "runbooks">,
   record: Pick<TaskRecord, "repoId">,
-): "personal" | "off" | undefined {
+): "personal" | "folder" | "off" | undefined {
   const kind = record.repoId ? options.repos.get(record.repoId)?.kind : undefined;
-  if (kind === "personal" || kind === "folder") return "personal";
+  if (kind === "personal" || kind === "folder") return kind;
   // Asked for every crew brief and session, so from the last walk.
   const books = options.runbooks?.list({ kept: true });
   if (books?.find((book) => book.id === PROGRAMS_RUNBOOK_ID)?.enabled === false) return "off";

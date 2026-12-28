@@ -388,7 +388,8 @@ export class ReportSorting {
       ...witnesses,
       filedFollowups: filed.length > 0,
       internalStep: record?.shape?.internal_step === true,
-      finished,
+      // The program closes its part, so a part that also declares itself finished needs no first mate.
+      finished: finished && !programPart,
       answerHeard: this.core.options.inbox.woken(task.id, ANSWER_UP_ONCE),
       needsFirstmate: needsFirstmate !== undefined,
       recovery: stall !== undefined || recoveryWays !== undefined,

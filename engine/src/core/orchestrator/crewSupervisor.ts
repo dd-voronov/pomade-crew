@@ -77,6 +77,7 @@ import {
   remindUnfiledPlans,
   startApprovedPlan,
 } from "./planStarts";
+import { endWithStarters } from "./programRules";
 import { publicationRepo } from "./publicationRepo";
 import { removePurgedFolders } from "./purgedFolders";
 import { ReportIntake } from "./reportIntake";
@@ -222,6 +223,15 @@ export class CrewSupervisor {
   private recoveredPendingSettles = false;
   /** Every running program (INF-799 piece 2, docs/programs.md). */
   private readonly programs: ProgramRunner;
+  /** Drops a program whose starter is gone; its started parts close first, their work saved. */
+  private readonly dropProgram = (programId: string, reason: string): void => {
+    try {
+      this.intake.dropTask(programId, { reason, confirm: true, actor: "host" });
+    } catch (caught) {
+      console.warn("[program] it did not end with its starter:", caught);
+    }
+  };
+  private readonly unfollowStarters: () => void;
   /** The crew's side of a running program: its parts, its asks, its bound and its end. */
   private readonly crewPrograms: CrewPrograms;
   private readonly reviewReads: ReviewReads;
@@ -355,6 +365,7 @@ export class CrewSupervisor {
       get programs() {
         return supervisor.programs;
       },
+      dropProgram: (programId, reason) => supervisor.dropProgram(programId, reason),
       get reportIntake() {
         return supervisor.reportIntake;
       },
@@ -867,6 +878,7 @@ export class CrewSupervisor {
       finish: (program, end) => this.crewPrograms.finishProgram(program, end),
       bounded: (program, calls) => this.crewPrograms.programBounded(program, calls),
     });
+    this.unfollowStarters = endWithStarters(options, this.dropProgram);
     const serveability = serveabilityOf(options);
     this.holdRules = new HoldRules({
       tasks: options.tasks,
@@ -1673,6 +1685,7 @@ export class CrewSupervisor {
     this.stopDirectionWatch();
     this.forgeSignInWaits.dispose();
     // Each program runs again from its record at the next start.
+    this.unfollowStarters();
     this.programs.dispose();
     this.watch.stopWatchdog();
     for (const task of this.tasks.values()) {

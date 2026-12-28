@@ -21,7 +21,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type CardPlace, cardPaths, type CardWriter, namedCardId, type SavedCard } from "pomade-kit/cards";
+import { type CardPlace, cardPaths, namedCardId, type SavedCard } from "pomade-kit/cards";
 import { AGENT_PROMPT_MAX, type AgentTabInfo, checkProjectCreateParams, projectCreateRefusal, sameProjectKey } from "pomade-kit/protocol";
 import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 
@@ -34,6 +34,7 @@ import { EMIT_REFUSALS, newProjectCard, type NewProject, outcomeTexts, pomadeRef
 import type { CrewmateAnswer } from "../tasks/api.ts";
 import { writerOf } from "./caller.ts";
 import { closedToOthers } from "./closedToOthers.ts";
+import type { CrewsOwnCards } from "./cardService.ts";
 import { type CardStore, emitCard } from "./emitCard.ts";
 import type { Git } from "./git.ts";
 import type { MateCards } from "./mates/mateCards.ts";
@@ -67,18 +68,10 @@ type Kept = {
 /** Something passes by itself: the step is tried again. */
 type Waits = { waits: true };
 
-export type NewProjects = {
+/** `press` creates in the background what the card showed. */
+export type NewProjects = CrewsOwnCards & {
   /** The API of the first mate's command. */
   methods: Record<string, ApiHandler>;
-  /** The button is the one that creates a project, on whosever card it is. */
-  isPress(button: string): boolean;
-  /**
-   * Has the card take the press, and creates in the background what it showed. A `string` says why nothing happens, for
-   * the Owner.
-   */
-  press<Taken extends { ok: boolean }>(press: { place: CardPlace; saved: SavedCard; revision: number }, take: () => Taken): Taken | string;
-  /** Why an agent's card may not go up. */
-  emitRefusal(writer: CardWriter, card: { id?: string | undefined; actions?: readonly { id: string }[] | undefined }): string | undefined;
   /** Goes on with what was cut short. */
   tryAll(): void;
   stop(): void;

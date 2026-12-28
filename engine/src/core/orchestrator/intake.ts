@@ -1351,8 +1351,8 @@ export class TaskIntake {
       reason: string;
       confirm?: boolean;
       replacedBy?: string;
-      /** Who drops it: the crewmate that started a program stops its own. */
-      actor?: "firstmate" | "crewmate";
+      /** Who drops it: the crewmate that started a program stops its own, and the host one whose starter is gone. */
+      actor?: "firstmate" | "crewmate" | "host";
     },
   ): string {
     const actor = input.actor ?? "firstmate";

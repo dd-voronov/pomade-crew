@@ -51,7 +51,7 @@ describe("what waits after a restart", () => {
   it("is let go before the engine is told to go on", () => {
     const hold = start("run-1");
     const goOn = vi.fn(() => expect(held(hold)).toEqual(["firstmate", "t-2"]));
-    hold.attach({ goOn, waiting: () => [{ lane: "t-2", crashed: false }], lanes: () => LANES, halt: () => {} });
+    hold.attach({ goOn, waiting: () => [{ lane: "t-2", crashed: false }], lanes: () => LANES, under: () => [], halt: () => {} });
     hold.goOn("t-1");
     expect(goOn).toHaveBeenCalledWith("t-1");
     expect(hold.waiting()).toEqual([{ lane: "t-2", crashed: false }]);
@@ -61,10 +61,10 @@ describe("what waits after a restart", () => {
 describe("what the Owner paused or stopped", () => {
   type Halted = [readonly string[], LaneHeld];
   /** A group at work, all let go; `lanes` may grow. */
-  const atWork = (lanes = [...LANES], pomadeRun = "run-1"): { hold: GroupHold; halted: Halted[]; lanes: string[] } => {
+  const atWork = (lanes = [...LANES], pomadeRun = "run-1", under: Record<string, string[]> = {}): { hold: GroupHold; halted: Halted[]; lanes: string[] } => {
     const hold = start(pomadeRun, lanes);
     const halted: Halted[] = [];
-    hold.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, halt: (which, as) => void halted.push([which, as]) });
+    hold.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, under: (lane) => under[lane] ?? [], halt: (which, as) => void halted.push([which, as]) });
     hold.goOn();
     return { hold, halted, lanes };
   };
@@ -124,6 +124,34 @@ describe("what the Owner paused or stopped", () => {
     const { hold } = atWork(["firstmate", "t-1"]);
     hold.halt("paused", "firstmate");
     expect(hold.holds("t-2")).toBe(false);
+  });
+
+  describe("with a program's parts under it", () => {
+    const withParts = (): ReturnType<typeof atWork> => atWork(["firstmate", "t-1", "t-2", "p-1", "p-2"], "run-1", { "t-1": ["p-1", "p-2"] });
+
+    it("holds them with the one that started the program, and Continue for all leaves them all", () => {
+      const { hold, halted } = withParts();
+      hold.halt("stopped", "t-1");
+      expect(halted).toEqual([[["t-1", "p-1", "p-2"], "stopped"]]);
+      hold.goOn();
+      expect(["t-1", "p-1", "p-2", "t-2"].map((lane) => hold.holds(lane))).toEqual([true, true, true, false]);
+    });
+
+    it("lets them go with it, whether the Owner pressed Continue or wrote to it", () => {
+      for (const letGo of ["goOn", "release"] as const) {
+        const { hold } = withParts();
+        hold.halt("paused", "t-1");
+        hold[letGo]("t-1");
+        expect(["t-1", "p-1", "p-2"].some((lane) => hold.holds(lane))).toBe(false);
+      }
+    });
+
+    it("lets one part go by itself", () => {
+      const { hold } = withParts();
+      hold.halt("paused", "t-1");
+      hold.goOn("p-1");
+      expect(["t-1", "p-1", "p-2"].map((lane) => hold.holds(lane))).toEqual([true, false, true]);
+    });
   });
 
   it("outlives a restart of Crew and of Pomade", () => {

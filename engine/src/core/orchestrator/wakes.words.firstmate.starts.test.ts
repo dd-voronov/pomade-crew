@@ -19,7 +19,7 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
       name: "its one wording",
       wake: { facts: { kind: "program-bound", task: TASK, key: "INF-2604", bound: 29, calls: 29 } },
       words:
-        "[fm-op] the program on task INF-2604 \"Restructure the wakes file\" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on the captain's words raise it with update_task program_bound, or drop the program. Soft hold program-bound: it passes when on the captain's words the crewmate that started it raises it with start_program, or the first mate with update_task program_bound.",
+        "[fm-op] the program on task INF-2604 \"Restructure the wakes file\" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. When it should go on, raise it with update_task program_bound: up to 8 parts in all for the task that started it need no question, and past that it says when to ask the captain on a card, which then also says what has run. Or drop the program. Soft hold program-bound: it passes when the crewmate that started it raises it with start_program, or the first mate with update_task program_bound, past 8 parts in all on the captain's words.",
     },
     {
       // INF-3022, the captain's answer "crewmate-then-first-mate": its starter hears it first.
@@ -35,7 +35,7 @@ const CASES: WordsCases<FirstmateStartWakeKind> = {
         },
       },
       words:
-        'Your program INF-2604 "Restructure the wakes file" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. Ask the captain on a card whether it may go on, saying what has run and the new bound you propose; on their words raise it with start_program program and bound, or stop it with start_program program and stop.',
+        'Your program INF-2604 "Restructure the wakes file" filed 29 parts and reached its bound of 29 task() calls: its next call is held and nothing more is filed. When it should go on, raise it with start_program program and bound: up to 8 parts in all for your task need no question, and past that it says when to ask the captain on a card, which then also says what has run. Or stop it with start_program program and stop.',
     },
   ],
   "program-ended": [

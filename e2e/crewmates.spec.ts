@@ -337,6 +337,42 @@ test("after a restart of Pomade a paused crewmate is still paused, and Continue 
   expect(await crew.crew(["continue", "--all", "--group", "Nowhere"])).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("There is no group Nowhere.") });
 });
 
+test("a crewmate whose turn ends past $50 is stopped, and goes on once the Owner allows more on Crew's card", async () => {
+  const asked: unknown[] = [];
+  const crew = await createCrewWorld({
+    apps: {
+      "pomade-agents": {
+        "sessions.get": (params) => {
+          asked.push(params);
+          return { session: { summary: { costUsd: 61.5 } } };
+        },
+      },
+    },
+  });
+  try {
+    await crew.startBackend();
+    expect(await crew.crew(TIMER)).toMatchObject({ exitCode: 0 });
+    const { key } = JSON.parse(await readFile(join(crew.tasks, `project-${AGENT.projectId}`, (await taskFolders(crew))[0] ?? "", "task.json"), "utf8")) as Task;
+    const stateOf = async (): Promise<string | undefined> => /^crewmate: (.*)$/m.exec((await crew.crew(["show", key])).stdout)?.[1];
+    const { crewmate } = await taskIn(crew, key);
+    crew.fake.updateAgentTab(crewmate.tabId, { sessionId: CREWMATE_SESSION, state: "working" }, "first");
+    await expect.poll(async () => (await taskIn(crew, key)).crewmate.sessionId).toBe(CREWMATE_SESSION);
+    expect(asked).toEqual([]);
+    crew.fake.updateAgentTab(crewmate.tabId, { state: "idle" });
+    await expect.poll(stateOf).toBe("stopped");
+    expect(asked).toEqual([{ id: CREWMATE_SESSION }]);
+    const { cards } = (await crew.fake.callApi("cards.list", {}, AS_CREW)) as { cards: { cardId: string; title: string }[] };
+    expect(cards.map(({ title }) => title)).toEqual(["Add a timer passed its $50 limit"]);
+    const cardId = cards[0]?.cardId ?? "";
+    expect(await crew.fake.callApi("cards.answer", { cardId, revision: 1, button: "crew-cost-more" }, AS_CREW)).toMatchObject({ status: "answered" });
+    await expect.poll(stateOf).not.toBe("stopped");
+    expect(crew.fake.agentTabs.filter(({ sessionId }) => sessionId === CREWMATE_SESSION)).toHaveLength(1);
+    expect(asked).toHaveLength(1);
+  } finally {
+    await crew.dispose();
+  }
+});
+
 test("after /clear the Owner's words on an older card reach the crewmate in its new session, once, which may revise the card; Open agent goes to it", async ({ crew }) => {
   await crew.crew(TIMER);
   const tabId = crew.fake.agentTabs.at(-1)?.tabId ?? "";

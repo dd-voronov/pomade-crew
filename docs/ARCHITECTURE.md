@@ -75,6 +75,7 @@ that a frame hears, is one the manifest's `events` lists.
 | backend | `agentTab.promptDropped` | a first mate's first text was not handed over: it is sent again | none |
 | backend | `apps.call` of `pomade-agents`: `sessions.lastMessage` | the last words of a first mate, for its screen | none; without the app they are not shown |
 | backend | `apps.call` of `pomade-agents`: `sessions.get` | the transcript of a first mate's conversation that ended, to write it down, and whether it is Claude Code's, which can sum it up | none; without the app the conversation is written down once it answers |
+| backend | `apps.call` of `pomade-agents`: `sessions.get` | with the crew in terminals, what a crewmate's session has cost, once at the end of each of its turns and never between (`crewmateCosts.ts`): a task that has spent its limit (`taskCostLimit`, $50 without it) has its crewmate stopped, and a card of Crew's own asks the Owner | none; without the app, or for a model it has no price for, nothing is stopped |
 | backend | `agentTabs.close` | the tab of a first mate whose conversation ended | `agentTabs.write` |
 | backend | `apps.call` of `pomade-agents`: `provider.reportAgent`, `provider.reportSessions` | Crew's agent, and which sessions are its first mates' and crewmates' ([modules/agents-reports](modules/agents-reports.md)) | none; without the app they are reported once it is there |
 | backend | `pomade-agents:provider.ready` | the Agents app takes reports from now on: all of them go again | none |
@@ -160,6 +161,8 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 Three more keys are the Owner's limits ("The Owner's limits" below): `crewmates`, `taskCostLimit` and `summaryPoint`.
 `generalInstructions` says whether the crew in its own sessions reads the workspace's instructions ("Instructions" below): `true`
 without it, and with a value or a file that can't be read, which the log says once. It is read each time an agent is given instructions.
+`programsWithoutAsking` says whether programs of any size start by themselves ("Programs" below): `false` without it, and with a value or a file that
+can't be read, which the log says once. It is read at each start of a program.
 `keepAwake` says whether the Mac is kept awake while the crew works in its own sessions ("While the crew works" below); it is read by the same rule, at
 each change of the work.
 Crew's settings write each of these keys, `sessions` by [the switch](modules/crew-switch.md), and leave every other key as it is.
@@ -196,6 +199,7 @@ counted, answered, sent, raised, written or taken away. It is there again after 
 | the crew's cards and what is said on them | `Apps/pomade-crew/cards/` | the group's engine, which writes them as files in `Apps/pomade-crew/own-sessions/cards/` |
 | what the Agents app hears of the crew's sessions | from `src/backend/provider/` | from `sessionReports.ts` |
 | the first mate's present conversation and messages | `groups/<id>/`, `first-mates/` in the app's state | the group's engine |
+| what a task may spend, and has spent | `crewmate-costs/` in the app's state | the group's engine |
 | who is held, and work that waits for its turn | `holds.json`, `folder-queue.json` | `crew-restart.json` in the engine's data |
 | answers and messages on their way, presses not finished | the app's state | the engine, `engine-card-presses.json` |
 | the login | that of each agent's own folder | `Agents/Crew-agent/` |
@@ -236,6 +240,8 @@ the group's `crew-restart.json`; the engine asks it before it starts anything (p
 - **The Owner's own hold**, which outlives both restarts. `engine.pause` lets the calls a turn runs finish and starts no other;
   `engine.stop` cuts the turn at once and ends its `claude` with what that had running. The first mate's own turn is short and
   ends by itself. With a whole group held, what its first mate still files is held too.
+
+What holds a crewmate holds its program and the parts too, and lets them go with it; a part of one can be sent on by itself.
 
 Each of the three methods is for all groups, one group (`groupId`), or one crewmate or first mate (`lane`, a task's id or
 `firstmate`):
@@ -624,6 +630,18 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   catalog (`src/process/runbooks/catalog.ts`) holds as waiting or not ported, and `batches`. `runbooks.text` writes one runbook as one
   page into `Apps/pomade-crew/engine/.pomade/runbooks/`, where Pomade opens it, without the moment at which a first mate reads its part.
   While no engine runs, `runbooks.list` answers null.
+- **Programs** (`programRules.ts`; patch `H100`): a crewmate splits its work into many parts alike, by a script the engine runs, each
+  part a task with a crewmate of its own. Only a crewmate of a project with git can start one, and only while the runbook Programs is on.
+  - Up to 8 parts, over all programs of one task, start with no question. For more, and for a raise past 8, nothing is filed until the
+    Owner has named that very number: on the button they pressed, or in words of their own that reached the task. The engine looks for it
+    itself; what a card says beside the button, what a first mate passes on and a choice made by the app do not count. With `programsWithoutAsking`
+    there is no question.
+  - A task and its program have one cost limit. Its card stands on the task, holds all of them, and "Stop here" ends the program. A
+    follow-up the crewmate files is linked the same way and counts by itself.
+  - Parts take their turns under the limit `crewmates` as any crewmate does. The one that started them has ended its turn and takes no
+    place, so with a limit of 1 they run one by one.
+  - A quit ends the parts' `claude` with the others. After the start the script runs again from its beginning and takes the answers of
+    the parts that are done; only the others run. A program ends when the task that started it closes or goes back to the backlog.
 - **The Owner's limits** (`src/backend/engine/limits.ts`; patch `H73`), one choice for all groups in `settings.json`, read at each use:
 
   | Key | Value; without one | Holds from |
@@ -746,7 +764,9 @@ when a connection beyond the Mac was tried. `trip` starts three groups, takes a 
 card, by way of a wait for a used-up model, and in one to a merge, has Pomade make a new project, and looks at
 which instructions and models each agent had. `folders` has crewmates work in a
 project without git, one after another, read one nobody opened, and change it from a project whose commands run without the lock,
-which Crew's card then names. `alone` leaves two engines to themselves for
+which Crew's card then names. `programs` has a crewmate ask for 9 parts, runs them at a limit of one crewmate and over a
+restart in the middle, and stops another program, started with no question, at the cost limit of its task; after the quit and after the stop it looks for the parts'
+`claude` by their process ids. `alone` leaves two engines to themselves for
 eight days: long timers and the clocks of the engine's process are put forward (`roundtrip/jumpClock.cjs`), those of the programs
 it starts are not. `fresh` ends a first mate's conversation, and no request of the next one may hold a word of it. Three more run
 only by name. `files` takes one change to a merge and holds the files Crew writes, and what is inside each session, against what

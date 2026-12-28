@@ -30,9 +30,9 @@ type Refused = { status: "refused"; refusal: string };
 export type SteerCrewmates = {
   /** What holds the crewmate, for whoever reads its task. */
   heldOf(folder: string): Held | undefined;
-  /** `from` is the tab of the agent that asks; undefined for the Owner. */
-  pause(own: OwnTask, from?: string): Promise<Of<PauseAnswer>>;
-  stop(own: OwnTask, from?: string): Promise<Of<StopAnswer>>;
+  /** `from` is the tab of the agent that asks; undefined for the Owner, null for Crew itself. */
+  pause(own: OwnTask, from?: string | null): Promise<Of<PauseAnswer>>;
+  stop(own: OwnTask, from?: string | null): Promise<Of<StopAnswer>>;
   /** Whether a stop is under way: a text sent now would start a turn. */
   isStopping(folder: string): boolean;
   sendOn(own: OwnTask, from?: string): Promise<Of<ContinueAnswer>>;
@@ -94,9 +94,9 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
       return read?.status === "ok" && read.task.status === "active" && read.task.crewmate ? [{ folder, task: read.task }] : [];
     });
   const note = (folder: string, kind: "continued" | "stopped" | "broken" | "cut-off"): void => files.addEvent(folder, { at: now(), kind });
-  /** What somebody asked for: the agent in the tab `from`, or else the Owner. */
-  const noteAsked = (folder: string, kind: "paused" | "continued" | "stopped", from: string | undefined): void =>
-    files.addEvent(folder, { at: now(), kind, ...(from !== undefined ? { from } : { by: "captain" as const }) });
+  /** What somebody asked for: the agent in the tab `from`, the Owner for undefined, nobody but Crew for null. */
+  const noteAsked = (folder: string, kind: "paused" | "continued" | "stopped", from: string | null | undefined): void =>
+    files.addEvent(folder, { at: now(), kind, ...(from === undefined ? { by: "captain" as const } : from === null ? {} : { from }) });
 
   /** Why the text on its way to the crewmate has not reached it. */
   const waitsOf = (folder: string): { waits?: string } => {
@@ -174,7 +174,7 @@ export function steerCrewmates(options: SteerCrewmatesOptions): SteerCrewmates {
     return under;
   };
 
-  const halt = async ({ folder, task }: OwnTask, from: string | undefined): Promise<Of<StopAnswer>> => {
+  const halt = async ({ folder, task }: OwnTask, from: string | null | undefined): Promise<Of<StopAnswer>> => {
     const { key } = task;
     if (task.status !== "active" || !task.crewmate) return refuse(`Nothing was stopped. Task ${key} is ${task.status} and has no crewmate at work.`);
     const made = await stopNow(task);

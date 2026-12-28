@@ -1034,6 +1034,8 @@ export type HostCapabilities = {
   readonly folders?: FolderRules;
   /** The runbooks' switches and the person's own runbooks, kept by the host; absent, by the core's settings and the personal workspace. */
   readonly runbooks?: import("./runbooks/hostRunbooks").HostRunbooks;
+  /** What the host holds of the programs its crewmates start; absent, the core's own rules alone. */
+  readonly programRules?: import("./orchestrator/programRules").HostProgramRules;
 };
 
 /**

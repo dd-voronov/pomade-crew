@@ -68,6 +68,7 @@ import { RoomRetries } from "./roomRetries";
 import { heldForSourceHome, SourceNotHome, stopForSourceHome } from "./sourceHomeHold";
 import { noModelHere, noModelThere, SpentStarts } from "./spentStarts";
 import { StartFailure, StartSettle, startFailureReason } from "./startSettle";
+import { mayRunProgram, programEnds } from "./programRules";
 import { StartsBehind } from "./startsBehind";
 import { computerLeftOutWake, namedModelWaitWake, systemWaitWake } from "./startWakes";
 import { heldForUseOn, heldWithNoModel } from "./useOnHold";
@@ -1229,6 +1230,10 @@ export class CrewStarts {
     // Work a restart holds starts on the captain's word alone (`RestartHold`).
     if (options.requested?.by === "captain") this.core.facts.captainActed(taskId);
     if (this.core.options.restartHold?.holds(taskId)) return;
+    // A part its program filed while the captain held it waits with the program.
+    const filer = this.core.options.tasks.get(taskId);
+    if (filer?.shape?.program_part && filer.parentId && this.core.options.restartHold?.holds(filer.parentId))
+      return;
     // A Start waiting for the Firstmate's directions begins only through it.
     if (this.core.hostOps.pendingStarts.has(taskId)) return;
     let record = this.core.options.tasks.get(taskId);
@@ -1241,7 +1246,7 @@ export class CrewStarts {
     if (heldForOutside(this.core, record)) return;
     // A program runs in the host's runner, never on a model; a running one is left alone.
     if (record.shape?.program) {
-      this.core.programs.run(taskId);
+      if (mayRunProgram(this.core.options, taskId, this.core.dropProgram)) this.core.programs.run(taskId);
       return;
     }
     // The ready sweep's start, or any other, on a task assigned to the first mate.
@@ -1488,6 +1493,11 @@ export class CrewStarts {
       if (!standing || !this.core.options.tasks.graph.tagStartable(standing)) return;
       if (heldByFolderTask(this.core, record, ignoreAsk)) return;
       // Last, since a place given is a crewmate that starts.
+      // Nor under a cost limit that is reached: the captain's answer sweeps again. A start of their own goes.
+      if (!this.captainStarts.has(taskId) && this.core.costLimits.heldBy(taskId)) return;
+      // Nor a part of a program that is about to end with its starter.
+      if (standing.shape?.program_part && standing.parentId && programEnds(this.core.options, standing.parentId))
+        return;
       if (heldForPlace(this.core, record, this.captainStarts.has(taskId), ignoreAsk)) return;
       if (
         !this.core.options.tasks.starts.claimForDispatch(

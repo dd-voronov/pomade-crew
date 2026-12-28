@@ -77,9 +77,9 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
     return waiting.get(lane);
   };
   const release = (lane: string): void => {
-    const wait = waitOf(lane);
-    if (!wait) return;
-    waiting.delete(lane);
+    const held = [lane, ...(engine?.under(lane) ?? [])].filter((each) => waitOf(each));
+    if (held.length === 0) return;
+    for (const each of held) waiting.delete(each);
     // A first mate at work again may start crewmates.
     if (lane === FIRST_MATE) group = undefined;
     save();
@@ -115,14 +115,17 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
         const held = waitOf(each)?.as;
         return held !== as && held !== "stopped";
       };
-      const changed = (lane === undefined ? lanes : [lane]).filter(goes);
+      const chosen = lane === undefined ? lanes : [lane, ...(engine?.under(lane) ?? [])];
+      const changed = chosen.filter(goes);
       for (const each of changed) waiting.set(each, { as, ...(lane !== undefined || waiting.get(each)?.alone ? { alone: true } : {}) });
       if (lane === undefined) {
         group = group === "stopped" ? group : as;
         known = new Set(lanes);
       } else {
-        const wait = waiting.get(lane);
-        if (wait) waiting.set(lane, { ...wait, alone: true });
+        for (const each of chosen) {
+          const wait = waiting.get(each);
+          if (wait) waiting.set(each, { ...wait, alone: true });
+        }
       }
       save();
       engine?.halt(changed, as);

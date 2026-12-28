@@ -38,9 +38,9 @@ A runbook is guidance the captain turns on or off: skills, guides and card parts
 
 | State | Meaning | Runbooks |
 |---|---|---|
-| on | ported, on from the start | 7 |
+| on | ported, on from the start | 8 |
 | off | ported, off until its switch is turned on | 5 |
-| waiting | ported, its switch locked until the feature it needs exists | 2 |
+| waiting | ported, its switch locked until the feature it needs exists | 1 |
 | not-ported | not in Crew: its name and description only, its switch locked | 4 |
 
 | Runbook | State | What it is |
@@ -50,7 +50,7 @@ A runbook is guidance the captain turns on or off: skills, guides and card parts
 | Testing rules | on | Testing guidance for planning and code changes on a project. |
 | Rigor levels | on | What each rigor level asks of a change: Quick, Default and Careful. |
 | Commit and PR naming | on | Conventional names for commits, pull requests and work branches. |
-| Programs | waiting: Waits for the program runner. | How work a script can decide becomes a program: the first mate hands it to a crewmate, which writes and starts it. |
+| Programs | on | How work a script can decide becomes a program: the first mate hands it to a crewmate, which writes and starts it. |
 | Casual projects | on | How the first mate sets up small projects for fun or personal use. |
 | Lessons | waiting: Waits for the lesson card parts. | Guidance and card parts for learning and practising. |
 | Batched pull requests | off | Merge your approved changes together as one batch pull request, so their checks run once. Turn it on to choose it for a project. |

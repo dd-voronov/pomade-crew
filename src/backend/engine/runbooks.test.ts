@@ -52,10 +52,10 @@ function world() {
 
 it("lists the built-in ones with their switches, and apart those that are not in Crew yet", async () => {
   const { builtIn, notYet, own } = await world().lists();
-  expect(builtIn).toHaveLength(11);
-  expect(builtIn.filter(({ on }) => on).map(({ id }) => id)).toEqual(["sequences", "delivery", "testing", "care", "naming", "casual-projects", "outside-work-items"]);
+  expect(builtIn).toHaveLength(12);
+  expect(builtIn.filter(({ on }) => on).map(({ id }) => id)).toEqual(["sequences", "delivery", "testing", "care", "naming", "programs", "casual-projects", "outside-work-items"]);
   expect(builtIn[0]).toEqual({ id: "sequences", name: "Common workflows", description: catalogEntry("sequences")?.description, on: true });
-  expect(notYet.map(({ id }) => id)).toEqual(["programs", "lessons", "batches", "computer-cleanup", "bring-secrets", "from-firstmate", "feedback"]);
+  expect(notYet.map(({ id }) => id)).toEqual(["lessons", "batches", "computer-cleanup", "bring-secrets", "from-firstmate", "feedback"]);
   expect(notYet.find(({ id }) => id === "batches")).toMatchObject({ locked: "Left for a later version.", hasText: true });
   expect(own).toEqual([]);
 });
@@ -72,7 +72,7 @@ it("a switch holds for every group and over a restart, and the screens hear of i
   const another = runbooks.forEngine();
   another.onChange(others);
   expect(((await ask("set", { id: "testing", on: false })) as RunbookLists).builtIn.find(({ id }) => id === "testing")?.on).toBe(false);
-  expect(another.states()).toMatchObject({ testing: false, programs: false });
+  expect(another.states()).toMatchObject({ testing: false, lessons: false });
   expect([mine, others, changed].map((heard) => heard.mock.calls.length)).toEqual([0, 1, 1]);
   expect(JSON.parse(readFileSync(join(workspace, RUNBOOKS_FILE), "utf8"))).toEqual({ testing: false });
   expect(world().engine.states()).toMatchObject({ testing: false });
@@ -80,8 +80,8 @@ it("a switch holds for every group and over a restart, and the screens hear of i
 
 it("a locked one stays off, whoever asks", async () => {
   const { ask, engine, changed } = world();
-  await expect(ask("set", { id: "programs", on: true })).rejects.toThrow("Programs is not in Crew yet: its switch stays off.");
-  expect(engine.states().programs).toBe(false);
+  await expect(ask("set", { id: "lessons", on: true })).rejects.toThrow("Lessons is not in Crew yet: its switch stays off.");
+  expect(engine.states().lessons).toBe(false);
   expect(changed).not.toHaveBeenCalled();
   expect(existsSync(join(workspace, RUNBOOKS_FILE))).toBe(false);
 });
@@ -90,7 +90,7 @@ it("a file that cannot be read leaves each as it starts, and is said", async () 
   mkdirSync(dirname(join(workspace, RUNBOOKS_FILE)), { recursive: true });
   writeFileSync(join(workspace, RUNBOOKS_FILE), "[");
   const { lists, say } = world();
-  expect((await lists()).builtIn.filter(({ on }) => on)).toHaveLength(7);
+  expect((await lists()).builtIn.filter(({ on }) => on)).toHaveLength(8);
   expect(say).toHaveBeenCalledTimes(1);
 });
 

@@ -71,7 +71,7 @@ export const HOLDS = {
     level: "soft",
     restsOn: "consent",
     name: "the program's bound",
-    way: "on the captain's words the crewmate that started it raises it with start_program, or the first mate with update_task program_bound",
+    way: "the crewmate that started it raises it with start_program, or the first mate with update_task program_bound, past 8 parts in all on the captain's words",
   },
   "start-waits": {
     level: "soft",

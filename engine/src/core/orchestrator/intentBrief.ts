@@ -891,12 +891,14 @@ export function renderResultShapeSection(schema: Record<string, unknown>): strin
  * (INF-8592 finding 3, docs/programs.md "Starting a program"), so a brief
  * that asks for a program is carried out rather than searched for.
  */
-export function renderProgramsWithheldLine(reason: "personal" | "off"): string {
+export function renderProgramsWithheldLine(reason: "personal" | "folder" | "off"): string {
   // i18n-exempt: served to the crewmate's model in its brief, stays English
   const why =
     reason === "personal"
       ? "this workspace's tasks build in one shared folder, so a program's parts would edit the same files at once"
-      : "the captain switched the Programs runbook off";
+      : reason === "folder"
+        ? "its project has no git, so its tasks work in one folder and a program's parts would edit the same files at once"
+        : "the captain switched the Programs runbook off";
   // i18n-exempt: served to the crewmate's model in its brief, stays English
   return `Programs: ${appTool("start_program")} is not served to this task, because ${why}. Where your brief asks for a program, do its parts yourself, one after another, and say so in your report.`;
 }

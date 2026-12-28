@@ -90,6 +90,8 @@ export type CrewCore = {
   readonly placement: TaskPlacement;
   readonly postures: WorkPostures;
   readonly programs: ProgramRunner;
+  /** Drops a program whose starter is gone (`programRules.ts`). */
+  readonly dropProgram: (programId: string, reason: string) => void;
   readonly reportIntake: ReportIntake;
   readonly restarts: RestartWatch;
   readonly reviews: Reviews;

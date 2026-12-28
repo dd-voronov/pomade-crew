@@ -35,7 +35,7 @@ const NO_TASKS: CardTasks = {
   groupOf: () => null,
   landings: { kindOf: none, press: unreachable, of: () => null, leftOut: () => [], pullRequestOf: () => null },
   mates: { groupOf: none, writerOf: unreachable, refusalOf: none, withMerges: unreachable, answer: () => {}, of: () => null },
-  newProjects: { isPress: () => false, press: unreachable, emitRefusal: none },
+  crewsOwn: [],
   ownerActed: () => {},
   bringBack: () => Promise.resolve({ ok: false, gone: true, reason: NO_CREW }),
   ownersWords: none,

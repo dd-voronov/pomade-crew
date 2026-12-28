@@ -459,6 +459,8 @@ export type CrewSupervisorOptions = {
   outsideWaits?: import("./outsideWaits").HostOutsideWaits;
   /** The one limit of crewmates over those crews (`HostCapabilities.crewPlaces`). */
   crewPlaces?: import("./crewPlaces").HostCrewPlaces;
+  /** What the host holds of the programs crewmates start (`HostCapabilities.programRules`). */
+  programRules?: import("./programRules").HostProgramRules;
   /** The home's action gate, deciding one crewmate call on a computer (docs/action-gate.md). */
   actionGate?: (
     taskId: string,

@@ -67,8 +67,7 @@ export const RUNBOOK_CATALOG: readonly CatalogEntry[] = [
     name: "Programs",
     description:
       "How work a script can decide becomes a program: the first mate hands it to a crewmate, which writes and starts it.",
-    state: "waiting",
-    locked: "Waits for the program runner.",
+    state: "on",
   },
   {
     id: "casual-projects",

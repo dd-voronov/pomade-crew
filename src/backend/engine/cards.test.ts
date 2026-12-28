@@ -9,6 +9,7 @@ import type { ApiHandler } from "pomade-kit/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type AnswerAnswer, CARD_METHODS, type CardList, type CardRow, type CardsChanged, type CommentAnswer, type OpenPageAnswer, type PictureAnswer, type ReadAnswer } from "../../cards/api.ts";
+import { planCard } from "../../cards/planCard.fixture.ts";
 import { type CardPresses, cardPresses } from "./cardPresses.ts";
 import { cardMethods } from "./cardMethods.ts";
 import { type EngineCard, revisionOf } from "./cardShapes.ts";
@@ -103,7 +104,7 @@ describe("one card", () => {
     shop.threads[FEE.id] = SAID;
     shop.answers["inf:cards:picture"] = () => ({ contentType: "image/png", data: "AAAA" });
     const { saved, thread, own, pictures } = await read(FEE.id);
-    expect(saved).toMatchObject({ state: "open", owner: { kind: "project", id: "p-shop" }, card: { meta: "SHOP-9 Shipping" } });
+    expect(saved).toMatchObject({ state: "open", owner: { kind: "project", id: "p-shop" }, card: { meta: "SHOP-9 Shipping", model: "Claude Opus 5.6", modelEffort: "medium", asked: { text: "Count the shipping once an order" } } });
     expect(saved.card.actions.map(({ id }) => id)).toEqual(["weight", "flat"]);
     expect(thread.map(({ who, text }) => [who, text])).toEqual([["captain", "Is it per order?"], ["crewmate", "Yes, per order."]]);
     expect(own).toEqual({ byCrew: false, news: null, lane: { groupId: "g-shop", lane: "9f2c1a7b" }, replies: true, marks: [] });
@@ -204,6 +205,15 @@ describe("an answer", () => {
   it("leads to Crew's settings where the button does", async () => {
     shop.answers["inf:cards:act"] = () => ({ effect: { kind: "open", target: "subscriptions" } });
     expect(await press()).toMatchObject({ status: "answered", opens: "settings" });
+  });
+
+  it("says that another agent reads the plan now, and the card stays", async () => {
+    const plan = planCard() as unknown as EngineCard;
+    shop.open = [plan];
+    shop.answers["inf:cards:act"] = () => ({});
+    const said = await press({ cardId: plan.id, revision: revisionOf(plan.offerId), button: "critique", words: "The emails first" });
+    expect(said).toMatchObject({ status: "answered", saved: { state: "open" }, critique: true });
+    expect(await press({ cardId: plan.id, revision: revisionOf(plan.offerId), button: "approve" })).not.toHaveProperty("critique");
   });
 
   it("says that a button leading where Crew has no page went as words, and the card stays", async () => {

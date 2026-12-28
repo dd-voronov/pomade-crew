@@ -7,6 +7,7 @@ import type { CardAnswer } from "pomade-kit/cards";
 
 import type { PageTheme } from "../../core/theme";
 
+import type { QuestionCounts } from "../questionWords";
 import { QUESTIONS_SCRIPT } from "./questions";
 
 /** The body's questions as they are answered now. */
@@ -14,7 +15,11 @@ export type BodyReading = {
   answers: CardAnswer[];
   /** How many questions the card needs answered have no answer yet. */
   unanswered: number;
+  counts: QuestionCounts;
 };
+
+/** To which question: the one before or after the one the user is at, or the next with no pick; past the last comes the first. */
+export type QuestionStep = "previous" | "next" | "unpicked";
 
 /** From the frame to the page, as `{ crewCard: BodyMessage }`. */
 export type BodyMessage =
@@ -33,7 +38,7 @@ export type BodyMessage =
   /** The user moved, scrolled, pressed or typed in the body; once a second at most. */
   | { type: "acted" }
   /** A shortcut, or Esc, pressed while the body has the keyboard. */
-  | { type: "key"; key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
+  | { type: "key"; key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean };
 
 /** From the page to the frame, as `{ crewBody: BodyCommand }`. */
 export type BodyCommand =
@@ -46,6 +51,10 @@ export type BodyCommand =
   | { type: "read"; seq: number }
   /** Go to the first question that still needs an answer. */
   | { type: "showUnanswered" }
+  /** Go to another question, and mark it for a moment. */
+  | { type: "step"; to: QuestionStep }
+  /** Tell where the line on a plan's critique is. */
+  | { type: "showCritique" }
   /** Nothing is selected any more. */
   | { type: "deselect" };
 
@@ -58,6 +67,12 @@ export const BRIDGE_SCRIPT = `(() => {
   const root = document.documentElement;
   const locked = root.hasAttribute("data-crew-locked");
   const send = (message) => parent.postMessage({ crewCard: message }, "*");
+  /** Once the body has its new height. */
+  const reveal = (part, air = 0) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!part) return;
+    const { top, height } = part.getBoundingClientRect();
+    send({ type: "reveal", top: top - air, height: height + 2 * air });
+  }));
   let worn = [];
   const wear = ({ base, tokens }) => {
     root.dataset.theme = base;
@@ -92,6 +107,8 @@ ${QUESTIONS_SCRIPT}
       report();
     } else if (command?.type === "read") report(command.seq);
     else if (command?.type === "showUnanswered") showUnanswered();
+    else if (command?.type === "step") step(command.to);
+    else if (command?.type === "showCritique") reveal(document.querySelector(".inf-plan-critique"));
     else if (command?.type === "deselect") getSelection()?.removeAllRanges();
   });
   // From the kit's script: where the mark is that the page asked for.
@@ -145,9 +162,9 @@ ${QUESTIONS_SCRIPT}
   });
   addEventListener("auxclick", (event) => { if (event.target.closest?.("a, area")) event.preventDefault(); });
   addEventListener("keydown", (event) => {
-    const { key, code, metaKey, ctrlKey, altKey, shiftKey, defaultPrevented } = event;
+    const { key, code, metaKey, ctrlKey, altKey, shiftKey, repeat, defaultPrevented } = event;
     if (defaultPrevented) return;
-    if (metaKey || ctrlKey || key === "Escape") send({ type: "key", key, code, metaKey, ctrlKey, altKey, shiftKey });
+    if (metaKey || ctrlKey || key === "Escape") send({ type: "key", key, code, metaKey, ctrlKey, altKey, shiftKey, repeat });
     else if (key === "Enter" || key === " ") {
       const src = pictureOf(event);
       if (!src) return;
@@ -158,4 +175,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-RE4seaCe+MgBEb2maMnZkYCLB+xpw30ZkDMHfHcbKv8=";
+export const BRIDGE_HASH = "sha256-l99PjokjNzOMVaJysNHNtm/sCuINM9oKqyI40ZwoBTQ=";

@@ -14,12 +14,14 @@ import { PointerIcon, SessionIcon, WarningIcon } from "../core/icons";
 import { Menu } from "../core/Menu";
 import { fullTime, shortTime } from "../core/time";
 import { withAnswer } from "./answerLine";
+import { Asked } from "./Asked";
+import { writtenBy } from "./askedWords";
 import { afterMergeStrip } from "./body/afterMerge";
 import type { BodyReading } from "./body/bridge";
 import type { CardPictures } from "./body/document";
 import { hasControls, hasScript } from "./body/html";
 import { CardBody, type CardBodyHandle, type Point } from "./CardBody";
-import { CardFoot, Cue, plural } from "./CardFoot";
+import { CardFoot, Cue } from "./CardFoot";
 import { CONVERSATION_WIDTH, wantedWidth } from "./cardLayout";
 import styles from "./CardView.module.css";
 import { Conversation } from "./Conversation";
@@ -32,6 +34,8 @@ import { NoteBox } from "./notes/NoteBox";
 import type { CardDraft } from "./notes/unsent";
 import { sentNote, useNotes } from "./notes/useNotes";
 import { Outcome } from "./Outcome";
+import { QuestionCount } from "./QuestionCount";
+import { keyOf, useCardKeys } from "./useCardKeys";
 
 export const CARD_WIDTHS = [560, 800] as const;
 export type CardWidth = (typeof CARD_WIDTHS)[number];
@@ -70,6 +74,8 @@ export type Pressed = {
   words?: string;
   /** The words and comments that were given with it are in the conversation now. */
   sent?: boolean;
+  /** Another agent reads the plan now, which a line in the body says. */
+  critique?: boolean;
 };
 
 /** A web page the card points at. */
@@ -144,7 +150,7 @@ const NO_NOTES: [] = [];
 const NO_MARKS: [] = [];
 /** The one button of a card on which nothing waits any more. */
 const CLOSE: FooterButton = { id: NOTE_DONE_ACTION_ID, label: "Close", look: "primary", hint: "Take it off the list" };
-const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0 };
+const NOTHING_ASKED: BodyReading = { answers: [], unanswered: 0, counts: { all: 0, picked: 0, defaults: 0 } };
 const CLOSED = { answered: "This card is answered", withdrawn: "This card was withdrawn" };
 /** The most a card's answers may weigh: Infinitary's. */
 const ANSWERS_MAX_BYTES = 64 * 1024;
@@ -201,7 +207,7 @@ export function CardView({
   const newParts = own?.marks ?? NO_MARKS;
   const bodyText = useMemo(() => withMarks(card.body, newParts), [card.body, newParts]);
   const [words, setWords] = useState(draft?.words ?? "");
-  const [reading, setReading] = useState<BodyReading>({ answers: draft?.answers ?? [], unanswered: 0 });
+  const [reading, setReading] = useState<BodyReading>({ ...NOTHING_ASKED, answers: draft?.answers ?? [] });
   const [putBack, setPutBack] = useState(draft?.putBack);
   const [folded, setFolded] = useState(place?.folded ?? false);
   const notes = useNotes(draft?.notes ?? NO_NOTES, !folded, onActed);
@@ -297,8 +303,9 @@ export function CardView({
     setSending(true);
     const said = await onAnswer({ button: id, words: words.trim(), notes: notes.all.map(sentNote), answers: read.answers, revision, ...(action && mergeEffectOf(action) && !onTurnFile ? { putBack: files.flatMap(({ path, hash, back }) => (back ? [{ path, hash }] : [])) } : {}) });
     setSending(false);
-    const { stays, words: told, sent }: Pressed = typeof said === "string" ? { stays: true, words: said } : (said ?? { stays: false });
+    const { stays, words: told, sent, critique }: Pressed = typeof said === "string" ? { stays: true, words: said } : (said ?? { stays: false });
     if (sent) forgetWords();
+    if (critique) bodyFrame.current?.showCritique();
     if (!stays) setTaken(revision);
     setRefusal(told);
   };
@@ -341,22 +348,31 @@ export function CardView({
 
   const off = open ? "Your answer is being sent" : CLOSED[saved.state];
   const shownButtons = !open ? [] : isEnded ? [CLOSE] : footerButtons(card);
-  const buttons = shownButtons.map((shown) => {
+  const buttons = shownButtons.map((shown, at) => {
     const held = shown.waits === true && reading.unanswered > 0;
     const action = card.actions.find((each) => each.id === shown.id);
     /** A merge of this version would not do what the user chose about its private files. */
     const isLate = files.some((file) => file.waits) && action !== undefined && mergeEffectOf(action) !== undefined;
     // With comments that wait, sending them is what the user most likely wants.
     const look = waiting > 0 && shown.look === "primary" ? "plain" : shown.look;
+    const onPress = done || sending || isLate ? undefined : () => press(shown);
+    const does = held ? "Answer the card’s questions first" : (own?.hints?.[shown.id] ?? shown.hint ?? shown.label);
+    const key = keyOf(at, shownButtons.length);
     const button = (
-      <Button look={look} held={held} hint={done || sending ? off : isLate ? NEXT_VERSION : held ? "Answer the card’s questions first" : (own?.hints?.[shown.id] ?? shown.hint)} onPress={done || sending || isLate ? undefined : () => press(shown)}>
+      <Button look={look} held={held} shortcut={key} hint={done || sending ? off : isLate ? NEXT_VERSION : key === undefined ? does : `${does} (⌘${key})`} onPress={onPress}>
         {shown.label}
       </Button>
     );
-    return { id: shown.id, wayOut: shown.wayOut === true, button };
+    return { id: shown.id, wayOut: shown.wayOut === true, button, onPress };
   });
-  const toAnswer = reading.unanswered > 0 && shownButtons.some(({ waits }) => waits) ? `${plural(reading.unanswered, "question")} to answer` : "";
-  const footNote = isEnded && words.trim() !== "" ? "Your message goes with Close" : toAnswer;
+  const article = useRef<HTMLElement>(null);
+  useCardKeys(
+    article,
+    buttons.map(({ onPress }) => onPress),
+  );
+  const footNote = isEnded && words.trim() !== "" ? "Your message goes with Close" : "";
+  const toAnswer = shownButtons.some(({ waits }) => waits) ? reading.unanswered : 0;
+  const count = !isEnded && reading.counts.all > 0 && <QuestionCount counts={reading.counts} toAnswer={toAnswer} onStep={(to) => bodyFrame.current?.step(to)} />;
   const cue = hasTalk && !talk && <Cue last={lines.at(-1)} unsent={open ? notes.notes : NO_NOTES} isMates={isMates} onShow={() => fold(false)} />;
   const undelivered = open && delivery?.status === "waiting" && delivery.why !== "sending" ? `Not delivered yet. ${delivery.reason}` : undefined;
   const isAtWork = open && agentWorks && delivery?.status === "delivered" && lines.at(-1)?.who === "captain";
@@ -374,6 +390,7 @@ export function CardView({
       </Button>
     </span>
   );
+  const writer = writtenBy(card);
   const charted = card.risk !== undefined;
   const strip = useMemo(() => afterMergeStrip(card), [card]);
   const { title, body, inset } = useChartInset(charted);
@@ -404,7 +421,7 @@ export function CardView({
 
   return (
     <div className={styles.room}>
-      <article className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={withoutCodeMarks(card.title)}>
+      <article ref={article} className={styles.card} data-response-card="" data-popup={popup ? "" : undefined} data-own={own ? "" : undefined} data-talk={talk || undefined} style={{ width: popup?.fill ? "100%" : wantedWidth(width, card.width) + (talk ? CONVERSATION_WIDTH : 0) }} aria-label={withoutCodeMarks(card.title)}>
         <header className={styles.head}>
           {byCrew ? (
             <span className={styles.app} title="From Crew itself">
@@ -426,6 +443,12 @@ export function CardView({
               </span>
             )}
           </span>
+          {writer && (
+            <span className={styles.model} title={writer.hint}>
+              {writer.name}
+              {writer.effort !== "" && <span className={styles.words}> · {writer.effort}</span>}
+            </span>
+          )}
           {!done && !isEnded && !byCrew && (
             <span className={styles.collapses}>
               <Button
@@ -477,6 +500,7 @@ export function CardView({
                 <h1 className={styles.title}>
                   <Linked text={card.title} links={links} onOpenFile={pressFile} />
                 </h1>
+                {card.asked && <Asked asked={card.asked} now={now} />}
                 {card.risk && (
                   <div className={styles.chart}>
                     <RiskChart risk={card.risk} />
@@ -581,9 +605,12 @@ export function CardView({
                 )}
                 {open && own && !own.replies && (
                   <footer className={styles.onlyButtons}>
-                    {buttons.map(({ id, button }) => (
-                      <span key={id}>{button}</span>
-                    ))}
+                    {count}
+                    <div>
+                      {buttons.map(({ id, button }) => (
+                        <span key={id}>{button}</span>
+                      ))}
+                    </div>
                   </footer>
                 )}
                 {open && own?.replies !== false && (
@@ -600,6 +627,7 @@ export function CardView({
                     off={done || sending}
                     unsent={waiting}
                     note={footNote}
+                    count={count}
                     buttons={buttons}
                     onSend={send}
                   />

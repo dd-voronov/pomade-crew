@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
 import styles from "./Button.module.css";
+import { PRESSED_IN_A_ROW } from "./presses";
 
 export type ButtonProps = {
   children: ReactNode;
@@ -15,6 +16,8 @@ export type ButtonProps = {
   held?: boolean;
   /** What it does, or why it is off, for the pointer resting on it. */
   hint?: string | undefined;
+  /** The number that presses it with Cmd; it is drawn on the button. Whoever draws the button hears the key. */
+  shortcut?: number | undefined;
   /** Its name for a screen reader, where the words on it need the row they stand in; it has those words in it. */
   name?: string;
   /** It turns something on and off: whether that is on. */
@@ -23,18 +26,23 @@ export type ButtonProps = {
   expands?: { id: string; open: boolean };
 };
 
-export function Button({ children, onPress, look = "plain", size = "regular", square, held = false, hint, name, pressed, expands }: ButtonProps): ReactElement {
+export function Button({ children, onPress, look = "plain", size = "regular", square, held = false, hint, shortcut, name, pressed, expands }: ButtonProps): ReactElement {
   return (
-    <button type="button" className={styles.button} data-look={look} data-size={size} data-square={square || undefined} disabled={onPress === undefined} aria-disabled={held || undefined} aria-label={name} aria-pressed={pressed} aria-expanded={expands?.open} aria-controls={expands?.open ? expands.id : undefined} title={hint} onClick={onPress}>
+    <button type="button" className={styles.button} data-look={look} data-size={size} data-square={square || undefined} disabled={onPress === undefined} aria-disabled={held || undefined} aria-label={name} aria-pressed={pressed} aria-expanded={expands?.open} aria-controls={expands?.open ? expands.id : undefined} title={hint} aria-keyshortcuts={shortcut === undefined ? undefined : `Meta+${shortcut}`} onClick={onPress}>
       {children}
+      {shortcut !== undefined && (
+        <kbd className={styles.key} aria-hidden="true">
+          ⌘{shortcut}
+        </kbd>
+      )}
     </button>
   );
 }
 
-/** A square button that shows only an icon; `label` is its name and its tooltip. */
-export function IconButton({ label, onPress, children }: { label: string; onPress: () => void; children: ReactNode }): ReactElement {
+/** A square button that shows only an icon; `label` is its name and its tooltip. `inARow`: it is meant to be pressed many times in a row. */
+export function IconButton({ label, onPress, inARow = false, children }: { label: string; onPress: () => void; inARow?: boolean; children: ReactNode }): ReactElement {
   return (
-    <button type="button" className={styles.icon} aria-label={label} title={label} onClick={onPress}>
+    <button type="button" className={styles.icon} {...(inARow ? PRESSED_IN_A_ROW : {})} aria-label={label} title={label} onClick={onPress}>
       {children}
     </button>
   );

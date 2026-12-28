@@ -190,7 +190,7 @@ test("a decision: a question that needs an answer holds the default button, and 
   const card = await openCard(crew, /January order/);
   const body = bodyOf(crew);
   const go = card.getByRole("button", { name: "Order it" });
-  await expect(card.locator("footer").getByRole("button")).toHaveText(["Decline", "Ask me on Friday", "Order it", "Chat"]);
+  await expect(card.locator("footer").getByRole("button")).toHaveText(["‹", "›", /^0 of 4 picked/, "Decline⌘3", "Ask me on Friday⌘2", "Order it⌘1", "Chat"]);
 
   // What is recommended is tagged and not picked; what may be skipped has a default.
   await expect(body.locator("label[data-crew-tag=Recommended]")).toHaveText(["Old Mill Flour"]);
@@ -199,9 +199,11 @@ test("a decision: a question that needs an answer holds the default button, and 
   await expect(body.getByText("Default: Thursday")).toBeVisible();
   await expect(body.getByRole("radio", { checked: true })).toHaveCount(0);
 
-  await expect(card.getByRole("status")).toHaveText("1 question to answer");
+  // How far the user is, and that the default button waits for one of them.
+  const count = card.getByRole("button", { name: /\d of 4 picked/ });
+  await expect(count).toHaveText("0 of 4 picked · 3 defaults · 1 to answer");
   await expect(go).toHaveAttribute("aria-disabled", "true");
-  await expect(go).toHaveAttribute("title", "Answer the card’s questions first");
+  await expect(go).toHaveAttribute("title", "Answer the card’s questions first (⌘1)");
   await go.focus();
   await go.press("Enter");
   await expect(body.getByRole("radio", { name: "Old Mill Flour" })).toBeFocused();
@@ -213,7 +215,7 @@ test("a decision: a question that needs an answer holds the default button, and 
   await expect(written).toBeFocused();
   await expect(go).toHaveAttribute("aria-disabled", "true");
   await written.fill("The new mill in town");
-  await expect(card.getByRole("status")).toBeEmpty();
+  await expect(count).toHaveText("1 of 4 picked · 3 defaults");
   await expect(go).not.toHaveAttribute("aria-disabled");
   await expect(body.locator("[data-crew-wanted]")).toHaveCount(0);
   // The first tick keeps what would have come by itself.
@@ -259,7 +261,7 @@ test("Decline waits for no question; a merge and a note's Got it are answers too
   await expect(crew.tab().getByText(/^You chose/)).toHaveText("You chose Merge the branch");
   expect((await answered(merge)).saved.answered?.button.label).toBe("Merge the branch");
   const opened = await openCard(crew, /storefront/);
-  await expect(opened.locator("footer").getByRole("button")).toHaveText(["Got it", "Chat"]);
+  await expect(opened.locator("footer").getByRole("button")).toHaveText(["Got it⌘1", "Chat"]);
   await opened.getByRole("button", { name: "Got it" }).click();
   await expect(crew.tab().getByText(/^You chose/)).toHaveText("You chose Got it");
   expect((await answered(note)).saved.answered?.button.label).toBe("Got it");

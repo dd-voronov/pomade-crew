@@ -1,0 +1,78 @@
+/* Its sign starts where the title does, and its ground is a little wider. */
+.asked {
+  display: grid;
+  grid-template-columns: 8px minmax(0, auto) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 6px;
+  width: calc(100% + 12px);
+  margin: 2px -6px 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.asked:hover {
+  background: var(--hover-bg);
+}
+
+.asked svg {
+  color: var(--text-faint);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.asked b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--badge-fg);
+  font-weight: var(--fw-medium);
+}
+
+.asked time {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.asked :is(b, time),
+.asked > span {
+  white-space: nowrap;
+}
+
+.asked > span {
+  grid-column: 4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.asked[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.asked[aria-expanded="true"] > span {
+  grid-column: 2 / -1;
+  max-height: 144px;
+  margin: 2px 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  white-space: pre-line;
+  user-select: text;
+}
+
+.asked small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* Beside a chart of risk in a narrow card there is room for whose words they are, and their first ones. */
+@container card (max-width: 439px) {
+  [data-charted] > .asked[aria-expanded="false"] time {
+    display: none;
+  }
+}

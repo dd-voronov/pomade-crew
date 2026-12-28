@@ -6,6 +6,9 @@ import { expect, type FrameLocator, type Locator, type Page, test as base } from
 import { type CardSketch, type MateStage, withMateStage } from "./support/mateStage";
 import { aMoment } from "./support/pace";
 
+/** What a button shows after its words. */
+const KEY = /⌘\d$/;
+
 const BODY = "<p>The first words.</p><h3>What it touches</h3><ul><li>The roster page.</li></ul><p>The last words.</p>";
 const MERGE_BODY = `<h3>Why</h3><p>It was asked for.</p><h3>What changed</h3><ul><li>The roster page.</li></ul><h3>Before</h3><p>Nothing.</p><h3>After</h3><p data-inf-no-picture>A table.</p>
 <h3>What I checked</h3><ul><li>The tests pass.</li></ul><details><summary>How to take it back</summary><p>Revert the merge.</p></details>`;
@@ -55,7 +58,7 @@ async function linesOf(card: Locator): Promise<string[]> {
     const { words, right } = lines.get(y) ?? { words: [], right: -Infinity };
     // The keyboard goes through them as they stand.
     expect(x).toBeGreaterThan(right);
-    lines.set(y, { words: [...words, (await button.textContent()) ?? ""], right: x + width });
+    lines.set(y, { words: [...words, ((await button.textContent()) ?? "").replace(KEY, "")], right: x + width });
   }
   for (const { right } of lines.values()) expect(right).toBeCloseTo(field.x + field.width, 0);
   return [...lines.values()].map(({ words }) => words.join(" | "));
@@ -65,7 +68,7 @@ for (const { title, words, alone, column, beside } of [
   { title: "What I found", words: "The first words.", alone: ["Got it | Chat"], column: ["Got it | Send 1 comment"], beside: ["Got it | Send 1 comment"] },
   { title: "Merge the table", words: "It was asked for.", alone: ["Discard | Merge the branch | Chat"], column: ["Merge the branch", "Discard | Send 1 comment"], beside: ["Merge the branch", "Discard | Send 1 comment"] },
   { title: "Which week first?", words: "The first words.", alone: ["Decline | This week | Next week | Chat"], column: ["This week | Next week", "Decline | Send 1 comment"], beside: ["This week | Next week", "Decline | Send 1 comment"] },
-  { title: "Change the page?", words: "The first words.", alone: ["Decline | Leave as it is | Change the first only | Change both | Chat"], column: ["Leave as it is | Change the first only", "Change both | Decline | Send 1 comment"], beside: ["Leave as it is", "Change the first only | Change both", "Decline | Send 1 comment"] },
+  { title: "Change the page?", words: "The first words.", alone: ["Leave as it is | Change the first only | Change both", "Decline | Chat"], column: ["Leave as it is", "Change the first only | Change both", "Decline | Send 1 comment"], beside: ["Leave as it is", "Change the first only", "Change both", "Decline | Send 1 comment"] },
 ]) {
   test(`the buttons under "${title}" stay together where one line has no room for them`, async ({ stage: { page, screen } }) => {
     const card = await open(page, screen, title);

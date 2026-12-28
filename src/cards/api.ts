@@ -307,9 +307,10 @@ export type AnswerRequest = Scope & { cardId: string; revision: number; button: 
 export type AnswerAnswer =
   /**
    * `opens`: the button leads to this page of Crew's, whether or not the card stays. `asWords`: Crew has no page the
-   * button could open, so the press went to the agent as the Owner's words and the card stays.
+   * button could open, so the press went to the agent as the Owner's words and the card stays. `critique`: another agent
+   * reads the plan with those words, and the card stays.
    */
-  | { status: "answered"; saved: SavedCard; opens?: "settings"; asWords?: true }
+  | { status: "answered"; saved: SavedCard; opens?: "settings"; asWords?: true; critique?: true }
   /** The card is not open any more, was revised since, or the button is not one of its own; the reason is for a person. */
   | { status: "refused"; reason: string }
   | { status: "missing" };

@@ -28,7 +28,11 @@ function given(tasks: Record<string, unknown> = {}) {
   return {
     store: new CardStore(db),
     inbox: new InboxStore(db),
-    closed: closedCards(db, (id) => tasks[id] as TaskRecord | undefined),
+    closed: closedCards(
+      db,
+      (id) => tasks[id] as TaskRecord | undefined,
+      ({ taskId }) => (taskId === "t1" ? { at: 900, text: "Count the shipping" } : undefined),
+    ),
   };
 }
 
@@ -42,7 +46,11 @@ describe("the cards that are off the stage", () => {
       { id: "card-t1-fee", at: expect.any(Number) as number, unheard: false },
     ]);
     expect(closed.whole("card-t1-fee")).toMatchObject({
-      card: { title: "Which shipping fee?", createdAt: 1000 },
+      card: {
+        title: "Which shipping fee?",
+        createdAt: 1000,
+        asked: { at: 900, text: "Count the shipping" },
+      },
       past: { ending: { how: "chose", label: "Flat rate" } },
     });
     expect(closed.whole("card-t1-open")).toBeUndefined();

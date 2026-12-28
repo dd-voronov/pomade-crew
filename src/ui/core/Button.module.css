@@ -77,6 +77,17 @@
   color: var(--badge-fg);
 }
 
+.key {
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-normal);
+}
+
+.button[data-look="primary"] > .key {
+  color: inherit;
+}
+
 /* Off: dimmed, and no look answers the pointer. */
 .button:is(:disabled, [aria-disabled]) {
   opacity: 0.5;

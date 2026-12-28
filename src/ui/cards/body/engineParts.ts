@@ -52,26 +52,28 @@ export const ENGINE_PARTS = `
   .inf-followup-title { flex: 1 1 0; min-width: 8em; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .inf-followup-word { margin-inline-start: auto; text-align: end; color: var(--fg-3); }
   .inf-followup[data-followup="hold"] .inf-followup-word { color: var(--warning-text); }
-  .inf-plan-parts { margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-1); border-radius: var(--radius-m); }
-  .inf-plan-parts-k { font-size: var(--text-xs); color: var(--fg-3); text-transform: uppercase; margin-bottom: var(--space-1); }
-  .inf-plan-parts ol:not(.inf-gantt-rows) { list-style: none; margin: 0; padding: 0; }
+  .inf-plan-parts { margin: var(--space-4) 0; }
+  .inf-plan-parts-k { font-weight: var(--fw-semibold); color: var(--fg-1); }
+  .inf-plan-parts ol:not(.inf-gantt-rows) { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
   .inf-plan-parts ol:not(.inf-gantt-rows) > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2); align-items: baseline; }
   .inf-plan-parts ol:not(.inf-gantt-rows) > li + li { margin-top: var(--space-2); }
-  .inf-plan-part-n { min-width: 2ch; text-align: end; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-3); }
-  .inf-gantt-rows { list-style: none; max-width: none; margin: 0; padding: calc(var(--text-xs) * 1.8) 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.8fr); column-gap: var(--space-2); }
-  .inf-gantt-rows > li { --inf-gantt-y: calc(var(--space-1) + 0.75em); grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; padding: var(--space-1) 0; line-height: 1.5; }
+  .inf-plan-part-n { font-size: var(--text-sm); line-height: 20px; }
+  .inf-gantt-rows { list-style: none; max-width: none; margin: 0 0 var(--space-1); padding: 22px 0 0; border-bottom: 1px solid var(--line-1); display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.62fr); column-gap: var(--space-3); }
+  @media (max-width: 420px) { .inf-gantt-rows { grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.4fr); } }
+  .inf-gantt-rows > li { --inf-gantt-y: 18px; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; margin: 0; padding: var(--space-2) 0; }
   .inf-gantt-rows > li + li { border-top: 1px solid var(--line-1); }
-  .inf-gantt-rows .inf-plan-part-n { line-height: calc(1.5 * var(--text-base)); }
-  [data-inf-plan-step] > .inf-plan-part-n { color: var(--badge-fg); text-transform: uppercase; }
+  .inf-gantt-rows > li > div { min-width: 0; }
+  [data-inf-plan-step] > .inf-plan-part-n { color: var(--badge-fg); }
   .inf-plan-parts strong { color: var(--fg-1); font-weight: 500; }
   .inf-gantt-rows > li > div > strong { display: block; }
-  .inf-plan-parts p { margin: 0; font-size: var(--text-sm); color: var(--fg-2); }
+  .inf-plan-parts p { margin: 0; font-size: var(--text-sm); line-height: 18px; color: var(--fg-2); }
   .inf-plan-parts ul { margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-sm); color: var(--fg-2); }
   .inf-plan-parts ul > li { margin: 0; }
   .inf-plan-part-out { color: var(--fg-3); }
-  .inf-gantt { position: relative; align-self: stretch; margin-block: calc(-1 * var(--space-1)); margin-inline-end: var(--space-1); border-inline-start: 1px solid var(--accent); }
+  /* From row to row without a break, over the space between them. */
+  .inf-gantt-rows > li > .inf-gantt { position: relative; align-self: stretch; margin-block: calc(-1 * var(--space-2)); border-inline-start: 1px solid var(--accent); }
   .inf-gantt > i { position: absolute; display: block; box-sizing: border-box; }
-  .inf-gantt-axis { position: absolute; inset-inline-start: 0; bottom: 100%; margin-bottom: 2px; font-size: var(--text-xs); line-height: 1.3; color: var(--badge-fg); white-space: nowrap; }
+  .inf-gantt-axis { position: absolute; inset-inline-start: 0; bottom: 100%; margin-bottom: 4px; font-size: var(--text-xs); line-height: 1.3; color: var(--badge-fg); white-space: nowrap; }
   .inf-gantt-bar { top: calc(var(--inf-gantt-y) - 5px); height: 10px; border: 1px solid var(--line-2); border-radius: var(--radius-s); background: var(--bg-3); }
   .inf-gantt-step { border-color: var(--accent); background: var(--accent-dim); }
   .inf-gantt-if { border-style: dashed; }
@@ -81,8 +83,11 @@ export const ENGINE_PARTS = `
   .inf-gantt-from { top: calc(var(--inf-gantt-y) + 5px); }
   .inf-gantt-to { bottom: auto; height: var(--inf-gantt-y); }
   .inf-gantt-h { top: var(--inf-gantt-y); height: 0; border-top: 1px dashed var(--fg-3); }
-  .inf-gantt-note { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--fg-3); }
-  .inf-plan-parts .inf-gantt-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--fg-3); }
+  /* What the marks mean and the note on the bars go on in one line. */
+  .inf-plan-parts:has(> .inf-gantt-rows), .inf-plan-parts > :has(> .inf-gantt-rows) { display: flex; flex-wrap: wrap; column-gap: var(--space-3); }
+  :is(.inf-plan-parts, .inf-plan-parts > *) > :is(.inf-plan-parts-k, .inf-gantt-rows) { flex: 0 0 100%; }
+  .inf-plan-parts .inf-gantt-key { display: contents; }
+  .inf-plan-parts :is(.inf-gantt-key > span, .inf-gantt-note) { margin-top: var(--space-1); font-size: var(--text-xs); line-height: 18px; color: var(--fg-2); }
   .inf-gantt-key > span { display: inline-flex; align-items: center; gap: var(--space-1); }
   .inf-gantt-key i { display: inline-block; box-sizing: border-box; }
   .inf-gantt-key-wait { width: 14px; height: 0; border-top: 1px dashed var(--fg-3); }
@@ -95,8 +100,11 @@ export const ENGINE_PARTS = `
   .inf-plan-steps ul { margin: var(--space-1) 0 0; padding-inline-start: var(--space-4); }
   .inf-plan-steps li + li { margin-top: var(--space-2); }
   .inf-plan-steps li > span { color: var(--fg-1); }
-  .inf-plan-parts .inf-plan-careful { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--fg-2); }
-  .inf-plan-parts .inf-plan-careful-why { padding-inline-start: calc(13px + var(--space-2)); color: var(--fg-3); }
+  .inf-plan-parts label.inf-plan-careful { display: block; width: fit-content; margin: 6px 0 0; padding: 0 0 0 24px; border: 0; background: none; font-size: var(--text-sm); line-height: 20px; }
+  .inf-plan-careful > input { margin-inline-start: -24px; }
+  .inf-plan-parts .inf-plan-careful-why { padding-inline-start: 24px; }
+  .inf-plan-critique { margin: var(--space-4) 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-m); background: var(--bg-2); color: var(--fg-1); font-size: var(--text-sm); }
+  .crew-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .inf-fact-dot { vertical-align: -1px; margin-inline-end: var(--space-1); }
   .inf-fact-rounds { vertical-align: -1px; margin-inline-start: var(--space-2); }
   .inf-fact-held { color: var(--danger-text); margin-inline-start: var(--space-1); }

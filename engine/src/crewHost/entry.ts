@@ -121,7 +121,11 @@ export const startEngine: StartEngine = async ({
   const sessions = agentSessions(services);
   const within = insideSessions(services);
   const records = crewRecords(services);
-  const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
+  const closed = closedCards(
+    services.recordDatabase,
+    (id) => services.tasks.get(id),
+    (card) => services.supervisor.cards.askedAbout(card),
+  );
   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
   return {
     facts: () =>

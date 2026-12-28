@@ -144,6 +144,8 @@ export function CardPage({ host, project, cardId, popup, covered = false, cameBy
         // The card stays until what it tells of is over.
         if (said.saved.state === "open") return { stays: true };
       }
+      // What was picked stays for the plan's own answer.
+      if (said.critique) return { stays: true, sent: true, critique: true };
       places.delete(placeKey);
       keep(undefined);
       return said.asWords ? { stays: true, sent: true, words: "Crew can’t open anything from this button. Your choice was sent to the agent, and the card stays here until it replies." } : undefined;

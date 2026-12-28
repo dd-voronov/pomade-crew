@@ -6,6 +6,8 @@
 //   "Recommended" and picks nothing.
 // - A question that is not required and marks an option may be skipped: the option is its "Default", drawn as
 //   a hollow ring while the question is untouched, and is sent marked `skipped`.
+// - The ticks of a careful review that an engine puts on a plan's parts are one question. Those it recommends are ticked
+//   already, and tagged so.
 // - `data-inf-current` tags what is in place already, "As built". It never joins the answer.
 // - A `data-inf-write-in` option opens a field of its own while it is picked. Its words are the answer's
 //   `written`; the option itself is never a value.
@@ -13,7 +15,12 @@
 /** The most a user may write in a question's own field, Infinitary's; the kit refuses an answer with more than 4000. */
 const WRITTEN_MAX = 500;
 
-/** Spliced into the bridge, where it reads `root`, `send` and `locked`. */
+/** How long the question an arrow went to is marked. */
+const MARKED_MS = 1600;
+/** What is seen over and under it, in pixels. */
+const HERE_AIR = 8;
+
+/** Spliced into the bridge, where it reads `root`, `send`, `reveal` and `locked`. */
 export const QUESTIONS_SCRIPT = `
   const touched = new Set();
   const fields = new Map();
@@ -50,6 +57,8 @@ export const QUESTIONS_SCRIPT = `
     }
     return [...byName.values()].map((question) => ({ ...question, options: question.controls.flatMap(optionsOf) }));
   };
+  /** The ticks an engine puts on a plan's parts. */
+  const isTicks = ({ controls }) => controls.every((control) => control.closest(".inf-plan-careful"));
   const maySkip = (question) => !question.required && question.options.some(isMarked);
   const isSkipped = (question) => maySkip(question) && !touched.has(question.name) && !question.options.some((option) => option.picked && (option.value !== "" || isWriteIn(option)));
 
@@ -84,18 +93,27 @@ export const QUESTIONS_SCRIPT = `
   };
   const isAnswered = (answer) => !answer.skipped && (answer.values.length > 0 || answer.written !== undefined);
   const unanswered = () => questions().filter((question) => question.required && !isAnswered(answerOf(question)));
-  const report = (seq) => send({ type: "answers", answers: questions().map(answerOf), unanswered: unanswered().length, ...(seq === undefined ? {} : { seq }) });
+  /** What the user goes through: neither a value the card brings along nor the ticks, which have their answer. */
+  const asked = () => questions().filter((question) => !isTicks(question) && question.controls.some((control) => kindOf(control) !== "hidden"));
+  const report = (seq) => {
+    const given = asked().map(answerOf);
+    const counts = { all: given.length, picked: given.filter(isAnswered).length, defaults: given.filter(({ skipped }) => skipped).length };
+    send({ type: "answers", answers: questions().map(answerOf), unanswered: unanswered().length, counts, ...(seq === undefined ? {} : { seq }) });
+  };
 
   const legendOf = (control) => wordsOf(control.closest("fieldset")?.querySelector(":scope > legend"));
   /** The marks that stay as they are, and the field of each write-in option. */
   const dressOnce = () => {
     for (const question of questions()) {
-      const word = maySkip(question) ? "Default" : "Recommended";
+      const word = maySkip(question) && !isTicks(question) ? "Default" : "Recommended";
       for (const option of question.options) {
         const { element, control } = option;
         if (element === control) {
           for (const label of control.labels) {
-            if (isMarked(option)) label.dataset.crewTag = word;
+            if (isMarked(option)) {
+              label.dataset.crewTag = word;
+              label.append(Object.assign(document.createElement("span"), { className: "crew-gap", textContent: " " }));
+            }
             if (element.hasAttribute("data-inf-current")) label.dataset.crewCurrent = "";
           }
         }
@@ -165,20 +183,44 @@ export const QUESTIONS_SCRIPT = `
     dress();
   };
 
+  const unfold = (holder) => {
+    for (let around = holder.closest("details"); around; around = around.parentElement.closest("details")) around.open = true;
+  };
+
+  /** The name of the question the user is at. */
+  let here;
+  let shine;
+  /** Shows another question. The keyboard stays where it is, on the arrow that was pressed. */
+  const step = (to) => {
+    const all = asked();
+    if (all.length === 0) return;
+    const at = all.findIndex(({ name }) => name === here);
+    const after = all.map((_, index) => all[(at + 1 + index) % all.length]);
+    const next = to === "previous" ? all.at(at < 0 ? -1 : at - 1) : (to === "unpicked" && after.find((question) => !isAnswered(answerOf(question)))) || after[0];
+    here = next.name;
+    const holder = holderOf(next);
+    for (const marked of document.querySelectorAll("[data-crew-here]")) marked.removeAttribute("data-crew-here");
+    holder.setAttribute("data-crew-here", "");
+    clearTimeout(shine);
+    shine = setTimeout(() => holder.removeAttribute("data-crew-here"), ${MARKED_MS});
+    unfold(holder);
+    reveal(holder, ${HERE_AIR});
+  };
+  const comeTo = ({ target }) => {
+    const question = asked().find(({ controls }) => controls.some((control) => control === target || [...control.options || [control]].some((option) => fields.get(option) === target)));
+    if (question) here = question.name;
+  };
+
   /** Marks the first question that still needs an answer and puts the keyboard in it. */
   const showUnanswered = () => {
     const question = unanswered()[0];
     if (!question) return;
     const holder = holderOf(question);
     holder.setAttribute("data-crew-wanted", "");
-    for (let around = holder.closest("details"); around; around = around.parentElement.closest("details")) around.open = true;
+    unfold(holder);
     const row = question.options.find((option) => option.picked && isWriteIn(option));
     (row ? fields.get(row.element) : question.controls[0]).focus({ preventScroll: true });
-    // Once the body has its new height.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const { top, height } = holder.getBoundingClientRect();
-      send({ type: "reveal", top, height });
-    }));
+    reveal(holder);
   };
 
   const changedBy = ({ target }) => {
@@ -204,5 +246,6 @@ export const QUESTIONS_SCRIPT = `
     addEventListener("input", changedBy);
     addEventListener("change", changedBy);
     addEventListener("change", openWriteIn);
+    addEventListener("focusin", comeTo);
   };
 `;

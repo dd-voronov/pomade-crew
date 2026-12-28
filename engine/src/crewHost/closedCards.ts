@@ -4,7 +4,7 @@ import { CardStore } from "@core/storage/cardStore";
 import type { AppDatabase } from "@core/storage/db";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "@core/storage/inboxStore";
 import type { TaskRecord } from "@core/storage/taskRecords";
-import type { Card } from "@shared/cards";
+import type { Card, CardAsked } from "@shared/cards";
 import { mergeEffectOf } from "@shared/cards";
 import type { EngineCards, EngineClosedCard } from "../../../src/engine/contract";
 
@@ -17,6 +17,8 @@ const PAGE_RETURNED = "browser-returned";
 export function closedCards(
   db: AppDatabase,
   taskOf: (taskId: string) => TaskRecord | undefined,
+  /** Where its work came from: the core adds it to the cards on the stage alone. */
+  askedAbout: (card: Card) => CardAsked | undefined,
 ): EngineCards {
   const cards = new CardStore(db);
   const inbox = new InboxStore(db);
@@ -85,7 +87,9 @@ export function closedCards(
     whole: (id) => {
       const card = cards.get(id);
       const past = card && cards.past(id);
-      return past && { card, past };
+      if (!past) return undefined;
+      const asked = askedAbout(card);
+      return { card: { ...card, ...(asked ? { asked } : {}) }, past };
     },
   };
 }

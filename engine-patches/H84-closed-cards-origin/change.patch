@@ -1,0 +1,96 @@
+diff --git a/src/core/orchestrator/cardService.ts b/src/core/orchestrator/cardService.ts
+index c09299f23acaaefdba854941af264394dfe616a1..8cfa6e728bd6f449d02bc82c4490816786e85d0b 100644
+--- a/src/core/orchestrator/cardService.ts
++++ b/src/core/orchestrator/cardService.ts
+@@ -673,7 +673,10 @@ export class CardService {
+    * filed for it speaks, never the task its buttons act on. `known` holds
+    * each task's answer for one snapshot.
+    */
+-  private askedAbout(card: Card, known: Map<string, CardAsked | undefined>): CardAsked | undefined {
++  askedAbout(
++    card: Card,
++    known: Map<string, CardAsked | undefined> = new Map(),
++  ): CardAsked | undefined {
+     const filed = (): string | undefined => this.host.tasks.capture.taskForCard(card.id)?.id;
+     const answer = firstmateOwnCard(card);
+     const own = answer ? filed() : undefined;
+diff --git a/src/crewHost/closedCards.test.ts b/src/crewHost/closedCards.test.ts
+index 0854e9d9d3bc9b952db8a3c22c10d0f733caabe4..75576a9b90929cf846de72d479159cf286e6d263 100644
+--- a/src/crewHost/closedCards.test.ts
++++ b/src/crewHost/closedCards.test.ts
+@@ -28,7 +28,11 @@ function given(tasks: Record<string, unknown> = {}) {
+   return {
+     store: new CardStore(db),
+     inbox: new InboxStore(db),
+-    closed: closedCards(db, (id) => tasks[id] as TaskRecord | undefined),
++    closed: closedCards(
++      db,
++      (id) => tasks[id] as TaskRecord | undefined,
++      ({ taskId }) => (taskId === "t1" ? { at: 900, text: "Count the shipping" } : undefined),
++    ),
+   };
+ }
+ 
+@@ -42,7 +46,11 @@ describe("the cards that are off the stage", () => {
+       { id: "card-t1-fee", at: expect.any(Number) as number, unheard: false },
+     ]);
+     expect(closed.whole("card-t1-fee")).toMatchObject({
+-      card: { title: "Which shipping fee?", createdAt: 1000 },
++      card: {
++        title: "Which shipping fee?",
++        createdAt: 1000,
++        asked: { at: 900, text: "Count the shipping" },
++      },
+       past: { ending: { how: "chose", label: "Flat rate" } },
+     });
+     expect(closed.whole("card-t1-open")).toBeUndefined();
+diff --git a/src/crewHost/closedCards.ts b/src/crewHost/closedCards.ts
+index 63d835dd5a5c1e13e0f1e5f84cafe61da8eb149e..e4c945bdc0329d96463bf038b8682c81dbd7b568 100644
+--- a/src/crewHost/closedCards.ts
++++ b/src/crewHost/closedCards.ts
+@@ -4,7 +4,7 @@ import { CardStore } from "@core/storage/cardStore";
+ import type { AppDatabase } from "@core/storage/db";
+ import { FIRSTMATE_RECIPIENT, InboxStore } from "@core/storage/inboxStore";
+ import type { TaskRecord } from "@core/storage/taskRecords";
+-import type { Card } from "@shared/cards";
++import type { Card, CardAsked } from "@shared/cards";
+ import { mergeEffectOf } from "@shared/cards";
+ import type { EngineCards, EngineClosedCard } from "../../../src/engine/contract";
+ 
+@@ -17,6 +17,8 @@ const PAGE_RETURNED = "browser-returned";
+ export function closedCards(
+   db: AppDatabase,
+   taskOf: (taskId: string) => TaskRecord | undefined,
++  /** Where its work came from: the core adds it to the cards on the stage alone. */
++  askedAbout: (card: Card) => CardAsked | undefined,
+ ): EngineCards {
+   const cards = new CardStore(db);
+   const inbox = new InboxStore(db);
+@@ -85,7 +87,9 @@ export function closedCards(
+     whole: (id) => {
+       const card = cards.get(id);
+       const past = card && cards.past(id);
+-      return past && { card, past };
++      if (!past) return undefined;
++      const asked = askedAbout(card);
++      return { card: { ...card, ...(asked ? { asked } : {}) }, past };
+     },
+   };
+ }
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 62c02f58ef939caa6ca38395b6ba3acc4d63e7ab..89d2ac900352c58da272f0faaf2925febafe593d 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -117,7 +117,11 @@ export const startEngine: StartEngine = async ({
+   const sessions = agentSessions(services);
+   const within = insideSessions(services);
+   const records = crewRecords(services);
+-  const closed = closedCards(services.recordDatabase, (id) => services.tasks.get(id));
++  const closed = closedCards(
++    services.recordDatabase,
++    (id) => services.tasks.get(id),
++    (card) => services.supervisor.cards.askedAbout(card),
++  );
+   const noMoreWork = atWork && own.run(() => tellAtWork(core, atWork));
+   return {
+     facts: () =>

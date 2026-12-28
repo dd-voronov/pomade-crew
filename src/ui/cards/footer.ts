@@ -14,6 +14,7 @@ export type FooterButton = {
   wayOut?: boolean;
 };
 
+const CRITIQUE_HINT = "Another agent reads the plan and says what is weak in it. The card stays open";
 const DECLINE_HINT = "Answer that you will not decide this now; the agent goes on without it";
 
 /**
@@ -33,7 +34,7 @@ export function footerButtons(card: Pick<Card, "author" | "actions" | "noteDone"
     const { id, label, variant, danger, default: isDefault } = action;
     const destroys = danger === true || variant === "danger";
     const main = isDefault === true || variant === "primary";
-    const button: FooterButton = { id, label, look: destroys ? "danger" : main && !recommended ? "primary" : "plain", ...(isDefault === true ? { waits: true } : {}), ...(settleEffectOf(action) ? { wayOut: true } : {}) };
+    const button: FooterButton = { id, label, look: destroys ? "danger" : main && !recommended ? "primary" : "plain", ...(isDefault === true ? { waits: true } : {}), ...(settleEffectOf(action) ? { wayOut: true } : {}), ...(action.critique ? { hint: CRITIQUE_HINT } : {}) };
     if (main && !recommended) recommended = button;
     else (variant === "ghost" ? quiet : own).push(button);
   }

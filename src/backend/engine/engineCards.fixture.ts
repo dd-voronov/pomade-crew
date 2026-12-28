@@ -38,6 +38,9 @@ export const FEE = {
   ],
   createdAt: AT,
   offerId: OFFERS[0],
+  model: "Claude Opus 5.6",
+  modelEffort: "medium",
+  asked: { at: AT - 60_000, text: "Count the shipping once an order" },
 } as unknown as EngineCard;
 
 /** Its later version, after the Owner had seen the first. */
@@ -121,7 +124,7 @@ export const ENDED = { ...PLAN, id: "card-9f2c1a7b-colour", taskId: "9f2c1a7b", 
 /** One whose author is still at it. */
 export const NOT_YET = { ...FEE, id: "card-9f2c1a7b-early", awaiting: "close-out" } as unknown as EngineCard;
 
-const { offerId: _offer, lifecycleId: _lifecycle, status: _status, priority: _priority, createdAt: _created, pictures: _pictures, ...feePast } = FEE;
+const { offerId: _offer, lifecycleId: _lifecycle, status: _status, priority: _priority, createdAt: _created, pictures: _pictures, asked: _asked, ...feePast } = FEE;
 /** The first, once the Owner chose. */
 export const FEE_PAST = { ...feePast, ending: { how: "chose", at: AT + 120_000, actionId: "flat", label: "Flat rate", by: "captain" }, answers: [{ name: "anything_else", values: [], changed: true, written: "Until spring" }], messages: [] } as unknown as EnginePast;
 

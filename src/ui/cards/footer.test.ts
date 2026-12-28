@@ -1,6 +1,7 @@
 import type { Card, CardAction } from "pomade-kit/cards";
 import { describe, expect, it } from "vitest";
 
+import { planCard } from "../../cards/planCard.fixture";
 import { footerButtons } from "./footer";
 
 const looks = (actions: CardAction[], more: Partial<Card> = {}): string => {
@@ -29,6 +30,12 @@ describe("a card's buttons", () => {
     expect(waysOut([{ id: "a", label: "Flour", default: true }, { id: "b", label: "Butter" }])).toEqual(["Decline"]);
     expect(waysOut([{ id: "merge", label: "Merge", default: true }, { id: "discard", label: "Discard", danger: true, effect: { kind: "settle", mode: "discard" } }])).toContain("Discard");
     expect(waysOut([{ id: "a", label: "Throw it away", danger: true }, { id: "not-now", label: "Not now" }])).not.toContain("Throw it away");
+  });
+
+  it("puts a plan's critique beside its approval, and says what it does", () => {
+    const buttons = footerButtons(planCard());
+    expect(buttons.map(({ label }) => label)).toEqual(["Decline", "Critique", "Approve plan"]);
+    expect(buttons[1]?.hint).toMatch(/^Another agent reads the plan/);
   });
 
   it("gives a note one button", () => {

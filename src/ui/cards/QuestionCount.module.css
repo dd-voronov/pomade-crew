@@ -1,0 +1,41 @@
+.count {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  margin: var(--space-1) 0 -4px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.count > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.count > button:hover {
+  color: var(--text);
+}
+
+.count b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+/* The arrow's own sign starts where the field above it does. */
+.steps {
+  flex: none;
+  display: inline-flex;
+  margin-left: -8px;
+}
+
+.steps button {
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+  line-height: 1;
+}

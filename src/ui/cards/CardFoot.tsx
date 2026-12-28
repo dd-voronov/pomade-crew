@@ -29,11 +29,13 @@ export type CardFootProps = {
   unsent: number;
   /** What holds a button back; "" for nothing. */
   note: string;
+  /** How far the user is with the card's questions. */
+  count: ReactNode;
   buttons: readonly FootButton[];
   onSend: () => void;
 };
 
-export function CardFoot({ field, above, words, onWrite, off, unsent, note, buttons, onSend }: CardFootProps): ReactElement {
+export function CardFoot({ field, above, words, onWrite, off, unsent, note, count, buttons, onSend }: CardFootProps): ReactElement {
   const typed = words.trim() !== "";
   return (
     <footer className={styles.foot}>
@@ -56,6 +58,7 @@ export function CardFoot({ field, above, words, onWrite, off, unsent, note, butt
       <p className={styles.line} role="status">
         {[carryWords(typed, unsent), note].filter((part) => part !== "").join(" · ")}
       </p>
+      {count}
       <Actions
         buttons={buttons}
         send={

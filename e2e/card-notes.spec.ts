@@ -176,7 +176,7 @@ test("an answer button takes the comments that wait along, and the one still bei
   const card = await openCard(crew);
   const body = bodyOf(card);
   const primary = card.locator("footer [data-look=primary]");
-  await expect(primary).toHaveText("Go live");
+  await expect(primary).toHaveText("Go live⌘1");
   await commentOn(card, body.getByText(/^The checkout page names/), "Keep it in the footer.");
   await expect(primary).toHaveText("Send 1 comment");
   await expect(card.getByText("1 comment goes with any button")).toBeVisible();
@@ -254,7 +254,7 @@ test("Chat needs no mode: it points at the empty field, and sends what is typed 
   const card = await openCard(crew);
   const chat = card.getByRole("button", { name: "Chat" });
   await expect(column(card)).toHaveCount(0);
-  await expect(card.locator("footer").getByRole("button")).toHaveText(["Decline", "Not yet", "Go live", "Chat"]);
+  await expect(card.locator("footer").getByRole("button")).toHaveText(["Decline⌘3", "Not yet⌘2", "Go live⌘1", "Chat"]);
   const [field, first] = [await boxOf(fieldOf(card)), await boxOf(card.getByRole("button", { name: "Decline" }))];
   expect(first.y).toBeGreaterThan(field.y + field.height);
   await chat.click();

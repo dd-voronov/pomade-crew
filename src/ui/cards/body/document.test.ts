@@ -6,6 +6,8 @@ import { BRIDGE_HASH, BRIDGE_SCRIPT } from "./bridge";
 import { bodyPolicy, FORBIDDEN_SANDBOX_TOKENS, FRAME_SANDBOX } from "./containment";
 import { bodyDocument, withPictures } from "./document";
 import { ENGINE_PARTS } from "./engineParts";
+import { planCard } from "../../../cards/planCard.fixture";
+import { hasCritique, withPlanWords } from "./planWords";
 import { PAGE_SCRIPT, PAGE_SCRIPT_HASH } from "./pageScript";
 import { BODY_STYLE } from "./style";
 
@@ -66,7 +68,7 @@ describe("the strip of what follows a merge", () => {
   const merge: Card["actions"] = [{ id: "merge", label: "Merge", effect: { kind: "merge", after: "close" } }];
 
   it("ends a merge card with the user's steps, then the crew's", () => {
-    const { lead, trail } = afterMergeStrip({ actions: merge, requiredActions: [step], afterMerge: [{ title: "Export <all>", waitsFor: ["A-1", "A-2"] }] });
+    const { lead, trail } = afterMergeStrip({ body: "", actions: merge, requiredActions: [step], afterMerge: [{ title: "Export <all>", waitsFor: ["A-1", "A-2"] }] });
     expect(lead).toBe("");
     expect(trail).toContain("After merging, you need to…");
     expect(trail).toContain("<span>Place one test order · the live shop</span><p>Only a real payment shows it.</p><p>Why only you: It takes your card</p>");
@@ -74,8 +76,33 @@ describe("the strip of what follows a merge", () => {
   });
 
   it("leads a card that merges nothing, and is not there without steps", () => {
-    expect(afterMergeStrip({ actions: [], requiredActions: [step] }).lead).toContain("Steps only you can do");
-    expect(afterMergeStrip({ actions: merge, requiredActions: [] })).toEqual({ lead: "", trail: "" });
+    expect(afterMergeStrip({ body: "", actions: [], requiredActions: [step] }).lead).toContain("Steps only you can do");
+    expect(afterMergeStrip({ body: "", actions: merge, requiredActions: [] })).toEqual({ lead: "", trail: "" });
+    // An engine draws a plan's steps in its body.
+    expect(afterMergeStrip({ body: planCard().body, actions: [], requiredActions: [step] })).toEqual({ lead: "", trail: "" });
+  });
+});
+
+describe("a plan of an engine's", () => {
+  it("has short words on its ticks and its note, each tick named by its part for a screen reader", () => {
+    const drawn = withPlanWords(planCard().body);
+    expect(drawn.match(/Careful review<span class="crew-unseen"> of part \d<\/span>/g)).toHaveLength(4);
+    expect(drawn).toContain("A bar shows the order, not how long it takes</p>");
+    expect(drawn).not.toMatch(/Build part|Every bar/);
+    expect(drawn).toContain("Starts after part 1 merges");
+  });
+
+  it("has the line on its critique before the chart", () => {
+    const drawn = withPlanWords(planCard("done").body);
+    expect(drawn.split("Worth raising: 2.")).toHaveLength(2);
+    expect(drawn.indexOf("Worth raising: 2.")).toBeLessThan(drawn.indexOf("When each part and step starts"));
+    expect(withPlanWords("<p>No plan</p>")).toBe("<p>No plan</p>");
+    expect([planCard("done"), planCard()].map(({ body }) => hasCritique(body))).toEqual([true, false]);
+  });
+
+  it("keeps a run of words whose fact it does not know", () => {
+    expect(withPlanWords('<p data-inf-said="{&quot;m&quot;:&quot;other&quot;}">Its own</p><p data-inf-said="no">Mine</p>')).toContain('">Its own</p>');
+    expect(withPlanWords('<span data-inf-said="{&quot;m&quot;:&quot;planPartCareful&quot;,&quot;a&quot;:{&quot;part&quot;:&quot;&lt;b&gt;&quot;}}">x</span>')).toBe('<span>Careful review<span class="crew-unseen"> of part &lt;b&gt;</span></span>');
   });
 });
 
@@ -83,7 +110,7 @@ it("dresses the parts of a card an engine draws by itself", () => {
   const drawn = "inf-facts inf-fact inf-foot-line inf-check-name inf-merge-closes inf-followup inf-plan-parts inf-plan-steps inf-gantt-rows inf-call-line inf-ask inf-asks-buttons inf-quote-k";
   expect(drawn.split(" ").filter((name) => !new RegExp(`\\.${name}[ .,:>{]`).test(BODY_STYLE))).toEqual([]);
   // A name of Infinitary's that no token stands for would leave the part without its colour. The kit's own names:
-  const kit = ["--accent", "--badge-fg", "--danger", "--danger-text", "--font-mono", "--ok", "--space-1", "--space-2", "--space-3", "--space-4", "--space-5", "--warning-text"];
+  const kit = ["--accent", "--badge-fg", "--danger", "--danger-text", "--font-mono", "--fw-semibold", "--ok", "--space-1", "--space-2", "--space-3", "--space-4", "--space-5", "--warning-text"];
   const defined = new Set([...kit, ...[...BODY_STYLE.matchAll(/(--[a-z\d-]+):/g)].map(([, name]) => name)]);
   expect([...ENGINE_PARTS.matchAll(/var\((--[a-z\d-]+)/g)].map(([, name = ""]) => name).filter((name) => !defined.has(name))).toEqual([]);
 });

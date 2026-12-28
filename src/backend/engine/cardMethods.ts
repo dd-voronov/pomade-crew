@@ -141,9 +141,10 @@ export function cardMethods({ ordinary, cards, presses, account, workspace, now 
     const after = await cards.one(shown.row.cardId);
     const leads = said?.effect?.kind === "open" && (said.effect.target === "settings" || said.effect.target === "subscriptions");
     const { saved } = after?.shown ?? shown;
-    const effect = shown.saved.card.actions.find(({ id }) => id === button)?.effect;
+    const action = shown.saved.card.actions.find(({ id }) => id === button);
+    const effect = action?.effect;
     const asWords = effect?.kind === "open" && LEFT_OUT.opens.includes(effect.target) && saved.state === "open";
-    return { status: "answered", saved, ...(leads ? { opens: "settings" } : {}), ...(asWords ? { asWords } : {}) };
+    return { status: "answered", saved, ...(leads ? { opens: "settings" } : {}), ...(asWords ? { asWords } : {}), ...(action?.critique ? { critique: true } : {}) };
   };
 
   return {

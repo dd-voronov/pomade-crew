@@ -77,7 +77,7 @@ function metaOf(card: EngineCard, task: EngineCardTask | undefined): string {
 
 /** The card as the kit knows it. The app's Decline is left out: the screen adds it, as to every card. */
 function plainCard(card: EngineCard, task: EngineCardTask | undefined): Card {
-  const { id, taskId, author, priority, title, body, noteDone, requiredActions, afterMerge, actions, createdAt, pictures, files, width, risk } = card;
+  const { id, taskId, author, priority, title, body, noteDone, requiredActions, afterMerge, actions, createdAt, pictures, files, width, risk, asked, model, modelEffort } = card;
   return {
     id,
     author,
@@ -96,6 +96,9 @@ function plainCard(card: EngineCard, task: EngineCardTask | undefined): Card {
     ...(files ? { files } : {}),
     ...(width ? { width } : {}),
     ...(risk ? { risk } : {}),
+    ...(asked ? { asked } : {}),
+    ...(model ? { model } : {}),
+    ...(modelEffort ? { modelEffort } : {}),
   };
 }
 

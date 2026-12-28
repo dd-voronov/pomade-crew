@@ -34,6 +34,22 @@ function seen(target: Element): void {
   for (const arrival of arrivals) if (arrival.element.contains(target)) arrivals.delete(arrival);
 }
 
+let lastShortcut: { at: number; code: string } | undefined;
+/**
+ * Whether a shortcut that presses something in `element` does so: by the rules above, and not while the key is held or the
+ * element is new. For whoever hears the shortcut, once each time.
+ */
+export function takesKeyPress(element: Element, { code, repeat }: Pick<KeyboardEvent, "code" | "repeat">): boolean {
+  const at = performance.now();
+  const goesOn = repeat || (lastShortcut?.code === code && at - lastShortcut.at < SERIES_MS);
+  const before = pressedAt;
+  lastShortcut = { at, code };
+  pressedAt = at;
+  if (goesOn || element.closest("[data-unseen]") || isUnseen(element, at, before)) return false;
+  seen(element);
+  return true;
+}
+
 /** Holds back such presses in the whole page. */
 export function holdPresses(page: Window): void {
   /** `began`: what the first press of the series was on. */

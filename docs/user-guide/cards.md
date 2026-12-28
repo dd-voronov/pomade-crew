@@ -28,7 +28,10 @@ The side panel lists the open cards: the newest first while your crew works in P
 
 Click a row to open its card in Crew's tab. The next card opens in the same tab.
 
-- The head names the agent, or the crewmate's task, and the project.
+- The head names the agent, or the crewmate's task, and the project. In Crew's own sessions it also names the model that wrote the card,
+  with its effort where there is room.
+- In Crew's own sessions a line under the title says where the work came from: **You asked** with the time and your words, or **You replied** and
+  **You chose** when it began on another card. Press it to read all of it.
 - The body scrolls; it fades out at the bottom while there is more to read.
 - A merge card has a risk chart. Point at a dot to read what it is about and why.
 - What you need to do yourself after a merge is at the end of the body.
@@ -66,6 +69,9 @@ else with the button: a **Merge** or **Discard** is carried out by the agent. On
 Merge, Discard and Done itself.
 
 - **Anything to add?** takes your own words. They go with whichever button you press, on a note too.
+- **⌘1** presses the main button, and **⌘2**, **⌘3** and so on the ones before it: each button shows its key. They work wherever the keyboard is
+  in Crew's tab, also while you write or pick an answer. A key does what a press on its button does: it asks again where the button
+  does, takes you to the question that needs an answer, and does nothing on a button that is off.
 - **Decline** is there on a decision that has no button for saying no. A note has **Got it**, or **Done** when
   pressing it closes a crewmate's task.
 - A button that discards work asks once more: press it again.
@@ -167,9 +173,26 @@ A card can ask questions in its body. Pick an option, or pick **Something else**
 | **Default**, with a blue ring | this is what the agent gets if you leave the question alone |
 | **As built** | how it works today |
 
-While a question that needs an answer has none, the card's main button is pale, and the line beside the buttons
-says **1 question to answer** (or how many). Press the button anyway, and the card takes you to the first such
+Under **Anything to add?** the card counts its questions, such as **1 of 3 picked · 2 defaults**: you answered one, and the
+other two go with their default. **‹** and **›** beside it take you from question to question, and a press on the count takes you to the next
+one you have not picked.
+
+While a question that needs an answer has none, the card's main button is pale, and the count ends in
+**1 to answer** (or how many). Press the button anyway, and the card takes you to the first such
 question. The other buttons work without the answers.
+
+### A plan
+
+In Crew's own sessions a plan with several parts shows **When each part and step starts**: a row for each part, and one with
+**You** for each step only you can do. A bar shows the order in which they start, not how long they take. A dashed line leads
+to what a part waits for, and a dashed bar is a part that comes only with one of your choices.
+
+- **Careful review**, under a part, has a second crewmate read that part's change before you merge it. Where the agent advises
+  it, the box is ticked already and says **Recommended**.
+- **Critique** has another agent read the plan and say what is weak in it. Words in **Anything to add?** go to it. The card
+  stays open, and what you picked stays. A line over the parts says how far it is, and in the end how much it found. The agent that wrote the plan
+  gets the findings and may change the plan; then the button says **Critique again**. If the critique did not run, the line
+  says why, and you can press **Critique** once more.
 
 ### After you answer
 

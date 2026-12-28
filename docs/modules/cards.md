@@ -190,13 +190,28 @@ The strip icon (`action: "panel"`) opens a side panel, loaded with Pomade (`star
     and the choice stays.
 - **What a press did** to a crewmate's task (`cards.read`'s `landing`) is a line under "You chose": what Crew is
   doing, what it waits for, or what became of it.
+- **A plan of an engine's** has the core's own markup in its body: the chart of its parts, the ticks of a careful review, the
+  steps only the Owner can do, and the line on its critique. `body/engineParts.ts` dresses them. `body/planWords.ts` words the
+  ticks and the chart's note, each by the fact in its `data-inf-said`, and puts the critique's line before the chart. The button that asks for a
+  critique has the core's mark `critique`. `cards.answer` then says `critique`: the card stays with
+  what was picked, the words are gone from the field, and the body scrolls to the line.
 - **The conversation** (`cards/Conversation.tsx`) is there once a line was said or a comment waits: "Comments and the
   conversation" below.
 - **The foot** (`cards/CardFoot.tsx`) of an open card is the field "Anything to add?" on its own line, growing with the
-  text, then the card's buttons, the quiet ones first, and "Chat" last. Where one line has no room
+  text, then the count of the body's questions, then the card's buttons, the quiet ones first, and "Chat" last. Where one line has no room
   for them (`cards/footLines.ts`), the author's stand together, then Decline or Discard with what sends; there are as few
   lines as can be, and no button is alone in one that need not be. A closed card has what became of it instead
   (`cards/Outcome.tsx`).
+- **Where the work came from** (`cards/Asked.tsx`) is a line under the title, from the card's `asked`, and the head names the model that wrote it,
+  from `model` and `modelEffort`. The engine sends them (`src/backend/engine/cardShapes.ts`), also of a closed card; a card's file in Pomade's
+  terminals has none of them, so there is no line and no name.
+- **The count** (`cards/QuestionCount.tsx`) says how many of the body's questions are picked, how many go with their default, and how many the
+  default button still waits for. The body's bridge counts them (`counts` in its `answers`) and goes to another at `step`, which marks its
+  legend for a moment; "the one the user is at" is the last that was gone to or had the keyboard. The ticks of a careful review are not counted.
+- **The keys** (`cards/useCardKeys.ts`): Cmd with a number presses a button of the card, counted from the last, which is ⌘1; the number stands on the
+  button (`shortcut` of `core/Button.tsx`) and stays with it when the foot has two lines. The page hears them on its window, and the body's bridge passes on those pressed
+  in the body, with whether the key is held. They are claimed, so Pomade never gets one of the card's. Only the frame with the keyboard hears a key, and in it a card that is
+  covered or out of sight takes none. `takesKeyPress` of `core/presses.ts` holds back a repeated one, and one on a card that has just come.
 - **In a popup** the caller says why there is no terminal to open (`popup.terminalOff`): the button is off and says it. The
   head is dragged by its task's name too.
 - **Left and opened again,** a card has the answer half given, and in the same tab the place it was scrolled to, until
@@ -510,10 +525,12 @@ is closed are not told: a frame reads when it connects.
 | `src/backend/*.test.ts` | creating, the API and who may call it, the index, the watch, notices, delivery, put-off cards, the reviews kept of a card, the body's tags |
 | `src/cards/*.test.ts` | the app's buttons, the answer's text, notes and their text, the check of a call's shape |
 | `src/ui/**/*.test.ts` | the body's document and the hashes of its scripts, what is kept of a draft, the card's width, the footer's buttons, routes, times, what counts as the Owner's review, the models to choose from and what a start would get |
+| `engine/src/crewHost/planCard.test.ts` | the plan the tests stand on (`src/cards/planCard.fixture.ts`) is what the core makes |
 | `src/command/toon.test.ts` | the command's answer format |
 | `e2e/cards.spec.ts` | the built command and backend as processes against the fake host |
 | `e2e/card-view.spec.ts` | the panel, the card and the settings as real frames in the kit's window, a card's review counted in front and not behind another tab, the settings on crewmates with a scripted Agents app |
 | `e2e/card-foot.spec.ts` | the lines the foot's buttons stand in, in the column and beside a terminal, for one to four buttons; the outline of a part, by its pixels |
+| `e2e/card-parts.spec.ts` | an engine's plan with its ticks and every state of its critique; the count of a card's questions and its arrows; what the user asked, and the model; the keys of the buttons; wide and narrow, light and dark |
 | `e2e/card-notes.spec.ts` | comments on selected words and picked parts, sent alone and with a choice; what a click and Esc do in the mode and out of it; Chat; the column and its cue; a draft after a reload and a revision; the wait for an agent; the same in the first mate's popup and beside a terminal |
 | `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |

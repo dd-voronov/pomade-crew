@@ -11,6 +11,7 @@ import { BRIDGE_HASH, BRIDGE_SCRIPT } from "./bridge";
 import { bodyPolicy } from "./containment";
 import { bodyMarkup, escapeHtml } from "./html";
 import { PAGE_SCRIPT, PAGE_SCRIPT_HASH } from "./pageScript";
+import { withPlanWords } from "./planWords";
 import { BODY_STYLE } from "./style";
 
 /** The card's kept pictures: a picture's `src` in the body → its bytes as a `data:` address. */
@@ -59,5 +60,5 @@ export function bodyDocument({ body, strip, inset, locked, picks, pictures, link
   // Notes are for an open card. The kit's script hears the pointer and the keys before the bridge does.
   const scripts = [...(locked ? [] : [{ script: PAGE_SCRIPT, hash: PAGE_SCRIPT_HASH }]), { script: BRIDGE_SCRIPT, hash: BRIDGE_HASH }];
   const room = inset ? `<div data-crew-inset aria-hidden="true" style="width:0;height:0"></div>` : "";
-  return `<!doctype html><html ${root}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${bodyPolicy(...scripts.map(({ hash }) => hash))}"><style>${BODY_STYLE}</style>${scripts.map(({ script }) => `<script>${script}</script>`).join("")}</head><body>${room}${withFileLinks(strip.lead, links)}${withPictures(withFileLinks(bodyMarkup(body), links), pictures ?? {})}${withFileLinks(strip.trail, links)}</body></html>`;
+  return `<!doctype html><html ${root}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${bodyPolicy(...scripts.map(({ hash }) => hash))}"><style>${BODY_STYLE}</style>${scripts.map(({ script }) => `<script>${script}</script>`).join("")}</head><body>${room}${withFileLinks(strip.lead, links)}${withPictures(withFileLinks(withPlanWords(bodyMarkup(body)), links), pictures ?? {})}${withFileLinks(strip.trail, links)}</body></html>`;
 }

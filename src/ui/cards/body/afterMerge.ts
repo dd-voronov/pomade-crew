@@ -17,13 +17,15 @@ const merges = (card: Pick<Card, "actions" | "risk">): boolean => card.risk !== 
 const section = (lead: string, who: "captain" | "crew", items: string[]): string =>
   items.length === 0 ? "" : `<section aria-label="${text(lead)}"><p data-crew-lead="${who}">${text(lead)}</p><ul>${items.join("")}</ul></section>`;
 
-type Shown = Pick<Card, "actions" | "risk" | "requiredActions" | "afterMerge">;
+type Shown = Pick<Card, "body" | "actions" | "risk" | "requiredActions" | "afterMerge">;
 
 /**
  * The strip and its place: it ends a merge card's body, once the change itself has been read, and leads the
- * body of a card that merges nothing, whose steps wait for no merge. Nothing for a card with no steps.
+ * body of a card that merges nothing, whose steps wait for no merge. Nothing for a card with no steps, nor for a plan in
+ * whose body an engine has drawn them.
  */
 export function afterMergeStrip(card: Shown): { lead: string; trail: string } {
+  if (card.body.includes("data-inf-plan-steps")) return { lead: "", trail: "" };
   const yours = (card.requiredActions ?? []).map((action) => {
     const waits = [
       ...(action.moment === "tag" ? [action.moment_tag ? `a tag matching ${action.moment_tag} holds that work` : "a tag holds that work"] : []),

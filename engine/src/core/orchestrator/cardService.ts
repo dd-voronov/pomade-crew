@@ -673,7 +673,10 @@ export class CardService {
    * filed for it speaks, never the task its buttons act on. `known` holds
    * each task's answer for one snapshot.
    */
-  private askedAbout(card: Card, known: Map<string, CardAsked | undefined>): CardAsked | undefined {
+  askedAbout(
+    card: Card,
+    known: Map<string, CardAsked | undefined> = new Map(),
+  ): CardAsked | undefined {
     const filed = (): string | undefined => this.host.tasks.capture.taskForCard(card.id)?.id;
     const answer = firstmateOwnCard(card);
     const own = answer ? filed() : undefined;

@@ -6,9 +6,10 @@ import { type HostMessage, type PageMark, type PageMessage, pageCommentsPost, re
 import { type ReactElement, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { pageTheme, useTheme } from "../core/theme";
-import type { BodyCommand, BodyMessage, BodyReading } from "./body/bridge";
+import type { BodyCommand, BodyMessage, BodyReading, QuestionStep } from "./body/bridge";
 import { FRAME_SANDBOX } from "./body/containment";
 import { bodyDocument, type BodyParts } from "./body/document";
+import { hasCritique } from "./body/planWords";
 import styles from "./CardBody.module.css";
 
 /** Until the body says its height: two lines. */
@@ -24,6 +25,10 @@ export type CardBodyHandle = {
   read(): Promise<BodyReading | undefined>;
   /** Puts the keyboard in the first question that still needs an answer. */
   showUnanswered(): void;
+  /** Shows another question. */
+  step(to: QuestionStep): void;
+  /** Asks for the line on a plan's critique, now or as soon as a body with one is drawn. */
+  showCritique(): void;
   /** Asks for the part with this mark: `onReveal` then tells where it is. */
   reveal(mark: string): void;
   deselect(): void;
@@ -124,6 +129,10 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
     return () => window.removeEventListener("message", hear);
   }, [marks, pointing, onPage, tellMode]);
 
+  const critique = useRef({ isDrawn: false, isWanted: false });
+  useLayoutEffect(() => {
+    critique.current.isDrawn = false;
+  }, [document]);
   const reads = useRef({ last: 0, waiting: new Map<number, (reading: BodyReading) => void>() });
   useImperativeHandle(
     ref,
@@ -145,6 +154,11 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         frame.current?.focus({ preventScroll: true });
         tell({ type: "showUnanswered" });
       },
+      step: (to) => tell({ type: "step", to }),
+      showCritique() {
+        if (critique.current.isDrawn) tell({ type: "showCritique" });
+        else critique.current.isWanted = true;
+      },
       reveal: (id) => tellPage({ type: "reveal", id }),
       deselect: () => tell({ type: "deselect" }),
     }),
@@ -160,7 +174,7 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
           if (Number.isFinite(said.height)) setHeight(Math.max(0, said.height));
           break;
         case "answers": {
-          const reading = { answers: said.answers, unanswered: said.unanswered };
+          const reading = { answers: said.answers, unanswered: said.unanswered, counts: said.counts };
           onAnswers(reading);
           if (said.seq !== undefined) reads.current.waiting.get(said.seq)?.(reading);
           break;
@@ -188,9 +202,9 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
           onActed?.();
           break;
         case "key": {
-          const { key, code, metaKey, ctrlKey, altKey, shiftKey } = said;
+          const { key, code, metaKey, ctrlKey, altKey, shiftKey, repeat } = said;
           // The kit forwards the page's own shortcuts to Pomade; one pressed in the body becomes the page's.
-          window.dispatchEvent(new KeyboardEvent("keydown", { key, code, metaKey, ctrlKey, altKey, shiftKey, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent("keydown", { key, code, metaKey, ctrlKey, altKey, shiftKey, repeat, cancelable: true }));
           break;
         }
         case undefined:
@@ -214,6 +228,10 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         tell({ type: "theme", theme });
         if (isInset) tell({ type: "inset", width: insetWidth, height: insetHeight });
         if (!locked) tell({ type: "fill", answers: [...given] });
+        critique.current.isDrawn = hasCritique(body);
+        if (!critique.current.isDrawn || !critique.current.isWanted) return;
+        critique.current.isWanted = false;
+        tell({ type: "showCritique" });
       }}
     />
   );

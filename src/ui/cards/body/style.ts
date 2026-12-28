@@ -175,7 +175,9 @@ const QUESTIONS = `
     display: inline-block; height: 16px; padding: 0 var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
     font: var(--fw-medium) var(--fs-xs) / 14px var(--font-ui); color: var(--text-muted); vertical-align: 1px; white-space: nowrap;
   }
-  label[data-crew-tag]::after { content: attr(data-crew-tag); margin-inline-start: var(--space-2); }
+  label[data-crew-tag]::after { content: attr(data-crew-tag); }
+  /* A space goes at the end of a line, and a margin does not: a mark that has a line of its own starts where the words do. */
+  .crew-gap { word-spacing: var(--space-1); }
   label[data-crew-current]::before { content: "As built"; margin-inline-end: var(--space-1); }
   .crew-select-mark { display: block; margin-top: var(--space-1); font-size: var(--fs-sm); color: var(--text-muted); }
 
@@ -184,6 +186,8 @@ const QUESTIONS = `
   label + .crew-write-in { width: calc(100% - 39px); margin-inline-start: 39px; }
   .crew-write-in[hidden] { display: none; }
   .crew-write-in + label { margin-top: var(--space-2); }
+  legend { transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+  fieldset[data-crew-here] > legend, label[data-crew-here] { border-radius: 2px; background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); }
   fieldset[data-crew-wanted] > legend::after, label[data-crew-wanted]::before { content: "Needs an answer"; margin-inline: var(--space-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--warning-text); }
   label[data-crew-wanted]::before { float: inline-end; margin-inline-end: 0; }
   select + .crew-written { margin-top: var(--space-1); }

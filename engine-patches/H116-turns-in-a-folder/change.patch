@@ -117,7 +117,7 @@ index aa61982b02d782cc0ffbb15372e73dadf9e6c370..c4793aa7baaa622461c7696f6675647d
      void this.core.hoursEnd?.sweep();
      this.core.watchDeclaredSteps();
 diff --git a/src/core/orchestrator/folderProjectWork.ts b/src/core/orchestrator/folderProjectWork.ts
-index af3dd6a840c7a5f5dc499f6814dde864b26b9cd5..2ce19a90d2f88bfec1a30635d47e57c2bd2c2893 100644
+index af3dd6a840c7a5f5dc499f6814dde864b26b9cd5..d79ff578f6b574ad861f61e48aea289e76a668e0 100644
 --- a/src/core/orchestrator/folderProjectWork.ts
 +++ b/src/core/orchestrator/folderProjectWork.ts
 @@ -2,12 +2,14 @@ import { existsSync, realpathSync } from "node:fs";
@@ -166,17 +166,20 @@ index af3dd6a840c7a5f5dc499f6814dde864b26b9cd5..2ce19a90d2f88bfec1a30635d47e57c2
    const repo = readsThere(core, before) ? undefined : folderProjectOf(core, before.id);
    const holder = repo && holderOf(core, repo, before.id);
    if (!holder) return false;
-@@ -98,6 +117,17 @@ export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk:
+@@ -98,6 +117,20 @@ export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk:
    );
  }
  
-+/** The same in a project with git, once git said whose turn there is over (`folderTurns.ts`). */
++/**
++ * The same in a project with git, once git said whose turn there is over
++ * (`folderTurns.ts`). Only a task that works in the folder yields here, so any
++ * other start keeps its order.
++ */
 +async function heldForTurn(
 +  core: CrewCore,
 +  before: TaskRecord,
 +  ignoreAsk: boolean,
 +): Promise<boolean> {
-+  if (folderOf(core, before) === undefined) return false;
 +  await lookAtFolders(core);
 +  return heldByFolderTask(core, before, ignoreAsk);
 +}
@@ -184,21 +187,22 @@ index af3dd6a840c7a5f5dc499f6814dde864b26b9cd5..2ce19a90d2f88bfec1a30635d47e57c2
  /**
   * Whether a start waits for the project's folder: until the person opens it,
   * for the task that has it, or for whoever the host says works there. A start
-@@ -114,7 +144,7 @@ export async function heldForFolder(
+@@ -114,7 +147,8 @@ export async function heldForFolder(
    if (readsThere(core, before)) return false;
    const locked = before.shape?.kind === "review" ? undefined : readOnlyProjectOf(core, before);
    const repo = folderProjectOf(core, before.id) ?? locked;
 -  if (!repo) return false;
-+  if (!repo) return heldForTurn(core, before, ignoreAsk);
++  const worksThere = folderOf(core, before) !== undefined;
++  if (!repo) return worksThere && heldForTurn(core, before, ignoreAsk);
    // A folder that is gone is refused by the start itself, in its own words.
    if (!existsSync(repo.path)) return false;
    const rules = core.options.repos.folderRules;
-@@ -126,7 +156,7 @@ export async function heldForFolder(
+@@ -126,7 +160,7 @@ export async function heldForFolder(
      if (asked) throw new Error(words);
      return waitFor(core, before, ignoreAsk, words);
    }
 -  if (repo.kind !== "folder") return false;
-+  if (repo.kind !== "folder") return heldForTurn(core, before, ignoreAsk);
++  if (repo.kind !== "folder") return worksThere && heldForTurn(core, before, ignoreAsk);
    if (heldByFolderTask(core, before, ignoreAsk)) return true;
    const taken = await rules?.takenBy(repo.path);
    if (taken === undefined) return false;
@@ -669,7 +673,7 @@ index de8f7b8b77d2cf522f7279c79f5f8cd8e230aa74..d8f6241f25d4dbd50ae199e029f4184b
      const { started_in: before, ...rest } = facts;
      const started_in = existsSync(folder) ? undefined : nearestFolderAbove(folder);
 diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
-index 8f4b1dba2761a27cc7236d6167344b914fd14e15..3d98e5cc83064e35fc85bab7828909e9a742f1fa 100644
+index 691fcd71d09d85e0ad1d71d113e8219e1faa3eff..78e43b9bb85e326ee258193b25368ea138f16a14 100644
 --- a/src/core/orchestrator/starts.ts
 +++ b/src/core/orchestrator/starts.ts
 @@ -11,6 +11,7 @@ import { catalogEntry } from "@shared/providers";
@@ -688,7 +692,7 @@ index 8f4b1dba2761a27cc7236d6167344b914fd14e15..3d98e5cc83064e35fc85bab7828909e9
  import type { RunningJob } from "./idleLadder";
  import { levelGateEnd } from "./intake";
  import {
-@@ -1136,7 +1138,9 @@ export class CrewStarts {
+@@ -1137,7 +1139,9 @@ export class CrewStarts {
      if (shape.in_place && repo) {
        const where = {
          project: repo.name,
@@ -699,7 +703,7 @@ index 8f4b1dba2761a27cc7236d6167344b914fd14e15..3d98e5cc83064e35fc85bab7828909e9
          ...(repo.kind === "folder" ? { noGit: true as const } : {}),
        };
        // Folder work (INF-567) is the first mate's intent, told the folder.
-@@ -1301,7 +1305,7 @@ export class CrewStarts {
+@@ -1306,7 +1310,7 @@ export class CrewStarts {
        if (heldForPremium(this.core, taskId, record, ignoreAsk)) return;
        // Nor for one whose source's work is still on its way home.
        if (heldForSourceHome(this.core, taskId, record, ignoreAsk)) return;
@@ -708,7 +712,7 @@ index 8f4b1dba2761a27cc7236d6167344b914fd14e15..3d98e5cc83064e35fc85bab7828909e9
        if (await heldForFolder(this.core, record, options.requested !== undefined, ignoreAsk))
          return;
        const repo = record.repoId ? this.core.options.repos.get(record.repoId) : undefined;
-@@ -1494,6 +1498,7 @@ export class CrewStarts {
+@@ -1504,6 +1508,7 @@ export class CrewStarts {
          )
        )
          return;

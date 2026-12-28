@@ -117,13 +117,16 @@ export function heldByFolderTask(core: CrewCore, before: TaskRecord, ignoreAsk: 
   );
 }
 
-/** The same in a project with git, once git said whose turn there is over (`folderTurns.ts`). */
+/**
+ * The same in a project with git, once git said whose turn there is over
+ * (`folderTurns.ts`). Only a task that works in the folder yields here, so any
+ * other start keeps its order.
+ */
 async function heldForTurn(
   core: CrewCore,
   before: TaskRecord,
   ignoreAsk: boolean,
 ): Promise<boolean> {
-  if (folderOf(core, before) === undefined) return false;
   await lookAtFolders(core);
   return heldByFolderTask(core, before, ignoreAsk);
 }
@@ -144,7 +147,8 @@ export async function heldForFolder(
   if (readsThere(core, before)) return false;
   const locked = before.shape?.kind === "review" ? undefined : readOnlyProjectOf(core, before);
   const repo = folderProjectOf(core, before.id) ?? locked;
-  if (!repo) return heldForTurn(core, before, ignoreAsk);
+  const worksThere = folderOf(core, before) !== undefined;
+  if (!repo) return worksThere && heldForTurn(core, before, ignoreAsk);
   // A folder that is gone is refused by the start itself, in its own words.
   if (!existsSync(repo.path)) return false;
   const rules = core.options.repos.folderRules;
@@ -156,7 +160,7 @@ export async function heldForFolder(
     if (asked) throw new Error(words);
     return waitFor(core, before, ignoreAsk, words);
   }
-  if (repo.kind !== "folder") return heldForTurn(core, before, ignoreAsk);
+  if (repo.kind !== "folder") return worksThere && heldForTurn(core, before, ignoreAsk);
   if (heldByFolderTask(core, before, ignoreAsk)) return true;
   const taken = await rules?.takenBy(repo.path);
   if (taken === undefined) return false;

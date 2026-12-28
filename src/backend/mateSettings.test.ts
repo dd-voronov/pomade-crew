@@ -1,4 +1,4 @@
-// The settings a first mate changes when the Owner asks: on whose word, in whose projects, and what is written.
+// The settings a Group Leader changes when the Owner asks: on whose word, in whose projects, and what is written.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,7 +83,7 @@ describe("a project's settings", () => {
     expect(existsSync(join(at.workspace, "bakery/.crew"))).toBe(false);
   });
 
-  it("of another group's project are not the first mate's", async () => {
+  it("of another group's project are not the Group Leader's", async () => {
     expect(await world().change({ what: "project", project: "shop", access: "open" })).toBe('REFUSED Nothing was changed. "shop" is no project of your group. Its projects are quizlab (QuizLab), bakery (Bakery).');
   });
 });

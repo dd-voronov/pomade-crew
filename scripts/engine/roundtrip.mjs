@@ -13,10 +13,10 @@
 //           its starter (roundtrip/programs.ts)
 //   lead    a team lead starts two crewmates at the one place there is, hears both over a restart, closes them and reports; another
 //           has its work merged, repaired after the Owner's test, and ends after their press (roundtrip/lead.ts)
-//   specialist  a specialist made up for the box is started by the first mate and by a team lead, asks before it sends
+//   specialist  a specialist made up for the box is started by the Group Leader and by a team lead, asks before it sends
 //           something out, and closes on the Owner's Accept (roundtrip/specialist.ts)
-//   fresh   a first mate's conversation ends and is put away, and nothing of it reaches the next one (roundtrip/fresh.ts)
-//   queued  messages wait while a first mate is at work; one is cancelled and never reaches it, over a restart too, and one
+//   fresh   a Group Leader's conversation ends and is put away, and nothing of it reaches the next one (roundtrip/fresh.ts)
+//   queued  messages wait while a Group Leader is at work; one is cancelled and never reaches it, over a restart too, and one
 //           it has heard is not (roundtrip/queued.ts)
 //   passed-on a request of the workspace's First Mate comes to a group that sends it back, and to the next, which starts a
 //           crewmate for it; one waits for its leader's Continue over a restart, and none comes twice; one with work is

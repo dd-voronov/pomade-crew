@@ -117,7 +117,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const browsers = crewBrowsers({ workspace, say });
   const git = gitOf();
   const matesOfTerminals = mateStates(state, say);
-  const matesChanged = (): void => void connected?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`the first mates' change was not told: ${String(error)}`));
+  const matesChanged = (): void => void connected?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`the Group Leaders' change was not told: ${String(error)}`));
   const ended = shelf({ state, workspace, host: () => connected, nameOf: async (groupId) => (await listed()).groups.find(({ id }) => id === groupId)?.name, summarize: summaryRuns({ folder: join(state, "summary-run"), models: summaryModels(() => connected?.state) }), changed: matesChanged, say });
   const terminals = terminalsCrew({ workspace, mates: matesOfTerminals, ended: ended.ofTab });
   const mates = ownMates({ state, shelf: ended, say });
@@ -158,7 +158,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     const engine = engines.engineOf(groupId)?.engine;
     if (engine) mates.fresh(groupId, engine.sessions, at);
   }, say });
-  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), specialists: agent.specialists.listOf(groupId), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId) }, say })), passedOf: (groupId) => mate.passedOf(groupId), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, specialists: agent.specialists, limits, runbooks: runbooks.forEngine, account: agent.account, mergeAlone, browsers, atWork: (group, now) => {
+  const engines = enginesOf({ workspace, version: APP_VERSION, load: async () => (await code()).startEngine, pomadeRun: () => pomadeRun, textsOf: (groupId) => agent.withInstructions(groupTexts({ workspace, documents, groupId, name: () => groupsNow.find(({ id }) => id === groupId)?.name, others: () => groupsNow.flatMap(({ id, name, projects }) => (id === groupId ? [] : [{ name, projects: projects.map((project) => project.name) }])), specialists: agent.specialists.listOf(groupId), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId) }, say })), passedOf: (groupId) => mate.passedOf(groupId), cardsOf: files.cardsOf, directionsChanged: files.directionsChanged, folders: engineFolders({ workspace, git, leftIn: terminals.holds, host: () => connected }), projects: { git, host: () => connected, list: listed, follow: () => followNow() }, agent: agent.start, specialists: agent.specialists, limits, runbooks: runbooks.forEngine, account: agent.account, mergeAlone, browsers, atWork: (group, now) => {
     working.heard(group, now);
     reports.look();
   }, started: (groupId, engine) => mates.started(groupId, engine.sessions), news: (groupId, channel, payload) => {
@@ -197,7 +197,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
   const works = keptWorks({ workspace, engineOf: (groupId) => engines.engineOf(groupId), git, changed: workChanged, say });
   const leftOut = leftOutWork({ engineOf: (groupId) => engines.engineOf(groupId), changed: (groupId) => screens.heard(groupId, "inf:cards", null) });
   const choices = projectChoices({ workspace, git, engineOf: (groupId) => engines.engineOf(groupId) });
-  /** A group's first mate finds a document to fill in with the Owner, as in terminals. */
+  /** A group's leader finds a document to fill in with the Owner, as in terminals. */
   const withDocuments = (groups: readonly Group[]): readonly Group[] => {
     for (const group of groups)
       try {
@@ -235,7 +235,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         pomadeRun = runs.nameOf((await host.info()).startId);
         if (runs.left !== undefined) {
           const tabs = await host.agentTabs.list();
-          // The app's state has the first mates of every workspace opened on this Mac; the others' go on as they are.
+          // The app's state has the Group Leaders of every workspace opened on this Mac; the others' go on as they are.
           const here = new Set(groupList(await host.project.list()).groups.map(({ id }) => id));
           for (const groupId of matesOfTerminals.groups().filter((id) => here.has(id))) endMate({ states: matesOfTerminals, shelf: ended, now: Date.now }, groupId, tabs);
         }

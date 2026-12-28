@@ -1,4 +1,4 @@
-// A first mate's conversation ends and a new one begins, in the box: the engine's own first mate, as Crew's backend ends it
+// A Group Leader's conversation ends and a new one begins, in the box: the engine's own Group Leader, as Crew's backend ends it
 // on Start fresh and on a switch of the crew's way of working. The old conversation is put away, and nothing of it reaches the new one.
 
 import { mkdirSync, readFileSync } from "node:fs";
@@ -43,10 +43,10 @@ await mates.started(GROUP, engine.sessions);
 kept.ready();
 
 const { "mates.read": readMate } = mateMethods({ running: engines.running, hindrance: () => undefined, endedAt: mates.endedAt });
-/** The lines above the message box, as the page of the first mate has them. */
+/** The lines above the message box, as the page of the Group Leader has them. */
 const shown = async (): Promise<string[]> => ((await readMate?.({ groupId: GROUP }, { from: APP_ID } as never)) as unknown as MateAnswer).exchange.map(({ who, text }) => `${who}: ${text}`);
 
-const turnOver = (words: RegExp) => until(`the first mate answered ${String(words)}`, 60, async () => words.test(JSON.stringify(await engine.ask("inf:conversation:last-turn", []))) && !engine.holding().firstmate);
+const turnOver = (words: RegExp) => until(`the Group Leader answered ${String(words)}`, 60, async () => words.test(JSON.stringify(await engine.ask("inf:conversation:last-turn", []))) && !engine.holding().firstmate);
 await engine.ask("inf:converse", [SAID]);
 await turnOver(/Marmalade it is/);
 const old = mate.present();
@@ -55,7 +55,7 @@ await until("it had a second turn", 60, () => heard.some((body) => body.includes
 expect("a conversation keeps its id from one turn to the next", old !== undefined && mate.present() === old);
 mates.look(GROUP, engine.sessions);
 
-// It answered in words alone, so the engine asks on one card about both messages. What stays open the next first mate is to know.
+// It answered in words alone, so the engine asks on one card about both messages. What stays open the next Group Leader is to know.
 await until("one card asks about both messages", 60, async () => {
   const asking = (await cardsOf(engine)).filter(({ id }) => id.startsWith("card-ask-"));
   return asking.length === 1 && [SAID, "And again."].every((words) => JSON.stringify(asking).includes(words));
@@ -69,8 +69,8 @@ expect("the engine ends it between turns", await mate.fresh());
 mates.fresh(GROUP, engine.sessions, pressed);
 expect("no conversation goes on then", mate.present() === undefined);
 expect("the page shows nothing of the old one", (await shown()).length === 0);
-await until("the old one is written down with the Owner's words, the first mate's and its summary", 20, () => text().includes(SAID) && text().includes("Marmalade it is.") && text().includes("The summary of the shelf."));
-expect("and without what Crew told the first mate at each turn", !/FIRSTMATE_OP|project_scopes/.test(text()));
+await until("the old one is written down with the Owner's words, the Group Leader's and its summary", 20, () => text().includes(SAID) && text().includes("Marmalade it is.") && text().includes("The summary of the shelf."));
+expect("and without what Crew told the Group Leader at each turn", !/FIRSTMATE_OP|project_scopes/.test(text()));
 
 // Its asks stay in the engine, over a restart too.
 expect("the engine still has the old exchange", JSON.stringify(await engine.ask("inf:conversation:last-turn", [])).includes("And again."));

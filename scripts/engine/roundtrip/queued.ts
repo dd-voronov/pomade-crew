@@ -1,4 +1,4 @@
-// The Owner writes to a first mate that is at work, in the box: each message waits in its session, one is cancelled and is
+// The Owner writes to a Group Leader that is at work, in the box: each message waits in its session, one is cancelled and is
 // in nothing that Claude is ever sent, over a restart too, and one that was heard is not cancelled any more.
 
 import { answerBy, cardsOf, expect, finish, projectFolder, projects, running, startEngines, until } from "./place.ts";
@@ -34,7 +34,7 @@ const same = (one: readonly string[], other: readonly string[]): boolean => JSON
 let engines = await startEngines([GROUP], () => ({ firstmate: () => ({}), crewmate: () => undefined }));
 const { ask, sessions } = engineNow();
 await ask("inf:converse", [FIRST]);
-await until("the first mate is at work on the first message", 60, () => isHeard(FIRST));
+await until("the Group Leader is at work on the first message", 60, () => isHeard(FIRST));
 await ask("inf:converse", [GONE]);
 await ask("inf:converse", [KEPT]);
 expect("both messages after it wait in its session, in their order", same(queued(), [GONE, KEPT]));
@@ -43,7 +43,7 @@ expect("both can be cancelled", gone?.text === GONE && gone.cancels && kept?.tex
 expect("the first of them is cancelled", (await sessions.mate.cancel(gone?.id ?? "")) === "cancelled");
 expect("the other still waits", same(queued(), [KEPT]));
 letGo();
-await until("the first mate heard the other", 60, () => isHeard(KEPT));
+await until("the Group Leader heard the other", 60, () => isHeard(KEPT));
 expect("one that was heard is not cancelled", (await sessions.mate.cancel(kept?.id ?? "")) === "read");
 await until("its turn ended and nothing waits", 60, () => !engineNow().holding().firstmate && queued().length === 0);
 expect("each heard message stands once in the session", [FIRST, KEPT].every((words) => linesNow().filter(({ text }) => text === words).length === 1));

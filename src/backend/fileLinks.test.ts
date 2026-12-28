@@ -92,7 +92,7 @@ it("stops at the nearest level with a match, and leaves a name with more than te
   ]);
 });
 
-it("looks for a first mate's names in all of its group's projects alike, then in the workspace", async () => {
+it("looks for a Group Leader's names in all of its group's projects alike, then in the workspace", async () => {
   const { emit, links, said } = await world(["quizlab/docs/plan.md", "bakery/docs/plan.md", "bakery/oven.md", "garden/oven.md", "garden/beds.md", "notes.md", ...Array.from({ length: 11 }, (_, at) => `${at % 2 ? "quizlab" : "bakery"}/${at}/index.ts`)], { mateOf: "shop" });
   const made = await emit("<p>plan.md, oven.md, beds.md, notes.md, index.ts, docs/plan.md, docs/gone.md</p>");
   expect(said).toEqual([]);

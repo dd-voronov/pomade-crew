@@ -1,4 +1,4 @@
-// A stand-in for the engine's build (`dist/engine/entry.mjs`) that keeps its first mate's conversations in its data
+// A stand-in for the engine's build (`dist/engine/entry.mjs`) that keeps its Group Leader's conversations in its data
 // folder, as the engine does over its ends. `holding.json` there says who holds a switch.
 
 import { randomUUID } from "node:crypto";

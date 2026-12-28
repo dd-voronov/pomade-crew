@@ -1,4 +1,4 @@
-// The number on the first mate's row of each top-level group: its cards that wait on the Owner, those its screen lists
+// The number on the Group Leader's row of each top-level group: its cards that wait on the Owner, those its screen lists
 // under "Waiting on you". Pomade keeps the numbers only while it runs with Crew's frames as they are, and may still show
 // those of the crew's other way of working, so each connection sets them all.
 
@@ -44,7 +44,7 @@ export function groupRowCounts({ host, openCards, groupOf, say }: GroupRowCounts
     } catch (error) {
       if (error instanceof HostError && NO_ROW.includes(error.code)) return;
       shown.set(groupId, undefined);
-      say(`the number of the first mate of ${groupId} was not set: ${String(error)}`);
+      say(`the number of the Group Leader of ${groupId} was not set: ${String(error)}`);
     }
   };
 

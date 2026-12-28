@@ -28,7 +28,7 @@ function transcript(): string {
 }
 const claudes = () => ({ "m-1": { provider: "claude-code", transcript: transcript() } });
 
-/** A first mate that is idle after its first turn. */
+/** A Group Leader that is idle after its first turn. */
 async function idleMate(options: Parameters<typeof mateWorld>[0]) {
   const at = await mateWorld(options);
   await at.begin("We release only on Thursdays.");
@@ -56,13 +56,13 @@ describe("Start fresh", () => {
     expect(await at.crew.mates.read(GROUP)).toEqual({ doing: "starts with your first message", exchange: [] });
     await expect.poll(() => at.fake.agentTabs.some(({ tabId }) => tabId === at.old)).toBe(false);
 
-    // Put away with its summary, by a run that is neither first mate's.
+    // Put away with its summary, by a run that is neither Group Leader's.
     await expect.poll(() => summed).toHaveLength(1);
     const [past] = at.crew.mates.past(GROUP);
     expect(past).toMatchObject({ about: "We release only on Thursdays.", startedAt: Date.UTC(2026, 11, 20, 9), endedAt: Date.UTC(2026, 11, 20, 9, 1) });
     const text = (): string => readFileSync(join(at.workspace, past?.path ?? ""), "utf8");
     await expect.poll(text).toContain(SUMMARY);
-    expect(text()).toMatch(/summary_cost_usd: 0\.25[\s\S]*\*\*You\*\* · 2026-12-20 [^\n]+\n\nWe release only on Thursdays\.\n\n\*\*First mate\*\* [^\n]+\n\nNoted: Thursdays\./);
+    expect(text()).toMatch(/summary_cost_usd: 0\.25[\s\S]*\*\*You\*\* · 2026-12-20 [^\n]+\n\nWe release only on Thursdays\.\n\n\*\*Group Leader\*\* [^\n]+\n\nNoted: Thursdays\./);
     expect(text()).not.toMatch(/project_scopes|Hm\./);
 
     // News alone begins nothing.
@@ -115,7 +115,7 @@ describe("Start fresh", () => {
     await at.begin();
     for (const state of ["working", "needs-you"] as const) {
       at.fake.updateAgentTab(at.mateTab(), { state });
-      expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "refused", reason: "The first mate is in the middle of a turn. Try again when it is done." });
+      expect(await at.crew.mates.startFresh(GROUP)).toEqual({ status: "refused", reason: "The Group Leader is in the middle of a turn. Try again when it is done." });
     }
     expect(at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-1");
   });
@@ -155,7 +155,7 @@ describe("Start fresh", () => {
   });
 });
 
-describe("a fold of the first mate's conversation", () => {
+describe("a fold of the Group Leader's conversation", () => {
   it("has the summary's instructions before, GROUP.md as it is now after, and all facts with the next turn", async () => {
     const at = await idleMate({ sessions: claudes() });
     expect(await at.fold("before")).toBe(FIRSTMATE_SUMMARY_INSTRUCTIONS);
@@ -170,7 +170,7 @@ describe("a fold of the first mate's conversation", () => {
     expect(at.prompts()).toHaveLength(1);
   });
 
-  it("gives nothing to a session that is not the group's first mate", async () => {
+  it("gives nothing to a session that is not the group's leader", async () => {
     const at = await idleMate({ sessions: claudes() });
     for (const moment of ["before", "after", "done"] as const) expect(await at.fold(moment, { tabId: "tab-1", projectId: "quizlab" })).toBe("");
   });

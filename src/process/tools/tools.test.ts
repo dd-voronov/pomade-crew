@@ -219,7 +219,7 @@ describe("the command inventory", () => {
     expect(manifest.commands.filter(({ name }) => !listed.has(name)).map(({ name }) => name)).toEqual([FOLD_COMMAND]);
   });
 
-  it("leaves a tool written as its command's verb alone when the first mate's text is reworded", () => {
+  it("leaves a tool written as its command's verb alone when the Group Leader's text is reworded", () => {
     const once = inSeatCommands("Read tasks by key, then spawn_crewmate or steer_crewmate.");
     expect(once).toBe("Read pomade-crew-task tasks by key, then pomade-crew start or pomade-crew send.");
     expect(inSeatCommands(once)).toBe(once);

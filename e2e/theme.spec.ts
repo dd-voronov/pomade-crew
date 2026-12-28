@@ -66,7 +66,7 @@ test("a colour that is more than a colour sets nothing else in a card", async ({
   });
 });
 
-test("the side panel paints no ground of its own; a tab and the first mate's screen do", async ({ page }) => {
+test("the side panel paints no ground of its own; a tab and the Group Leader's screen do", async ({ page }) => {
   await withOwnCrew(
     page,
     async ({ fake, panel, tab, screen }) => {

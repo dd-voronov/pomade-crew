@@ -1,4 +1,4 @@
-// A change of a group's document through a card of its first mate's (`GROUP_DOCUMENT_BUTTON`): a card whose change
+// A change of a group's document through a card of its Group Leader's (`GROUP_DOCUMENT_BUTTON`): a card whose change
 // cannot be made is not shown, and on the Owner's press the wording it showed is put into the document.
 
 import { GROUP_DOCUMENT_BUTTON, withShownChanges } from "../mates/groupChange.ts";
@@ -7,7 +7,7 @@ import type { GroupDocuments } from "./groupDocuments.ts";
 export type GroupDocumentCard = {
   /** Why such a card cannot be shown; undefined for any other, and for one whose change can be made. */
   refusal: (groupId: string, actionIds: readonly string[], body: string) => string | undefined;
-  /** Makes the change the card shows. What came of it, for the first mate. */
+  /** Makes the change the card shows. What came of it, for the Group Leader. */
   change: (groupId: string, body: string) => string;
 };
 

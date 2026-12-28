@@ -1,14 +1,14 @@
 ---
 doc: docs/modules/agents-reports.md
 audience: engineers, product
-holds: what Crew tells the Agents app about its agent and the sessions of its first mates and crewmates — the facts of each, when they are sent, what happens without that app, what is kept, tests and known limits
+holds: what Crew tells the Agents app about its agent and the sessions of its Group Leaders and crewmates — the facts of each, when they are sent, what happens without that app, what is kept, tests and known limits
 kind: reference
 ---
 
 # What Crew tells the Agents app
 
 The Agents app (`pomade-agents`) lists everyone who works for the Owner. Crew tells it that Crew is one agent, and which
-sessions are its first mates' and crewmates', on which task and started by whom. Crew calls, and reads nothing back but which sessions
+sessions are its Group Leaders' and crewmates', on which task and started by whom. Crew calls, and reads nothing back but which sessions
 were refused. The calls, their shapes and what a report means are pomade-kit's (its README, "Agent providers"); the code is `src/backend/provider/`.
 
 ## The facts
@@ -17,13 +17,13 @@ were refused. The calls, their shapes and what a report means are pomade-kit's (
 
 **A session** (`provider.reportSessions`), made in `facts.ts`:
 
-| Field | A first mate | A crewmate |
+| Field | A Group Leader | A crewmate |
 |---|---|---|
 | `member` | `first-mate:<group's id>` | `crewmate:<task's id>` |
-| `role` | `first-mate`, "First mate", "First mates" | `crewmate`, "Crewmate", "Crewmates" |
+| `role` | `first-mate`, "Group Leader", "Group Leaders" | `crewmate`, "Crewmate", "Crewmates" |
 | `task` | none | the task's id, its key as the label, its title on one line of at most 200 characters, and `closed` when it is done or dropped |
 | `place` | the group | the task's project, whatever folder it works in |
-| `startedBy` | none | the session that started it, which need not be a first mate's; none when a person did, or when it is not known |
+| `startedBy` | none | the session that started it, which need not be a Group Leader's; none when a person did, or when it is not known |
 | `page` | the screen `first-mate` with the group's id as its key | none: no page of Crew's opens at one task |
 
 - **The member stays** when its session's id changes: after `/clear`, a fork, Start fresh, and when it is brought back. Each session it had is reported.
@@ -39,7 +39,7 @@ stays due is as below. A crewmate's session then has a `page` too, a running one
 
 - **Everything,** the agent and all sessions with the past ones: when Crew's backend connects to Pomade, which is at each start of
   either, and at the Agents app's event `provider.ready`, published when it begins to serve the calls.
-- **What changed,** a moment after a task or a first mate changed: a session became known or got another id, a task closed, opened again or has other words. A
+- **What changed,** a moment after a task or a Group Leader changed: a session became known or got another id, a task closed, opened again or has other words. A
   change of none of these facts, such as a tab's state, sends nothing.
 
 A call has 200 sessions at most. A report that comes again changes nothing, so what was sent is kept in memory only, to spare calls.
@@ -55,14 +55,14 @@ A call has 200 sessions at most. A report that comes again changes nothing, so w
 ## What is kept
 
 `member-sessions.json` in the app's machine-local state (`memberSessions.ts`), by member: its `earlier` sessions, and the session that
-started it once the record names a later one. It holds only what neither a task's record, nor a first mate's state, nor a written-down
+started it once the record names a later one. It holds only what neither a task's record, nor a Group Leader's state, nor a written-down
 conversation says.
 
 ## Tests
 
 - Unit: each fact over the backend's parts and the kit's fake host (`facts.test.ts`); when a report goes and what stays due (`reports.test.ts`). The
   stand-in for the Agents app checks reports with the kit's own checks (`agents.fixture.ts`).
-- `e2e/agents-reports.spec.ts`: a first mate starts two crewmates while the Agents app is absent; it comes, a task is closed, Pomade and Crew start again.
+- `e2e/agents-reports.spec.ts`: a Group Leader starts two crewmates while the Agents app is absent; it comes, a task is closed, Pomade and Crew start again.
 
 ## Known limits
 

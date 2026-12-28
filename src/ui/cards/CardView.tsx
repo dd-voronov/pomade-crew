@@ -321,7 +321,7 @@ export function CardView({
     const drops = action !== undefined && settleEffectOf(action) !== undefined;
     if (drops && warned !== `${revision}/${id}`) {
       setWarned(`${revision}/${id}`);
-      if (own) return setRefusal(`${label} closes the task and ends its session. Nothing of its work gets on main. The work is kept: you find it under Group, at the top of the first mate’s screen. Press ${label} again to do it.`);
+      if (own) return setRefusal(`${label} closes the task and ends its session. Nothing of its work gets on main. The work is kept: you find it under Group, at the top of the Group Leader’s screen. Press ${label} again to do it.`);
       const what = pullRequest === null ? "deletes the branch and its worktree" : `closes pull request #${pullRequest} without merging and deletes the branch, here and on GitHub, and its worktree`;
       return setRefusal(`${label} ${what}, with every commit that is not on main. Press ${label} again to do it.`);
     }
@@ -589,7 +589,7 @@ export function CardView({
             {refusal}
           </p>
         )}
-        {news && <NewsStrip news={news} now={now} hint={`Sends ${saved.owner.kind === "group" ? "the first mate" : (card.meta.split(" ")[0] ?? "the crewmate")} on with your answer`} onContinue={goOn} />}
+        {news && <NewsStrip news={news} now={now} hint={`Sends ${saved.owner.kind === "group" ? "the Group Leader" : (card.meta.split(" ")[0] ?? "the crewmate")} on with your answer`} onContinue={goOn} />}
         <div className={styles.columns}>
           <div className={styles.grid} data-talk={talk || undefined}>
             <div className={styles.main}>

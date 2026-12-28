@@ -34,8 +34,8 @@ export const CREWMATE_SESSION = "c-1";
 /** That of a second one. */
 export const SECOND_SESSION = "c-2";
 
-/** The session of the group's first mate. */
-export const FIRST_MATE_SESSION = "m-1";
+/** The session of the group's leader. */
+export const GROUP_LEADER_SESSION = "m-1";
 
 /** The project `quizlab` on the stand-in GitHub. */
 export const GITHUB_PROJECT = "nora/quizlab";
@@ -177,7 +177,7 @@ export async function createCrewWorld({ roster, apps, saved, group, bakery, unus
       // A link leaves Crew's own tab in front.
       webLinksOpenIn: "default-browser",
       agentTabs: [{ ...AGENT, cwd: join(workspace, "Projects/quizlab") }, ...crewmates.map((tab) => ({ ...tab, tabId: `${startId}-${tab.tabId}`, waitingToComeBack: true, openedByApp: true }))],
-      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }, { agentId: AGENT.agentId, sessionId: SECOND_SESSION }, { agentId: AGENT.agentId, sessionId: FIRST_MATE_SESSION }],
+      sessions: [{ agentId: AGENT.agentId, sessionId: AGENT.sessionId, cwd: "Projects/quizlab" }, { agentId: AGENT.agentId, sessionId: CREWMATE_SESSION }, { agentId: AGENT.agentId, sessionId: SECOND_SESSION }, { agentId: AGENT.agentId, sessionId: GROUP_LEADER_SESSION }],
       ...(roster ? { roster } : {}),
       ...(apps ? { apps } : {}),
       ...(saved ? { state: saved } : {}),

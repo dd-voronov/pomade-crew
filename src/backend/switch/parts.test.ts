@@ -184,13 +184,13 @@ describe("the press on Switch", () => {
     expect(at.end).not.toHaveBeenCalled();
   });
 
-  it("names the first mates in Pomade's order, and not that of a group that is gone", async () => {
+  it("names the Group Leaders in Pomade's order, and not that of a group that is gone", async () => {
     const at = stand({ holders: 1, mates: [{ groupId: "g-2", onTurn: false }, { groupId: "g-gone", onTurn: false }, { groupId: "g-1", onTurn: true }] });
     expect(await at.go("own")).toMatchObject({ look: { mates: [{ groupId: "g-1", name: "Shop", onTurn: true }, { groupId: "g-2", name: "Home", onTurn: false }] } });
   });
 });
 
-describe("the first mates of Crew's own sessions", () => {
+describe("the Group Leaders of Crew's own sessions", () => {
   const stand = () => {
     const state = tempFolder();
     const put: EndedConversation[] = [];

@@ -1,7 +1,7 @@
-// The texts the pages show, built by the ported code from made-up inputs: what a first mate, a
+// The texts the pages show, built by the ported code from made-up inputs: what a Group Leader, a
 // crewmate on a Quick fix or a Careful build, a reviewer and a crewmate planning are told, and the
 // questions put to decision models. Each is built in the variant a real session gets: the Claude
-// backend, a first mate on tools and a crewmate on commands, as Infinitary's release build serves
+// backend, a Group Leader on tools and a crewmate on commands, as Infinitary's release build serves
 // them at the pin (`APP_TOOL_COMMANDS_SWITCH` in upstream `src/core/axi/appToolSwitch.ts`).
 
 import { type AppToolWordsMode, withAppToolWords } from "../ported/core/axi/appToolWords.ts";
@@ -21,7 +21,7 @@ import { buildClassifierPrompt, kindQuestionFor } from "../ported/core/routing/d
 /** The backend every page's session runs on. */
 export const PAGE_BACKEND = "claude";
 
-/** The first mate's prompt: on Claude, served tools, with no list of commands. */
+/** The Group Leader's prompt: on Claude, served tools, with no list of commands. */
 export function firstmatePrompt(): string {
   return withAppToolWords("tools", () => buildFirstmateSystemPrompt(PAGE_BACKEND));
 }
@@ -40,7 +40,7 @@ export function guidesInPromptOrder(): GuideName[] {
   return (Object.keys(FIRSTMATE_GUIDES) as GuideName[]).sort((a, b) => at(a) - at(b));
 }
 
-/** A guide as the first mate reads it, in its tools words. */
+/** A guide as the Group Leader reads it, in its tools words. */
 export function firstmateGuide(name: GuideName): string {
   return withAppToolWords("tools", () => FIRSTMATE_GUIDES[name]);
 }

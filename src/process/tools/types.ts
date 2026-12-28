@@ -44,7 +44,7 @@ export type ServedTool = {
 
 /**
  * The step of the plan (pomade P-038) that delivers a tool to Crew's agents: 2 cards, 4 the Crew
- * command, 5 first mates, 6 limits and model choice, 8 own agent sessions, 9 strict steps, 10 other
+ * command, 5 Group Leaders, 6 limits and model choice, 8 own agent sessions, 9 strict steps, 10 other
  * providers through Pi; `none` when no step does.
  */
 export type PlanStep = 2 | 4 | 5 | 6 | 8 | 9 | 10 | "none";

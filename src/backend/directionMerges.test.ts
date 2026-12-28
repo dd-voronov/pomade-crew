@@ -1,5 +1,5 @@
-// A first mate's merge under a standing direction, through the backend's API: what lets it, each thing that refuses it,
-// and what is left of it on the task, with the first mate and on its result card.
+// A Group Leader's merge under a standing direction, through the backend's API: what lets it, each thing that refuses it,
+// and what is left of it on the task, with the Group Leader and on its result card.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -92,7 +92,7 @@ async function world(over: Partial<CrewPartsOptions> = {}, risk: object | null =
     if (!handler) throw new Error(method);
     return (await handler(request as JsonValue, { from: APP_ID })) as Answer;
   };
-  /** The first mate of a group, at rest after the Owner's first message. */
+  /** The leader of a group, at rest after the Owner's first message. */
   const mateOf = async (group: string, sessionId: string): Promise<Caller> => {
     await crew.mates.send(group, "Hello.");
     await expect.poll(() => crew.mates.agentOf(group)?.tabId ?? "").not.toBe("");
@@ -152,7 +152,7 @@ async function world(over: Partial<CrewPartsOptions> = {}, risk: object | null =
       writeFileSync(file(list), text);
     },
     history: (): TaskEvent[] => files.history(folder),
-    /** The Owner's message to the first mate, by its id. */
+    /** The Owner's message to the Group Leader, by its id. */
     message: (text: string): string => `message:${crew.mates.messages.add(GROUP, text, now()).id}`,
     /** A line the Owner approved in a message. */
     approved(text: string, scope = "group"): Promise<string> {
@@ -198,7 +198,7 @@ describe("a merge under a standing direction", () => {
     expect(at.landed).toHaveLength(1);
   });
 
-  it("is on the first mate's next note, once, and stays there when the note is shown again", async () => {
+  it("is on the Group Leader's next note, once, and stays there when the note is shown again", async () => {
     const at = await world();
     await at.merge(await at.approved(DOCS));
     const ask = await at.emit({ title: "Which colour?", body: "<p>One of two.</p>", actions: [{ id: "red", label: "Red", default: true }, { id: "blue", label: "Blue" }] });
@@ -230,7 +230,7 @@ describe("a merge under a standing direction", () => {
     const note = await at.emit({ title: "The guide is up to date", body: "<p>It is in.</p>" }, next);
     if (note.status !== "shown") throw new Error(JSON.stringify(note));
     expect(await at.body(note.cardId)).toContain("Merged without asking");
-    // The one that ended is no first mate any more, and the next one is.
+    // The one that ended is no Group Leader any more, and the next one is.
     expect(await at.merge(id, {}, at.mate)).toMatch(/^REFUSED/);
     expect(await at.merge(id, {}, next)).toMatch(/^REFUSED Nothing was merged\. QUIZ-1 .* is closed\./);
   });
@@ -302,7 +302,7 @@ describe("a merge under a standing direction", () => {
       expect(await at.merge(moved)).toMatch(/^Merged/);
     });
 
-    it("and not one whose words the first mate has changed since, there again by hand", async () => {
+    it("and not one whose words the Group Leader has changed since, there again by hand", async () => {
       const at = await world();
       const id = await at.approved(DOCS);
       const before = readFileSync(at.file(), "utf8");
@@ -509,7 +509,7 @@ describe("a merge under a standing direction", () => {
     untouched(at);
   });
 
-  it("is a first mate's own, for its own group", async () => {
+  it("is a Group Leader's own, for its own group", async () => {
     const at = await world();
     const id = await at.approved(DOCS);
     expect(await at.merge(id, {}, at.crewTab)).toMatch(/^REFUSED Nothing was changed\. Tasks are the first mate's/);
@@ -528,7 +528,7 @@ describe("a merge under a standing direction", () => {
     expect(readFileSync(join(at.state, "messages", `${at.folder}.json`), "utf8")).toContain("under a standing direction");
   });
 
-  it("that has to wait is told to the first mate when it is over, and is on its next note only then", async () => {
+  it("that has to wait is told to the Group Leader when it is over, and is on its next note only then", async () => {
     let may = false;
     const at = await world({ landWaitMs: 50, beforeMerge: () => Promise.resolve(may ? { ok: true } : { ok: false, waits: true, reason: "The disk is away." }) });
     expect(await at.merge(await at.approved(DOCS))).toContain("is on its way and waits: The disk is away. You hear when it is over.");

@@ -7,17 +7,17 @@ kind: reference
 
 # Crew's own sessions
 
-Crew's own sessions are one of the two ways your crew can work. [The first mate](first-mate.md#terminals-or-crews-own-sessions)
+Crew's own sessions are one of the two ways your crew can work. [The Group Leader](group-leader.md#terminals-or-crews-own-sessions)
 says how to switch to them. This page holds for that way alone; with Pomade's terminals, none of it is there.
 
-You ask for work through a group's first mate. The command `pomade-crew` is refused in every terminal, but your other agents
+You ask for work through a group's leader. The command `pomade-crew` is refused in every terminal, but your other agents
 can still put up [cards](cards-for-agents.md).
 
 ## Sign the crew in
 
-All first mates and crewmates work on one Claude account. Until you sign in, the crew waits.
+All Group Leaders and crewmates work on one Claude account. Until you sign in, the crew waits.
 
-1. Open **Crew settings**, the gear at the top of Crew's panel or of the first mate's screen. Under **The crew’s sign-in** press **Sign in**.
+1. Open **Crew settings**, the gear at the top of Crew's panel or of the Group Leader's screen. Under **The crew’s sign-in** press **Sign in**.
 2. Press **Open the page** and sign in on Claude's page. It ends with a code.
 3. Copy the code, paste it into **Code** and press **Sign in**.
 
@@ -33,15 +33,15 @@ or fully used. If the code is not taken, press **Get a new code**: a code works 
 
 ## Read a session and write to it
 
-The wheel in the middle of the first mate's screen opens the first mate's session. **Open session**, on a crewmate's task or on a card, opens the one behind it.
+The wheel in the middle of the Group Leader's screen opens the Group Leader's session. **Open session**, on a crewmate's task or on a card, opens the one behind it.
 You see what the agent says and does, line by line.
 
 - **Write in the box** and press Enter. Shift+Enter makes a new line. A crewmate hears you at its next step; until then your line is marked **queued**.
-  So does a first mate that is in the middle of something, and there **Cancel** stands beside the mark: the first mate never gets that message, and your
-  words go back into the box if it is empty. Files that went with it have to be added again. If the first mate has heard it by then, it stays, and Crew says so.
+  So does a Group Leader that is in the middle of something, and there **Cancel** stands beside the mark: the Group Leader never gets that message, and your
+  words go back into the box if it is empty. Files that went with it have to be added again. If the Group Leader has heard it by then, it stays, and Crew says so.
 - **Add files** with the paper clip, by pasting, or by dropping them on the session: up to 25 MB in one message. A crewmate can
-  open any of them. A first mate reads only text files: up to four in a message, the first 24,000 characters of each.
-- **Stop**, or Ctrl+C, ends a crewmate's turn, and the crewmate stays ready for your words. A first mate's session has no such button. To keep a crewmate from
+  open any of them. A Group Leader reads only text files: up to four in a message, the first 24,000 characters of each.
+- **Stop**, or Ctrl+C, ends a crewmate's turn, and the crewmate stays ready for your words. A Group Leader's session has no such button. To keep a crewmate from
   going on, use [Pause or Stop on its task](crewmates.md#pause-stop-and-continue).
 - **Show earlier** brings older lines, **New lines** goes to the end, and Cmd+F finds words.
 
@@ -87,28 +87,28 @@ together. You can ask for one, or leave the choice to the crewmate.
 
 ## Your general instructions
 
-**Your general instructions**, in the settings under **What the crew reads**, is on until you turn it off. It covers the first mates and crewmates of all groups.
+**Your general instructions**, in the settings under **What the crew reads**, is on until you turn it off. It covers the Group Leaders and crewmates of all groups.
 
 - **On:** the crew works by the `CLAUDE.md` of your workspace with all it imports, and by any `CLAUDE.md` in a folder above the project.
 - **Off:** those are left out. The crew still reads its own file `Agents/Crew-agent/CLAUDE.md` with its imports, the group's document, your standing
   directions and its runbooks. A crewmate also reads its project's `CLAUDE.md`, or the project's file for crewmates.
 
-A change holds for crewmates that start after it. A first mate is told at its next turn, but the old text leaves its conversation only when that is
-summed up, or with [Start fresh](first-mate.md#one-long-conversation-and-starting-fresh).
+A change holds for crewmates that start after it. A Group Leader is told at its next turn, but the old text leaves its conversation only when that is
+summed up, or with [Start fresh](group-leader.md#one-long-conversation-and-starting-fresh).
 
 **A project's file for crewmates:** write `.crew/roles/crewmate.md` in a project, and crewmates there read it in place of the project's `CLAUDE.md`. A
 line such as `@CLAUDE.md` or `@docs/testing.md` brings another file in. While the file is empty, they read `CLAUDE.md`.
 
-To give the crew only some of your rules, turn the switch off, attach the file with them in the first mate's session, and ask it to make standing directions from it.
+To give the crew only some of your rules, turn the switch off, attach the file with them in the Group Leader's session, and ask it to make standing directions from it.
 
 ## Runbooks
 
 A runbook is guidance the crew follows for one kind of work, such as testing. Press **Runbooks** at the top of the settings. Your choice holds for all groups.
 
-- **Built in:** turn each on or off. **Heartbeat**, off at first, has the first mate look over work that waits with nothing to bring it up, or after 55 quiet minutes.
+- **Built in:** turn each on or off. **Heartbeat**, off at first, has the Group Leader look over work that waits with nothing to bring it up, or after 55 quiet minutes.
 - **Not in Crew yet:** these cannot be turned on. Point at the switch to read why.
-- **Yours:** the runbooks you add or make with a first mate.
-- **Make your own:** ask a first mate, for example "Copy Testing rules and always test on a phone". The copy is off until you turn it on, which turns the
+- **Yours:** the runbooks you add or make with a Group Leader.
+- **Make your own:** ask a Group Leader, for example "Copy Testing rules and always test on a phone". The copy is off until you turn it on, which turns the
   built-in one off. **Open folder** shows the files of your runbooks.
 
 **View** opens a runbook's text. A change reaches crewmates that start after it.

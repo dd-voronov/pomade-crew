@@ -97,7 +97,7 @@ describe("what is inside a session", () => {
 
   it("is read of the engine for the session asked for, and asks its agent nothing", async () => {
     const { call, asked: requests } = stand(undefined, sessions);
-    expect(await call(SESSION_METHODS.inside, { groupId: "g-quiz", lane: "firstmate", past: "s-old" })).toMatchObject({ status: "ok", opening: { parts: [{ title: "What a first mate does", text: "Plan." }] } });
+    expect(await call(SESSION_METHODS.inside, { groupId: "g-quiz", lane: "firstmate", past: "s-old" })).toMatchObject({ status: "ok", opening: { parts: [{ title: "What a Group Leader does", text: "Plan." }] } });
     expect(requests).toEqual([]);
     expect(await call(SESSION_METHODS.inside, KEY)).toMatchObject({ status: "ok", opening: { parts: [{ title: "What a crewmate does" }] } });
     expect(requests.map(([request]) => request)).toEqual(["inf:tasks:detail", "inf:repos:list"]);
@@ -106,7 +106,7 @@ describe("what is inside a session", () => {
   });
 });
 
-describe("a first mate's session", () => {
+describe("a Group Leader's session", () => {
   const LINES = { earlier: 0, lines: [{ kind: "said", id: "l", at: 1, text: "Planned." }], revision: "r1" };
   const sessions: EngineSessions = {
     ...NO_SESSIONS,
@@ -173,7 +173,7 @@ describe("a first mate's session", () => {
     expect(await call("mates.fresh", { groupId: "g-quiz" })).toEqual({ status: "done" });
     expect(ended).toEqual([["g-quiz", expect.any(Number)]]);
     expect(ended[0]?.[1]).toBeGreaterThanOrEqual(pressed);
-    // Every window that shows this first mate reads it again.
+    // Every window that shows this Group Leader reads it again.
     expect(publish).toHaveBeenCalledWith(MATES_CHANGED, {});
     const busy = { ...sessions, mate: { ...sessions.mate, fresh: () => Promise.resolve(false) } };
     expect(await stand(undefined, busy).call("mates.fresh", { groupId: "g-quiz" })).toMatchObject({ status: "refused" });

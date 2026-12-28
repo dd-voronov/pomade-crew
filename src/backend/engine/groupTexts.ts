@@ -1,4 +1,4 @@
-// What the agents of a group read of its `GROUP.md`: the first mate as a section of its context, a crewmate in its
+// What the agents of a group read of its `GROUP.md`: the Group Leader as a section of its context, a crewmate in its
 // brief. The file is read each time the engine serves one, so an edit is in the next.
 
 import { join } from "node:path";
@@ -7,10 +7,10 @@ import type { EngineGivenPiece, EngineSpecialist, EngineSpecialists, EngineTexts
 import { GROUP_DOCUMENT_BUTTON } from "../../mates/groupChange.ts";
 import type { GroupDocuments } from "../groupDocuments.ts";
 
-/** The first mate reads the document again after each fold and each edit, so a long one costs often. */
+/** The Group Leader reads the document again after each fold and each edit, so a long one costs often. */
 export const DOCUMENT_MAX = 24_000;
 
-const FOR_FIRSTMATE =
+const FOR_GROUP_LEADER =
   `GROUP.md, the document of the group you run: what it is for, its projects, how they depend on each other, what is agreed for all of them. Every crewmate finds it in its brief. It is the captain's: never have it edited on your own. To change it, put up a card that shows each change in a <figure data-inf-wording>: <blockquote data-inf-before> with the wording in force, copied exactly, or none when the passage is new, and <blockquote data-inf-after> with the new one, plain text in both. Give the action that says yes the id ${GROUP_DOCUMENT_BUTTON} and no effect: when the captain presses it, the app writes what the card shows and tells you. This document replaces every earlier copy, also one a summary quotes.`;
 const withProjects = ({ name, projects }: OtherGroup): string => (projects.length > 0 ? `${name} (projects: ${projects.join(", ")})` : name);
 const PASSED_ON = "This holds for what the captain tells you directly. A message that passed_on lists goes back with send_back_request instead.";
@@ -44,19 +44,25 @@ export function documentPieces(text: string, file: string): EngineGivenPiece[] {
 /** Another top-level group, by its name and those of its projects. */
 export type OtherGroup = { name: string; projects: readonly string[] };
 
+/** The agents' texts call it the first mate, and its screens do not. */
+const calledOnScreens = (group: string | undefined, hasFirstMate: boolean): string =>
+  `On the captain's screens you are the Group Leader of ${group === undefined ? "your group" : `the group "${group}"`}. Call yourself so to the captain, on cards and in your answers, never the first mate.${hasFirstMate ? " The First Mate there is another agent: the workspace's one, above all groups, which brings you some of the captain's messages." : ""}`;
+
 export type GroupTextsOptions = {
   workspace: string;
   documents: Pick<GroupDocuments, "read">;
   groupId: string;
+  /** The group's name; undefined when Pomade does not have it now. */
+  name: () => string | undefined;
   others: () => readonly OtherGroup[];
-  /** Those the first mate may start; absent, none. */
+  /** Those the Group Leader may start; absent, none. */
   specialists?: Pick<EngineSpecialists, "list">;
   /** With the workspace's First Mate: whether it takes messages, and the ids of those it brought this group that are open. */
   passed?: { isOn: boolean; ids: () => readonly string[] };
   say: (words: string) => void;
 };
 
-export function groupTexts({ workspace, documents, groupId, others, specialists, passed, say }: GroupTextsOptions): EngineTexts {
+export function groupTexts({ workspace, documents, groupId, name, others, specialists, passed, say }: GroupTextsOptions): EngineTexts {
   let unread = "";
   const document = (): EngineGivenPiece[] | undefined => {
     try {
@@ -87,5 +93,5 @@ export function groupTexts({ workspace, documents, groupId, others, specialists,
     const ids = passed?.ids() ?? [];
     return ids.length > 0 ? { passed_on: [{ from: { kind: "groups" }, text: passedOn(ids) }] } : {};
   };
-  return { firstmate: () => ({ group_document: under(FOR_FIRSTMATE), other_groups: elsewhere(), specialists: roles(), ...brought() }), crewmate: () => under(FOR_CREWMATE) };
+  return { firstmate: () => ({ your_name: [{ from: { kind: "frame" }, text: calledOnScreens(name(), passed?.isOn ?? false) }], group_document: under(FOR_GROUP_LEADER), other_groups: elsewhere(), specialists: roles(), ...brought() }), crewmate: () => under(FOR_CREWMATE) };
 }

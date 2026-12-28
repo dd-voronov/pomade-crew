@@ -1,14 +1,14 @@
 ---
-doc: docs/modules/first-mate.md
+doc: docs/modules/group-leader.md
 audience: engineers, product
-holds: the session of a group's first mate — when it starts and comes back, what it reads at every turn, what wakes it, how its conversation folds, starts fresh and stays to read, the Owner's messages, who may call what, the settings it changes, the projects it prepares, the cards it puts up and the change of GROUP.md, the API, tests and known limits
+holds: the session of a group's leader — when it starts and comes back, what it reads at every turn, what wakes it, how its conversation folds, starts fresh and stays to read, the Owner's messages, who may call what, the settings it changes, the projects it prepares, the cards it puts up and the change of GROUP.md, the API, tests and known limits
 kind: reference
 ---
 
-# A group's first mate
+# A group's leader
 
-Each top-level group has one **first mate**: an agent session of the group's own, which splits what the Owner asks for,
-starts and steers the crewmates and answers for them. The Owner writes to it on its [screen](first-mate-screen.md). The code
+Each top-level group has one **Group Leader**: an agent session of the group's own, which splits what the Owner asks for,
+starts and steers the crewmates and answers for them. The Owner writes to it on its [screen](group-leader-screen.md). The code
 is `src/backend/mates/`, and what the screen shares with it `src/mates/`.
 
 ## Its session
@@ -20,12 +20,12 @@ is `src/backend/mates/`, and what the screen shares with it `src/mates/`.
   strip (`agentTabs.launch` with `groupId`). Its agent, model and effort are those the settings give a crewmate of level
   Normal. `place()` in `mates.ts` is the one place that says how such a session is launched and resumed.
 - **It is no crewmate:** no task, no `crewmate` mark, no times.
-- **A new run of Pomade** sends it nothing before the Owner has acted in the group: written to the first mate or to a
-  crewmate, answered or commented on a card of the first mate's, or pressed Pause, Stop or Continue. What waited then goes too.
+- **A new run of Pomade** sends it nothing before the Owner has acted in the group: written to the Group Leader or to a
+  crewmate, answered or commented on a card of the Group Leader's, or pressed Pause, Stop or Continue. What waited then goes too.
 
 What Crew keeps of it, such as the session and what waits for it, is on this Mac: `first-mates/<group's id>.json` in the app's state folder.
 
-Its tab is titled `First mate · <group>`, by its session's name ([tasks](tasks.md), "The tab's title").
+Its tab is titled `Group Leader · <group>`, by its session's name ([tasks](tasks.md), "The tab's title").
 
 ## What it reads
 
@@ -52,7 +52,7 @@ A conversation has them whole at its start and after a fold, and then only what 
 | | |
 |---|---|
 | goes at once, also in the middle of a turn | the Owner's message; their answer on its card, or words under it |
-| wakes it when it is idle | a crewmate's report or question that is the first mate's turn ([tasks](tasks.md), who is told of a report); a crewmate that stopped without a report; a start that did not come about |
+| wakes it when it is idle | a crewmate's report or question that is the Group Leader's turn ([tasks](tasks.md), who is told of a report); a crewmate that stopped without a report; a start that did not come about |
 | waits for its next turn | a merge or a close, a project that moved to another group, the Owner's words to a crewmate |
 
 News is gathered for 3 seconds, so what comes together is one turn. It opens no session that has ended.
@@ -89,24 +89,24 @@ Claude Code takes 10,000 characters of a hook. A GROUP.md that does not fit is n
 launch and resume. What else the file holds stays, and a file that is no JSON is left alone. The file also turns off
 summaries written ahead of a fold (`precomputeCompactionEnabled`), which are not known to take the instructions. It names no path of one
 Mac, because the folder travels with the workspace. Outside a terminal of Pomade's the hooks do nothing, and the backend answers
-only in the tab of the group's first mate, so another session in the folder gets nothing.
+only in the tab of the group's leader, so another session in the folder gets nothing.
 
 ## Start fresh
 
-The Owner's press in the menu beside the first mate's name (`mates.fresh`). It needs a conversation, and is refused in the middle of a turn.
+The Owner's press in the menu beside the Group Leader's name (`mates.fresh`). It needs a conversation, and is refused in the middle of a turn.
 The conversation ends there and then and goes on [the shelf](crew-switch.md#the-shelf), and the next message begins another. That one
 has its instructions and the facts, and nothing of the old conversation. The crew goes on; its reports wait for that message.
 
 **What was over is not told.** Of the time before, the new one gets the open tasks, the open cards and the Owner's messages nobody
 answered, each with what happened on it: the Owner's answers, clicks and words count only on a task that is still open. A
 closed task, a card that was read or answered, and news that only says what was done are left out. The standing directions stay: what the Owner had the
-old one remember for good is there. In [own sessions](crew-switch.md#what-the-next-first-mate-is-told) the engine keeps the same rule.
+old one remember for good is there. In [own sessions](crew-switch.md#what-the-next-group-leader-is-told) the engine keeps the same rule.
 
 ## Past conversations
 
 `conversations.ts` writes each conversation that ended, by Start fresh, by `/clear` or by [the switch](crew-switch.md), as Markdown to
-`Apps/pomade-crew/groups/<group's id>/conversations/`: what the Owner, the first mate and Crew said, with the times, and at the end
-its summary once that is made. The facts of each turn and the first mate's own work are left out. It is a file of the workspace because
+`Apps/pomade-crew/groups/<group's id>/conversations/`: what the Owner, the Group Leader and Crew said, with the times, and at the end
+its summary once that is made. The facts of each turn and the Group Leader's own work are left out. It is a file of the workspace because
 an agent deletes its transcripts after a while and has them on one Mac. The Agents app tells where a terminal's transcript is
 (`sessions.get`); without that app the conversation is written down once it answers. Both ways of working write there, and both list all.
 
@@ -118,10 +118,10 @@ again. Its past conversations have no summary; they are read from Codex's transc
 ## The Owner's messages
 
 Each has an id, in `Apps/pomade-crew/groups/<group's id>/messages.jsonl`. `message:<id>` is a source for a
-[standing direction](directions.md) and for the words that close a task. What is typed straight into the first mate's
+[standing direction](directions.md) and for the words that close a task. What is typed straight into the Group Leader's
 terminal cannot be told from other input: it has no id and proves nothing.
 
-**The last words** of the first mate stand beside the message box once its turn has ended. Crew asks the Agents app for them (`sessions.lastMessage`); without that app the
+**The last words** of the Group Leader stand beside the message box once its turn has ended. Crew asks the Agents app for them (`sessions.lastMessage`); without that app the
 line stays away, and its terminal has them.
 
 ## Who may call what
@@ -130,14 +130,14 @@ line stays away, and its terminal has them.
 
 | Caller | May |
 |---|---|
-| a group's first mate | act on its own group's tasks, cards and directions. It names the project of new work (`--project`), and for `--captain-words` and `--confirm` where the Owner said so (`--from message:<id>` or a card they answered), which is looked up. It alone merges under a [standing direction](directions.md), changes settings by command and prepares new projects |
+| a group's leader | act on its own group's tasks, cards and directions. It names the project of new work (`--project`), and for `--captain-words` and `--confirm` where the Owner said so (`--from message:<id>` or a card they answered), which is looked up. It alone merges under a [standing direction](directions.md), changes settings by command and prepares new projects |
 | a crewmate | report on its own task and file follow-ups. It starts, changes, closes and steers nothing |
 | the Owner's own agents, and the Owner in a terminal | act on any task, as [tasks](tasks.md) says; change the directions of the group their project is in |
 
 ## Settings
 
 `pomade-crew settings` shows the group's projects with their access, rigor and delivery, and the model of each level.
-`settings project` and `settings models` change them, for a first mate alone, in its own group and only with `--from`: the
+`settings project` and `settings models` change them, for a Group Leader alone, in its own group and only with `--from`: the
 message or card where the Owner asked for it, looked up as for `--captain-words` (`src/backend/mateSettings.ts`). An idea of its own goes on a card first.
 
 | Setting | Kept in |
@@ -150,44 +150,44 @@ A model has to be one that Crew's Settings offer.
 
 ## A new project
 
-`pomade-crew project create` (a new folder) and `project add` (one that is there) prepare a project of the first mate's own group, with
+`pomade-crew project create` (a new folder) and `project add` (one that is there) prepare a project of the Group Leader's own group, with
 `--name`, `--folder` from the workspace and `--why`. A new folder gets a git repository unless `--no-git` says otherwise, an existing one
 only with `--git`. The command creates nothing: it checks all it can at once, refuses in words that say what to do, and else Crew
-puts up a card of its own words in the first mate's name. The reason on it is marked as the first mate's. **Create project** (or
+puts up a card of its own words in the Group Leader's name. The reason on it is marked as the Group Leader's. **Create project** (or
 **Add project**) creates exactly what the card shows, with `project.create` of Pomade; **Not now** creates nothing. The
 Owner's word in chat is not enough. One folder is asked for on one card at a time.
 
 **What the press creates** is in the app's machine-local state, `new-projects/<card>.json`, by the card's id and version with a mark of all it showed
 (`src/backend/newProjects.ts`), never read from the card. So a card that was changed in its file, or one Crew did not put
 up, creates nothing and says so. No agent's card may have the button `crew-creates-project`, and no agent revises Crew's
-card; the first mate can take it back with `pomade-crew-card close`.
+card; the Group Leader can take it back with `pomade-crew-card close`.
 
 | Step | On a stop there |
 |---|---|
 | `offered`: the card asks | nothing is lost |
 | `pressed`: the press is noted, before the card takes it | the card asks on when it did not take it |
 | `calling`: Pomade is asked | Crew looks in the group for a project of that name and folder; it asks Pomade only when there is none |
-| `made`: the project is there | the first mate is told |
+| `made`: the project is there | the Group Leader is told |
 | `refused`: Pomade said no | the card asks again |
 
 After an answer that did not come, Crew writes under the card that it does not know yet, and looks again every 10 seconds and when
-Pomade is back. **When Pomade refuses,** its reason stands under the card, which can be answered again, and the first mate is told.
+Pomade is back. **When Pomade refuses,** its reason stands under the card, which can be answered again, and the Group Leader is told.
 **When the project is there,** Crew writes so under the card, with what is wrong with its git repository if it could not be made, and
-tells the first mate its id and whether the crew may work there: open with git, read-only without
+tells the Group Leader its id and whether the crew may work there: open with git, read-only without
 ([groups](groups.md), "What the crew may do in a project").
 
 ## Its cards
 
-They belong to the group and stay the first mate's own from one session to the next. They stand on its screen beside the
+They belong to the group and stay the Group Leader's own from one session to the next. They stand on its screen beside the
 crew's and count in its row's number. A merge or a discard is chosen on the crewmate's card, never on one of these.
 
 **Merged without asking:** its next note has a list of what it merged under a standing direction since the last
 ([directions](directions.md), "Merging under a direction"). Crew writes it.
 
-**GROUP.md** changes by the Owner's yes alone. The first mate shows the wording in force and the proposed one in
+**GROUP.md** changes by the Owner's yes alone. The Group Leader shows the wording in force and the proposed one in
 `<figure data-inf-wording>`, with an action `change-group-document`. On that press Crew writes what the card shows
-(`src/mates/groupChange.ts`) and tells the first mate. A card whose wording in force is not in the document is refused;
-when the document changed after the card went up, nothing is written and the first mate is told.
+(`src/mates/groupChange.ts`) and tells the Group Leader. A card whose wording in force is not in the document is refused;
+when the document changed after the card went up, nothing is written and the Group Leader is told.
 
 ## The API
 
@@ -196,11 +196,11 @@ Types in `src/mates/api.ts`; the handlers in `mateService.ts`. They answer Crew 
 
 | Method | Does |
 |---|---|
-| `mates.read` | what the first mate does, its tab, and the last exchange with every message that still waits |
+| `mates.read` | what the Group Leader does, its tab, and the last exchange with every message that still waits |
 | `mates.send` | the Owner's message |
 | `mates.fresh` | ends the conversation, or says why not |
 | `mates.past` | the past conversations: the file of each, when it began and ended, and the Owner's first message in it |
-| `mates.fold` | what a conversation that folds is given to read, for `pomade-crew-fold`; blank in a tab that is no first mate's |
+| `mates.fold` | what a conversation that folds is given to read, for `pomade-crew-fold`; blank in a tab that is no Group Leader's |
 
 The event `mates.changed` says that something of this may have changed.
 
@@ -214,7 +214,7 @@ The event `mates.changed` says that something of this may have changed.
 - `e2e/new-projects.spec.ts`: a new project and a folder that was there, from the command over the card to a crewmate; Not now, a name that
   was taken meanwhile, a changed and an imitated card, two presses with a stop.
 - `e2e/merge-by-direction.spec.ts`: a folder without git opened because the Owner asked for it in chat.
-- `e2e/first-mate-session.spec.ts`: one request over two projects, split, delivered and reported back as cards; a restart;
+- `e2e/group-leader-session.spec.ts`: one request over two projects, split, delivered and reported back as cards; a restart;
   the Owner's words to a crewmate, GROUP.md, a message that waits; Start fresh, with the old conversation read and nothing of it in the new one. A stand-in plays the agent.
 
 ## Known limits
@@ -226,6 +226,6 @@ The event `mates.changed` says that something of this may have changed.
 - When the backend cannot be reached at a fold, the instructions for the summary are given all the same, in any session of a Pomade
   terminal in that folder; GROUP.md is not read again, and the next turn brings only what changed.
 - After `/clear` in its terminal it has its instructions and facts again with the next text from Crew, not before. After
-  `/resume` of another conversation it is no longer the first mate; the next message opens the right one.
-- An agent whose profile has Full autonomy off cannot be a first mate; the screen says so.
+  `/resume` of another conversation it is no longer the Group Leader; the next message opens the right one.
+- An agent whose profile has Full autonomy off cannot be a Group Leader; the screen says so.
 - The session is one Mac's. On another the first message begins a new one there.

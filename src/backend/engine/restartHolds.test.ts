@@ -111,7 +111,7 @@ describe("what the Owner paused or stopped", () => {
     expect(as(hold)).toEqual(["stopped", "stopped", undefined]);
   });
 
-  it("takes in what the first mate files in its last turn, until the first mate goes on", () => {
+  it("takes in what the Group Leader files in its last turn, until the Group Leader goes on", () => {
     const { hold } = atWork(["firstmate", "t-1"]);
     hold.halt("paused");
     expect(hold.heldAs?.("t-2")).toBe("paused");

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { LEFT_OUT } from "../../engine/leftOut.ts";
 import { RUNBOOK_METHODS, type RunbookLists } from "../../engine/runbooks.ts";
-import { catalogEntry, RUNBOOK_CATALOG } from "../../process/runbooks/catalog.ts";
+import { RUNBOOK_CATALOG } from "../../process/runbooks/catalog.ts";
 import { crewRunbooks, RUNBOOKS_FILE } from "./runbooks.ts";
 
 const OWN_RUNBOOKS = "Agents/Crew-agent/runbooks";
@@ -54,7 +54,7 @@ it("lists the built-in ones with their switches, and apart those that are not in
   const { builtIn, notYet, own } = await world().lists();
   expect(builtIn).toHaveLength(12);
   expect(builtIn.filter(({ on }) => on).map(({ id }) => id)).toEqual(["sequences", "delivery", "testing", "care", "naming", "programs", "casual-projects", "outside-work-items"]);
-  expect(builtIn[0]).toEqual({ id: "sequences", name: "Common workflows", description: catalogEntry("sequences")?.description, on: true });
+  expect(builtIn[0]).toEqual({ id: "sequences", name: "Common workflows", description: "How the Group Leader approaches planning, building, fixing and research.", on: true });
   expect(notYet.map(({ id }) => id)).toEqual(["lessons", "batches", "computer-cleanup", "bring-secrets", "from-firstmate", "feedback"]);
   expect(notYet.find(({ id }) => id === "batches")).toMatchObject({ locked: "Left for a later version.", hasText: true });
   expect(own).toEqual([]);
@@ -110,7 +110,9 @@ it("gives each text that Crew has as one page, with no mark of the engine's own"
     const text = readFileSync(join(workspace, path), "utf8");
     expect(text.startsWith(`# ${name}\n\n`), id).toBe(true);
     expect(text, id).not.toMatch(/\{\{tool:/);
-    // When the first mate reads its part is told to it alone, from the file itself.
+    // The texts are the agents' own, and the page says once whom they mean.
+    expect(text.includes("In them the Group Leader is called the first mate"), id).toBe(/first mate/i.test(text));
+    // When the Group Leader reads its part is told to it alone, from the file itself.
     const { firstmateWhen } = JSON.parse(readFileSync(join(BUILT_IN, id, "runbook.json"), "utf8")) as { firstmateWhen?: string };
     if (firstmateWhen !== undefined) expect(text, id).not.toContain(firstmateWhen);
     expect(text.length, id).toBeGreaterThan(400);

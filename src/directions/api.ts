@@ -16,16 +16,16 @@ export const DIRECTION_METHODS = {
   edit: "directions.edit",
   /** `MoveRequest` → `EditedAnswer`: the Owner puts a line into the other list, which approves it. */
   move: "directions.move",
-  /** `ChangeRequest` → `CrewmateAnswer`: the first mate adds, replaces or removes a line. */
+  /** `ChangeRequest` → `CrewmateAnswer`: the Group Leader adds, replaces or removes a line. */
   change: "directions.change",
-  /** `{ caller }` → `ServedAnswer`: the first mate reads the lines, and those it is not to suggest again. */
+  /** `{ caller }` → `ServedAnswer`: the Group Leader reads the lines, and those it is not to suggest again. */
   read: "directions.read",
 } as const;
 
 /** Published when a line of any list may have changed, by Crew or by hand; the payload is `{}`. */
 export const DIRECTIONS_CHANGED = "directions.changed";
 
-/** Whom a line reaches; the first mate reads every one. */
+/** Whom a line reaches; the Group Leader reads every one. */
 export type Reach =
   /** Every crewmate, whatever its group. */
   | { to: "everywhere" }
@@ -44,7 +44,7 @@ export type Direction = {
   list: "everywhere" | "group";
   /** Nobody has approved it yet: guidance, and no permission. */
   isNew: boolean;
-  /** Of a new line: who suggested it, "the first mate" or "the crewmate of QUIZ-3", and why. */
+  /** Of a new line: who suggested it, "the Group Leader" or "the crewmate of QUIZ-3", and why. */
   suggestedBy?: string;
   why?: string;
 };
@@ -65,7 +65,7 @@ export type ReviewedAnswer =
 
 /** `seen`: the ids of all the lines the Owner had before them. By them a line that was changed by hand meanwhile is found. */
 export type EditRequest = DirectionRequest & { text: string; seen: string[] };
-/** Only a line for a whole group or for every group moves; one for a project or the first mate alone is refused. */
+/** Only a line for a whole group or for every group moves; one for a project or the Group Leader alone is refused. */
 export type MoveRequest = DirectionRequest & { to: Direction["list"]; seen: string[] };
 /** `refused` is a sentence for the Owner. */
 export type EditedAnswer =
@@ -86,7 +86,7 @@ export type ChangeRequest = { caller: Caller; params: DirectionChange };
 /**
  * Where the Owner's own words for a line were heard, by Crew's record; `window` is the Owner's hand in the list on
  * Crew's screen: Keep, an edit or a move. An
- * engine's first mate also hears them in the message of its `turn`, in a task's `crewmate-tab`, and in the Owner's
+ * engine's Group Leader also hears them in the message of its `turn`, in a task's `crewmate-tab`, and in the Owner's
  * `standing` reply on a task.
  */
 export type Heard = { from: "card"; card: string } | { from: "message"; message: string } | { from: "window" } | { from: "turn" } | { from: "crewmate-tab" | "standing"; task: string };

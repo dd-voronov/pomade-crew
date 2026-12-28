@@ -12,7 +12,7 @@ import type { CrewmateAnswer } from "../tasks/api.ts";
 import { closedToOthers } from "./closedToOthers.ts";
 import { directionEdits } from "./directionEdits.ts";
 import { type DirectionLists, type ListedLine, listPathOf, shownLine } from "./directionLists.ts";
-import type { FirstMateDirections } from "./firstMateDirections.ts";
+import type { GroupLeaderDirections } from "./groupLeaderDirections.ts";
 import { asJson, callerOf, invalid, neededText, type Params, paramsOf, textOf } from "./params.ts";
 
 export type OwnersDirectionsOptions = {
@@ -22,7 +22,7 @@ export type OwnersDirectionsOptions = {
   changed: () => void;
 };
 export type DirectionServiceOptions = OwnersDirectionsOptions & {
-  firstMate: FirstMateDirections;
+  groupLeader: GroupLeaderDirections;
   /** Pomade's agent tabs. */
   tabs: () => Promise<readonly AgentTabInfo[]>;
 };
@@ -96,16 +96,16 @@ export function ownersDirections({ lists, group, changed }: OwnersDirectionsOpti
   );
 }
 
-/** Those, and what a first mate in a terminal calls. */
-export function directionService({ firstMate, tabs, ...owners }: DirectionServiceOptions): Record<string, ApiHandler> {
+/** Those, and what a Group Leader in a terminal calls. */
+export function directionService({ groupLeader, tabs, ...owners }: DirectionServiceOptions): Record<string, ApiHandler> {
   const caller = (params: Params) => callerOf(params) ?? invalid("caller is missing.");
   const mates = closedToOthers(
     {
       [DIRECTION_METHODS.change]: async (raw) => {
         const params = paramsOf(raw);
-        return answer(await firstMate.change(caller(params), changeIn(params.params), await tabs()));
+        return answer(await groupLeader.change(caller(params), changeIn(params.params), await tabs()));
       },
-      [DIRECTION_METHODS.read]: async (raw) => answer(await firstMate.read(caller(paramsOf(raw)), await tabs())),
+      [DIRECTION_METHODS.read]: async (raw) => answer(await groupLeader.read(caller(paramsOf(raw)), await tabs())),
     },
     [],
   );

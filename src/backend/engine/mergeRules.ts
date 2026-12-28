@@ -1,4 +1,4 @@
-// The rules of a merge that nobody pressed, for one group's engine: the project merges automatically, or the first mate
+// The rules of a merge that nobody pressed, for one group's engine: the project merges automatically, or the Group Leader
 // merges, or the Owner chose what the group merges into main without them. Their standing directions may take it back to them, and lists that cannot be read take back every one.
 // Code reads the words (`src/directions/ratings.ts`), and what it cannot read asks.
 
@@ -9,7 +9,7 @@ import { asksFirst, ratingNames, type Ratings, ratingsIn, READABLE_RATINGS, spea
 import { shownId } from "../../directions/texts.ts";
 import type { GroupDirections, NamedLine } from "./directions.ts";
 
-/** Whether the line is about work in the project at `path`. One for the first mate alone counts when it speaks of merges. */
+/** Whether the line is about work in the project at `path`. One for the Group Leader alone counts when it speaks of merges. */
 const concerns = ({ direction: { reach, text } }: NamedLine, path: string): boolean =>
   reach.to === "everywhere" || reach.to === "group" || (reach.to === "project" ? reach.path === path && path !== "" : speaksOfMerges(text));
 

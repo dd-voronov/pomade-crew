@@ -1,4 +1,4 @@
-// The popups of a first mate's screen, as Pomade holds them (`popups.*`): which one is Crew's own, and what the Owner's
+// The popups of a Group Leader's screen, as Pomade holds them (`popups.*`): which one is Crew's own, and what the Owner's
 // next step in them is. Pomade keeps which are open, what is beside each and how the two share the room. No screen here.
 
 import { type PopupItem, type PopupMain, type PopupsState, type PopupView, samePopup } from "pomade-kit/protocol";

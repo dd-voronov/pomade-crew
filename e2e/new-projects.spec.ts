@@ -1,4 +1,4 @@
-// A first mate asks for a project and the Owner confirms it on Crew's card. The backend, the commands and git are real; the
+// A Group Leader asks for a project and the Owner confirms it on Crew's card. The backend, the commands and git are real; the
 // stand-in Pomade makes the project.
 
 import { existsSync } from "node:fs";
@@ -9,7 +9,7 @@ import { expect, type Locator, test as base } from "@playwright/test";
 import { connect } from "pomade-kit/sdk";
 
 import { AS_CREW, CREWMATE_SESSION, type CrewWorld } from "./support/crew";
-import { does, type FirstMate, firstMateIn, GROUP, taskIn } from "./support/firstMate";
+import { does, type GroupLeader, groupLeaderIn, GROUP, taskIn } from "./support/groupLeader";
 import { aMoment } from "./support/pace";
 import { type CrewWindow, withCrewWindow } from "./support/window";
 
@@ -33,11 +33,11 @@ async function added(crew: CrewWorld): Promise<unknown[]> {
   return [...groups, { id: null, projects: ungrouped }].flatMap(({ id, projects }) => projects.filter(({ name }) => !["QuizLab", "Bakery", "Workspace"].includes(name)).map(({ name, root }) => ({ name, root, group: id })));
 }
 
-/** The card's id, once the first mate has asked for the project. */
-async function prepares(crew: CrewWindow, mate: FirstMate, args: string[] = SNACKS): Promise<string> {
+/** The card's id, once the Group Leader has asked for the project. */
+async function prepares(crew: CrewWindow, mate: GroupLeader, args: string[] = SNACKS): Promise<string> {
   return /\((card-[0-9a-f-]+new-project-[0-9a-f]+)\)/.exec(await does(crew.crew(args, mate.env)))?.[1] ?? "";
 }
-async function open(crew: CrewWindow, { screen }: FirstMate, title: string): Promise<Locator> {
+async function open(crew: CrewWindow, { screen }: GroupLeader, title: string): Promise<Locator> {
   await screen.getByRole("complementary", { name: "Waiting on you" }).getByRole("button", { name: title }).click();
   await aMoment(crew.page);
   return screen.getByRole("article", { name: title });
@@ -48,9 +48,9 @@ const said = async (crew: CrewWorld, cardId: string): Promise<string[]> =>
   ((await crew.fake.callApi("cards.read", { cardId }, AS_CREW)) as { thread: { who: string; text: string }[] }).thread.filter(({ who }) => who === "host").map(({ text }) => text);
 const press = (crew: CrewWorld, cardId: string, revision = 1): Promise<unknown> => crew.fake.callApi("cards.answer", { cardId, revision, button: BUTTON }, AS_CREW);
 
-test("the card shows what the first mate asked for, and the press creates it in the group, where a crewmate starts", async ({ crew }) => {
+test("the card shows what the Group Leader asked for, and the press creates it in the group, where a crewmate starts", async ({ crew }) => {
   test.slow();
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   for (const env of [undefined, { POMADE_TAB_ID: "term-1" }]) expect(await crew.crew(SNACKS, env)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Only a group's first mate prepares a project") });
   expect(await crew.crew(["project", "add", "--name", "Snacks", "--folder", "Projects/snacks", "--why", "x"], mate.env)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("There is no folder Projects/snacks") });
 
@@ -78,7 +78,7 @@ test("the card shows what the first mate asked for, and the press creates it in 
 });
 
 test("Not now creates nothing", async ({ crew }) => {
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   await prepares(crew, mate);
   const card = await open(crew, mate, "Create the project “Snacks”?");
   await card.getByRole("button", { name: "Not now" }).click();
@@ -88,13 +88,13 @@ test("Not now creates nothing", async ({ crew }) => {
 });
 
 test("a folder that is there without git is added as it is, and is read-only", async ({ crew }) => {
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   await mkdir(join(crew.workspace, "Projects/recipes"));
   await writeFile(join(crew.workspace, "Projects/recipes/bread.md"), "Flour\n");
   crew.fake.writeFile("Projects/recipes/bread.md", "Flour\n");
   await prepares(crew, mate, ["project", "add", "--name", "Recipes", "--folder", "Projects/recipes", "--why", "The quiz asks about them."]);
   const card = await open(crew, mate, "Add the project “Recipes”?");
-  await expect(card.frameLocator("iframe").getByRole("row", { name: /^The crew / })).toContainText("The first mate can read its files. No crewmate works there until you open it");
+  await expect(card.frameLocator("iframe").getByRole("row", { name: /^The crew / })).toContainText("The Group Leader can read its files. No crewmate works there until you open it");
   await card.getByRole("button", { name: "Add project" }).click();
   await expect.poll(mate.texts, { timeout: 15_000 }).toContainEqual(expect.stringMatching(/Its id is created-1\. It has no git repository of its own, so it is read-only/));
   expect(await added(crew)).toEqual([{ name: "Recipes", root: "Projects/recipes", group: GROUP.id }]);
@@ -104,7 +104,7 @@ test("a folder that is there without git is added as it is, and is read-only", a
 
 test("a name taken between the card and the press is refused in words, and the card asks again", async ({ crew }) => {
   test.slow();
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   await prepares(crew, mate);
   const card = await open(crew, mate, "Create the project “Snacks”?");
   await (await pomade(crew)).project.create({ name: "snacks", groupId: null, folder: { new: "Projects/other", git: false } });
@@ -122,7 +122,7 @@ test("a name taken between the card and the press is refused in words, and the c
 });
 
 test("a card another hand changed or imitated creates nothing", async ({ crew }) => {
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   const cardId = await prepares(crew, mate);
   const imitation = ["emit", "--title", "Create a project?", "--body", "<p>Now.</p>", "--actions-json", `[{"id":"${BUTTON}","label":"Create project","default":true}]`];
   expect(await crew.card(imitation, mate.env)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("is Crew's own") });
@@ -143,7 +143,7 @@ test("a card another hand changed or imitated creates nothing", async ({ crew })
 for (const stopAt of ["asked", "made"] as const)
   test(`two presses and a stop once the project is ${stopAt} make one project`, async ({ crew }) => {
     test.slow();
-    const mate = await firstMateIn(crew);
+    const mate = await groupLeaderIn(crew);
     const cardId = await prepares(crew, mate);
     crew.projectCalls.stopAt = stopAt;
     const [first, second] = await Promise.allSettled([press(crew, cardId), press(crew, cardId)]);

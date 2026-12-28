@@ -27,7 +27,7 @@ export type TaskDelivery = (typeof DELIVERIES)[number];
 export type TaskAgent = {
   tabId: string;
   sessionId?: string;
-  /** With an agent that started a task: the group whose first mate it was. */
+  /** With an agent that started a task: the group whose Group Leader it was. */
   mateOf?: string;
 };
 

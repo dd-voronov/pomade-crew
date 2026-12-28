@@ -40,7 +40,7 @@ export async function cancelLine(host: HostClient, key: SessionKey, id: string):
   let text = "";
   const reason = await reasonOf(
     ask<SessionCancel>(host, SESSION_METHODS.cancel, { ...key, id }).then((said) => {
-      if (said.status === "heard") return { status: "refused", reason: "The first mate has heard this message already." };
+      if (said.status === "heard") return { status: "refused", reason: "The Group Leader has heard this message already." };
       text = said.text;
       return { status: "done" };
     }),

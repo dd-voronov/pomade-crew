@@ -1,6 +1,6 @@
 # pomade-crew
 
-Crew is the Pomade app that runs work hands-off. You ask a first mate; team leads and crewmates do the
+Crew is the Pomade app that runs work hands-off. You ask a Group Leader; team leads and crewmates do the
 work, with the process held by code: briefs, worktrees, cards, and checks before anything reaches you.
 
 It is one piece of the Pomade family. The platform and its rules live in the sibling repo `Pomade`

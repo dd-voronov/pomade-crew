@@ -1,4 +1,4 @@
-// A crewmate's session in a popup of the first mate's screen and in a tab of the project: read from its end up, followed
+// A crewmate's session in a popup of the Group Leader's screen and in a tab of the project: read from its end up, followed
 // while it goes on, written to, stopped, and read only once its task is closed.
 
 import { expect, type Locator, test as base } from "@playwright/test";
@@ -280,20 +280,20 @@ test("at 320 px it has room", async ({ open, page }, info) => {
   app.host.close();
 });
 
-test("a past conversation of the first mate opens beside the list, read only", async ({ open, session }, info) => {
+test("a past conversation of the Group Leader opens beside the list, read only", async ({ open, session }, info) => {
   const { stage } = open;
   session.answer = { standing: "closed", since: null, title: "", project: null };
   openOver(stage.fake, "g-pomade", { main: { kind: "card", key: "conversations" } });
   await stage.screen.getByRole("button", { name: /^Plan the week/ }).click();
-  await expect(stage.page.getByRole("region", { name: "Session Pomade · First mate" })).toBeVisible();
+  await expect(stage.page.getByRole("region", { name: "Session Pomade · Group Leader" })).toBeVisible();
   await expect(open.view).toContainText("This conversation has ended; it reads as it ran.");
   expect(session.asked.at(-1)?.params).toMatchObject({ groupId: "g-pomade", lane: "firstmate", past: "c-1" });
   await stage.page.screenshot({ path: info.outputPath("first-mate.png") });
 });
 
-test.describe("a first mate at work", () => {
+test.describe("a Group Leader at work", () => {
   const MATE = { ...KEY, lane: "firstmate" };
-  const VIEW_OF_MATE = { ...VIEW, key: "session:g-pomade:firstmate", title: "Pomade · First mate", page: { tab: { ...VIEW.page.tab, key: "session:g-pomade:firstmate", title: "First mate", route: "session/g-pomade%2Ffirstmate" } } };
+  const VIEW_OF_MATE = { ...VIEW, key: "session:g-pomade:firstmate", title: "Pomade · Group Leader", page: { tab: { ...VIEW.page.tab, key: "session:g-pomade:firstmate", title: "Group Leader", route: "session/g-pomade%2Ffirstmate" } } };
   const queued = (text: string) => line({ kind: "sent", from: "owner", text, waits: "queued", cancel: `ask-${text}` });
   test.use({ session: async ({}, use) => use(Object.assign(sessionStand([line({ kind: "sent", from: "owner", text: "Look at the build logs" }), said("I look at them now."), queued("Delete the old ones"), queued("Then tell me how large they were, and which of the projects wrote the most of them this week")], { title: "", project: null }), { cancels: true })) });
 
@@ -329,7 +329,7 @@ test.describe("a first mate at work", () => {
     session.hears = true;
     const row = log.locator('[data-kind="sent"]').filter({ hasText: "Delete the old ones" });
     await row.getByRole("button", { name: "Cancel" }).click();
-    await expect(view.getByRole("alert")).toHaveText("The first mate has heard this message already.");
+    await expect(view.getByRole("alert")).toHaveText("The Group Leader has heard this message already.");
     await expect(row).toHaveText(">Delete the old ones");
     await expect(box).toHaveValue("");
     await stage.page.screenshot({ path: info.outputPath("heard.png") });

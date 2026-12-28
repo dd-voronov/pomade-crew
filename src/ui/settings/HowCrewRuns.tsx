@@ -64,7 +64,7 @@ export function HowCrewRuns({ on, way, signedIn }: HowCrewRunsProps): ReactEleme
   return (
     <section className={page.setting} aria-labelledby={heading}>
       <h2 id={heading}>How the crew runs</h2>
-      <p className={crewmates.hint}>For the first mates and crewmates of all groups. Both ways share groups, projects and standing directions.</p>
+      <p className={crewmates.hint}>For the Group Leaders and crewmates of all groups. Both ways share groups, projects and standing directions.</p>
       <div ref={field} className={page.choices}>
         {WAYS.map((each) => (
           <label key={each} className={`${page.choice} ${styles.way}`} data-off={phase === "switching" || undefined}>
@@ -85,7 +85,7 @@ export function HowCrewRuns({ on, way, signedIn }: HowCrewRunsProps): ReactEleme
                 {phase === "switching" ? (
                   <Says>Switching… Crew is back in a few seconds.</Says>
                 ) : (
-                  <Says title={`The crew runs in ${WAY_NAME[on]} now`}>{on === "own" && signedIn === false ? "It starts working once you sign in below." : "Each first mate begins with your next message, in a clean conversation. It knows GROUP.md, your standing directions and its open tasks here."}</Says>
+                  <Says title={`The crew runs in ${WAY_NAME[on]} now`}>{on === "own" && signedIn === false ? "It starts working once you sign in below." : "Each Group Leader begins with your next message, in a clean conversation. It knows GROUP.md, your standing directions and its open tasks here."}</Says>
                 )}
               </div>
             )}

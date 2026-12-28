@@ -1,13 +1,13 @@
 ---
 doc: docs/process/firstmate-guides.md
 audience: the Owner, engineers, product
-holds: what a first mate reads beside its prompt: its guides, its sequences and its summary words
+holds: what a Group Leader reads beside its prompt: its guides, its sequences and its summary words
 kind: reference
 ---
 
-# What a first mate reads beside its prompt
+# What a Group Leader reads beside its prompt
 
-The guides a first mate reads whole, through `app_state`, when [its prompt](firstmate.md)'s list says their moment has come, in the order that list names them; then the built-in sequences served after the prompt, and the words it summarizes its conversation by. Each is the text a first mate on the Claude backend reads with its tools as tools; none reads an input. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
+The guides a Group Leader reads whole, through `app_state`, when [its prompt](firstmate.md)'s list says their moment has come, in the order that list names them; then the built-in sequences served after the prompt, and the words it summarizes its conversation by. Each is the text a Group Leader on the Claude backend reads with its tools as tools; none reads an input. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
 
 Each text sits in a plain-text block exactly as built: turn on line wrap to read the long lines.
 
@@ -100,7 +100,7 @@ create_task side_effect: True when its only job is an outside action that waits 
 
 ## The sequences
 
-The built-in sequences (the Common workflows runbook), served after the prompt: how the first mate approaches planning, building, fixing and research.
+The built-in sequences (the Common workflows runbook), served after the prompt: how the Group Leader approaches planning, building, fixing and research.
 
 ```text
 # Sequences
@@ -255,7 +255,7 @@ Something to glance at beside your work on the app's rails is a panel.
 
 ## The summary words
 
-What the first mate is asked when its conversation grows long and is folded into a summary.
+What the Group Leader is asked when its conversation grows long and is folded into a summary.
 
 ```text
 These instructions replace the nine sections above for this conversation. Write the summary with exactly these five headings, in this order, and no others:

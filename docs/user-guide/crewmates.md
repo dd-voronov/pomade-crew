@@ -8,16 +8,16 @@ kind: reference
 # Crewmates
 
 A crewmate is an agent that Crew starts for one piece of work, in a git worktree and on a
-branch of its own. You ask your group's [first mate](first-mate.md) for the work. The work comes back to you as a card.
+branch of its own. You ask your group's [Group Leader](group-leader.md) for the work. The work comes back to you as a card.
 
-Your crew works in one of two ways, [in Pomade's terminals or in Crew's own sessions](first-mate.md#terminals-or-crews-own-sessions). Where this page names
+Your crew works in one of two ways, [in Pomade's terminals or in Crew's own sessions](group-leader.md#terminals-or-crews-own-sessions). Where this page names
 one of them, it holds for that one alone. In Pomade's terminals a crewmate has a background tab, and you can also ask an agent you run in a terminal for one.
 
 ## Ask for one
 
-Tell the first mate what you want in plain words. A start needs:
+Tell the Group Leader what you want in plain words. A start needs:
 
-- The project to be [open for work](first-mate.md#what-the-crew-may-do-in-a-project). In a project without a git repository of its own, a crewmate works in
+- The project to be [open for work](group-leader.md#what-the-crew-may-do-in-a-project). In a project without a git repository of its own, a crewmate works in
   the folder itself: no worktree, no branch and no merge.
 - In Crew's own sessions: [the crew signed in](own-sessions.md#sign-the-crew-in).
 - In Pomade's terminals: **Full autonomy** on in the profile of the crewmate's agent. Nobody sits at a crewmate's terminal to answer a permission prompt.
@@ -44,7 +44,7 @@ one". Before you change anything, the four levels are:
 | **On demand** | Fable | Extra high |
 
 When nobody says how hard it is, a task is Normal. In
-[Crew's own sessions](first-mate.md#terminals-or-crews-own-sessions) that holds for a change; a plan, research or a
+[Crew's own sessions](group-leader.md#terminals-or-crews-own-sessions) that holds for a change; a plan, research or a
 review is then Hard, and a quick look or a chore is Simple.
 
 **On demand** is yours alone to ask for: say that you want the on demand model, or the best one. An agent does not choose
@@ -69,7 +69,7 @@ Crew's settings, behind the gear at the top of its panel ([Your cards](cards.md#
 ## Where the work goes
 
 A project delivers either to the main branch on this computer (`local-only`) or through a pull request on GitHub
-(`direct-pr`). The choice is `delivery` in `.crew/settings.json` in the project's folder; without one it is `local-only`. The first mate can change it for you. For one piece of work you can ask for the other way.
+(`direct-pr`). The choice is `delivery` in `.crew/settings.json` in the project's folder; without one it is `local-only`. The Group Leader can change it for you. For one piece of work you can ask for the other way.
 
 **In Crew's own sessions** a project with a remote is compared with it at each start, and the crewmate begins from the main branch that is further ahead,
 yours or the remote's. You are not asked, and your own branch is not changed.
@@ -84,7 +84,7 @@ compares that branch with the one on GitHub:
 
 ## What happens
 
-- The crewmate appears around the wheel on the first mate's screen. In Pomade's terminals a tab opens behind yours too, titled with the task's key and name, such as `QUIZ-1 Add a timer`.
+- The crewmate appears around the wheel on the Group Leader's screen. In Pomade's terminals a tab opens behind yours too, titled with the task's key and name, such as `QUIZ-1 Add a timer`.
 - The crewmate commits on its branch. It never pushes or merges: Crew does that.
 - When the work is done, its card comes to Crew: a merge card for a change, a note with **Done** for an answer to a
   question. [Your cards](cards.md#a-crewmates-merge-card) says what each button does.
@@ -98,7 +98,7 @@ compares that branch with the one on GitHub:
 
 ## Follow and message
 
-**First mate**, the first row in each top-level group of the Projects panel, opens the group's screen: its crewmates at
+**Group Leader**, the first row in each top-level group of the Projects panel, opens the group's screen: its crewmates at
 work, and the cards that wait on you. The number on the row is how many wait. A press on a crewmate opens its task, with its steps, its time, its model and what you asked.
 
 - **In Pomade's terminals,** **Open terminal** there and on a card shows the crewmate's terminal beside it, and you can type in it.
@@ -126,9 +126,9 @@ A crewmate you paused or stopped stays so when Pomade restarts, and **Continue a
 
 ### After Pomade was closed
 
-Nothing goes on by itself. A bar on the first mate's screen says how many wait:
+Nothing goes on by itself. A bar on the Group Leader's screen says how many wait:
 
-- **Continue all** sends on the group's crewmates and its first mate. Each first checks what it had already done.
+- **Continue all** sends on the group's crewmates and its Group Leader. Each first checks what it had already done.
 - **One by one** (own sessions) lists those that wait, each with **Continue**. The same bar stands in Crew's side panel for the crewmates of the project you are in.
 
 Your answer to a crewmate's card, or a message to it, sends that one on too.

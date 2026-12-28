@@ -61,7 +61,7 @@ function world() {
   return { start, asked, answers, make, own, tracked, inEngine, expected, said, projects, setAway: (away: boolean) => void (isAway = away) };
 }
 
-describe("a project the first mate asks for", () => {
+describe("a project the Group Leader asks for", () => {
   it("is looked at and not made: a new folder gets a repository, one that is there none", async () => {
     const at = world();
     const { check } = at.start();

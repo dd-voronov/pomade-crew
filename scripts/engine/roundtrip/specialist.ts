@@ -1,4 +1,4 @@
-// A specialist in the box. The first mate starts it on the Owner's words, in the project's own folder: it reads its own
+// A specialist in the box. The Group Leader starts it on the Owner's words, in the project's own folder: it reads its own
 // instructions and not the project's, writes a paper, is stopped at a file outside, as a helper of its session is, asks to send the paper, sends it once on
 // the Owner's yes and not twice, and shows its result, which closes its task and keeps its note once the Owner accepts it.
 // Then a team lead starts it for an answer. A folder of a specialist that is half written lies beside and hurts nothing.
@@ -133,7 +133,7 @@ answerBy(({ body }: StubRequest): Answer => {
 const all = crewInstructions({ workspace, agentFolder: claudeFolder, say, home });
 const said: string[] = [];
 const theirs = specialists({ workspace, instructions: all, say: (words) => said.push(words) });
-const textsOf = (group: string) => groupTexts({ workspace, documents: { read: () => ({ path: "GROUP.md", text: documentOf(group, "first"), version: null }) }, groupId: group, others: () => [], specialists: theirs.listOf(group), say });
+const textsOf = (group: string) => groupTexts({ workspace, documents: { read: () => ({ path: "GROUP.md", text: documentOf(group, "first"), version: null }) }, groupId: group, name: () => group, others: () => [], specialists: theirs.listOf(group), say });
 const agent = { instructions: all.forFolder, documents: briefDocuments({ instructions: all.forFolder }) };
 const engine = (): Engine => {
   const at = running.get(GROUP);
@@ -153,7 +153,7 @@ const engines = await startEngines([GROUP], textsOf, { agent, specialists: their
 await until("the engine has its group's project", 20, async () => (await reposOf(GROUP)).length === 1);
 await engine().ask("inf:converse", [WANTED]);
 await until("the specialist asks the Owner on a card", 120, async () => (await readyCard(engine(), /Send it/)) !== undefined);
-expect("the first mate was told of it, and not of the half-written one", told("first mate").includes("Taxes of a small business.") && !told("first mate").includes("lawyer"));
+expect("the Group Leader was told of it, and not of the half-written one", told("first mate").includes("Taxes of a small business.") && !told("first mate").includes("lawyer"));
 expect("whose fault stands in the log", said.some((words) => words.includes("lawyer cannot be started")));
 expect("it reads its own instructions", told().includes(ROLE));
 expect("beside the crew's, and not the project's", told().includes("The crew's own instructions.") && !told().includes(FOR_CREWMATES));

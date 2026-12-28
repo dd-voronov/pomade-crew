@@ -2,7 +2,7 @@
 // Crew did not open and never drops the Owner's unsent text. A crewmate that cannot be ended stays, and the answer says why.
 //
 // `end` ends no agent on a turn, or at a prompt: a landing or a settled task waits until its work is over. `stop` is the
-// Owner's and the first mate's Stop: it cuts the turn short first, with `agentTabs.interrupt`.
+// Owner's and the Group Leader's Stop: it cuts the turn short first, with `agentTabs.interrupt`.
 
 import type { AgentTabCloseRefusal, AgentTabInfo } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";

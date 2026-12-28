@@ -41,7 +41,7 @@ const NEVER_SAID: { file: string; text: RegExp; why: string }[] = [
   { file: "src/core/orchestrator/noticeWakes.ts", text: /project-batch-|BATCH_\w+OPENING/, why: A_BATCH },
   { file: "src/core/orchestrator/startWakes.ts", text: /automation-edit/, why: "Said of a task that an automation's run led to, and nobody can make an automation." },
   { file: "src/core/orchestrator/doneClose.ts", text: /project-batch-answer/, why: A_BATCH },
-  { file: "src/core/orchestrator/firstmateContext.ts", text: /act on these ids/, why: "The first mate's list of panels, which goes with `personalize`." },
+  { file: "src/core/orchestrator/firstmateContext.ts", text: /act on these ids/, why: "The Group Leader's list of panels, which goes with `personalize`." },
   { file: "src/core/orchestrator/intentBrief.ts", text: /lint_panel|place_panel/, why: "The brief of a panel's task, which `spawn_crewmate` can't start without `personal_ui`." },
   { file: "src/core/orchestrator/wakes.ts", text: /say_on_call/, why: "Under words said on a call." },
   { file: "src/core/orchestrator/crewSignIn.ts", text: /press Edit on/, why: "Of a connection a person added by its address, which Crew has no way to add." },
@@ -53,7 +53,7 @@ const NEVER_SAID: { file: string; text: RegExp; why: string }[] = [
   { file: "src/core/projectFiles/projectPanels.ts", text: /./, why: "A panel's file in a project's folder; panels are off." },
   { file: "src/core/forge/providers/gitlab/attachments.ts", text: /Settings > General > Visibility/, why: "GitLab's own page." },
   { file: "src/core/workspace/repoRegistry.ts", text: /personalize/, why: "Of the personal workspace, which Crew doesn't make." },
-  { file: "src/shared/reads.ts", text: /usage report sends/, why: "A read of Infinitary's windows; the first mate's list hasn't got it." },
+  { file: "src/shared/reads.ts", text: /usage report sends/, why: "A read of Infinitary's windows; the Group Leader's list hasn't got it." },
 ];
 
 const read = (file: string): string => readFileSync(engine + file, "utf8");
@@ -96,7 +96,7 @@ it("docs/engine-tools.md lists each tool and command there is, and no other", ()
   const listed = (part: string): string[] => [...part.matchAll(/^\| `([\w-]+)` \|/gm)].map(([, name]) => name ?? "").sort();
   const named = (file: string, pattern: RegExp): string[] => [...read(file).matchAll(pattern)].map(([, name]) => name ?? "");
   const has = (left: readonly string[], names: string[]): string[] => [...new Set(names)].filter((name) => !left.includes(name)).sort();
-  // The first mate's, and those a crewmate's tools are built from.
+  // The Group Leader's, and those a crewmate's tools are built from.
   const all = [...named("src/core/session/tools.ts", /\{ name: "(\w+)", module: /g), ...named("src/core/axi/appToolRegistry.ts", /\btool: "(\w+)"/g), ...named("src/core/pi/crewmateTaskTools.ts", /^ {4,6}name: "([a-z_]+)"/gm),
     ...named("src/core/axi/leadTools.ts", /^ {2}\w+: "([a-z_]+)"/gm),
     ...named("src/core/axi/specialistTools.ts", /^ {2}\w+: "([a-z_]+)"/gm),

@@ -1,4 +1,4 @@
-// What the first mate's calls on tasks share: which task a name stands for, the links between tasks, and the
+// What the Group Leader's calls on tasks share: which task a name stands for, the links between tasks, and the
 // refusal of a call. The checks and their words are Infinitary's (upstream `src/core/tasks/taskLinkWrites.ts` and
 // `src/core/tasks/taskGraph.ts`).
 
@@ -7,7 +7,7 @@ import { PORTED_WORDS as INTAKE } from "../process/ported/core/orchestrator/inta
 import { PORTED_WORDS as GRAPH } from "../process/ported/core/tasks/taskGraph.ts";
 import { PORTED_WORDS as LINKS } from "../process/ported/core/tasks/taskLinkWrites.ts";
 import { waitCycleWords } from "../process/ported/core/tasks/waitCycles.ts";
-import type { LinkType } from "../tasks/firstMateCall.ts";
+import type { LinkType } from "../tasks/groupLeaderCall.ts";
 import { TASK_FILE, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import { handleOf } from "./filedTasks.ts";
 import type { Starts } from "./startCrewmate.ts";

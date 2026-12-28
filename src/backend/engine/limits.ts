@@ -1,5 +1,5 @@
 // The Owner's limits in the workspace's `Apps/pomade-crew/settings.json`: read whenever they are asked for, so a change by a
-// page, a first mate or by hand holds from the next use, in every group's engine alike. The most crewmates at work is
+// page, a Group Leader or by hand holds from the next use, in every group's engine alike. The most crewmates at work is
 // given out in `crewPlaces.ts`; the engines read the others themselves.
 
 import type { JsonValue } from "pomade-kit/protocol";
@@ -22,7 +22,7 @@ export type LimitSettings = {
   handlers: Record<string, (params: JsonValue) => Promise<JsonValue>>;
   /** For one group's engine, from its start to `end`; `name` is the group's. */
   forEngine: (name: () => string) => EngineAppLimits & { end: () => void };
-  /** Hears each change by a page or a first mate, until the end it gives. */
+  /** Hears each change by a page or a Group Leader, until the end it gives. */
   onChange: (hear: () => void) => () => void;
 };
 

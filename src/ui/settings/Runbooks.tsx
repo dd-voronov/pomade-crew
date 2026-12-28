@@ -12,7 +12,7 @@ import { useRunbooks } from "./useRunbooks";
 /** The files of a workspace that lie in no project. */
 const WORKSPACE = "__workspace__";
 
-/** What a first mate of Crew's can do about runbooks when it is asked: copy a built-in one, have a crewmate change the copy, and turn each on and off. */
+/** What a Group Leader of Crew's can do about runbooks when it is asked: copy a built-in one, have a crewmate change the copy, and turn each on and off. */
 const EXAMPLES = [
   "Copy Common workflows and make it always plan before building.",
   "Copy Testing rules and always test on a phone.",
@@ -74,21 +74,21 @@ export function Runbooks({ host }: { host: HostClient }): ReactElement | null {
           {failed}
         </p>
       )}
-      <Section title="Built in" count={countOn(builtIn)} hint="Guidance the first mates and crewmates follow. A change reaches crewmates that start after it.">
+      <Section title="Built in" count={countOn(builtIn)} hint="Guidance the Group Leaders and crewmates follow. A change reaches crewmates that start after it.">
         <div className={crew.block}>{builtIn.map(row)}</div>
       </Section>
       <Section title="Not in Crew yet" count={String(notYet.length)}>
         <div className={crew.block}>{notYet.map(row)}</div>
       </Section>
       <Section title="Yours" count={own.length === 0 ? undefined : countOn(own)}>
-        {own.length === 0 ? <p className={styles.none}>Runbooks you add or make with the first mate appear here.</p> : <div className={crew.block}>{own.map(row)}</div>}
+        {own.length === 0 ? <p className={styles.none}>Runbooks you add or make with the Group Leader appear here.</p> : <div className={crew.block}>{own.map(row)}</div>}
       </Section>
       <Section title="Make your own">
         <div className={crew.block}>
           <div className={styles.book}>
             <div>
               <b>Your runbooks folder</b>
-              <p className={styles.about}>Runbooks the first mate makes or copies for you live here.</p>
+              <p className={styles.about}>Runbooks the Group Leader makes or copies for you live here.</p>
             </div>
             <Button size="small" onPress={() => press("The folder did not open", ask("folder").then((answer) => host.files.reveal({ path: pathOf(answer), projectId: WORKSPACE })))}>
               Open folder
@@ -96,7 +96,7 @@ export function Runbooks({ host }: { host: HostClient }): ReactElement | null {
           </div>
         </div>
         <div className={styles.asks}>
-          <p>Ask the first mate, in your own words. For example:</p>
+          <p>Ask the Group Leader, in your own words. For example:</p>
           <ul>
             {EXAMPLES.map((words) => (
               <li key={words}>“{words}”</li>

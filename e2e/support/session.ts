@@ -1,4 +1,4 @@
-// A scripted session of a crewmate's or a first mate's, behind Crew's session methods. It answers in the types of the
+// A scripted session of a crewmate's or a Group Leader's, behind Crew's session methods. It answers in the types of the
 // session API, so a change of a shape breaks the build here.
 
 import type { ApiHandler, JsonValue } from "pomade-kit/sdk";
@@ -56,7 +56,7 @@ export type SessionStand = {
   answer: Partial<Known>;
   /** What the engine answers instead of taking the words. */
   refusal?: string;
-  /** Its queued lines can be cancelled, as a first mate's can. */
+  /** Its queued lines can be cancelled, as a Group Leader's can. */
   cancels?: boolean;
   /** The agent hears a queued line in the moment it is cancelled. */
   hears?: boolean;

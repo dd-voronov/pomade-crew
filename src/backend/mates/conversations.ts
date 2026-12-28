@@ -1,7 +1,7 @@
-// The past conversations of a group's first mate, kept as Markdown a person reads: a file each in
+// The past conversations of a group's leader, kept as Markdown a person reads: a file each in
 // `<workspace>/Apps/pomade-crew/groups/<group's id>/conversations/`. An agent deletes its own transcripts after a while,
-// and they are on one Mac. A file holds what was said, by the Owner, the first mate and Crew, without the facts of each
-// turn and without the first mate's own work. The transcript is the agent's (`shelf.ts` finds it). Both ways of working
+// and they are on one Mac. A file holds what was said, by the Owner, the Group Leader and Crew, without the facts of each
+// turn and without the Group Leader's own work. The transcript is the agent's (`shelf.ts` finds it). Both ways of working
 // write here, and the summary of a conversation is added once there is one.
 
 import { createReadStream, mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -33,7 +33,7 @@ function textIn(content: unknown): string | undefined {
 }
 
 /** What an agent's client puts under the user's name: commands and their output, reminders, an interrupted turn. */
-/** The heads of an input to a first mate of Crew's own sessions, as the engine writes them (`servedFrame.ts` there). */
+/** The heads of an input to a Group Leader of Crew's own sessions, as the engine writes them (`servedFrame.ts` there). */
 const FRAMED = /^\u2063FIRSTMATE_OP: v1 /;
 const FRAME = /(?:\n\n)?\u2063FIRSTMATE_OP: v1 (context|wake|user)(?: [a-z-]+)?: /;
 
@@ -80,7 +80,7 @@ export async function readTranscript(path: string): Promise<Said[]> {
   return said;
 }
 
-const WHO: Readonly<Record<SaidBy, string>> = { owner: "You", mate: "First mate", crew: "Crew" };
+const WHO: Readonly<Record<SaidBy, string>> = { owner: "You", mate: "Group Leader", crew: "Crew" };
 
 export type EndedConversation = {
   sessionId: string;
@@ -116,7 +116,7 @@ function fileOf({ sessionId, group, said, endedAt: ended }: EndedConversation): 
     name: `${dayIn(startedAt)}-${sessionId.replace(/[^\w-]/g, "").slice(0, 8)}.md`,
     text: [
       `---\n${head.join("\n")}\n---`,
-      `# First mate of ${group}, ${minute(startedAt)} to ${minute(endedAt)}`,
+      `# Group Leader of ${group}, ${minute(startedAt)} to ${minute(endedAt)}`,
       ...(parts.length > 0 ? parts : ["What was said is not here: Crew could not find the agent's transcript."]),
     ].join("\n\n") + "\n",
   };

@@ -15,7 +15,7 @@ export const AGENT_FOLDER = `Agents/${AGENT_FOLDER_NAME}`;
 /** What the crew reads before the Owner wrote anything of their own. */
 export const FIRST_INSTRUCTIONS = `# Instructions for the crew
 
-Every first mate and every crewmate of the Crew app reads this file and what it imports before its work, in every
+Every Group Leader and every crewmate of the Crew app reads this file and what it imports before its work, in every
 project. A crewmate also reads the \`CLAUDE.md\` of its project. Write here what holds for the crew alone.
 `;
 

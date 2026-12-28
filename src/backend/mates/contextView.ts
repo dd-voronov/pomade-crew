@@ -1,4 +1,4 @@
-// What a first mate's conversation has read of its facts, section by section: its first context carries every one
+// What a Group Leader's conversation has read of its facts, section by section: its first context carries every one
 // whole, a later one only what is not as it read it last. The form is Infinitary's (upstream
 // `src/core/orchestrator/contextDelivery.ts`), whose words say how to read it.
 

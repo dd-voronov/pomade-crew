@@ -1,7 +1,7 @@
-// Ends the conversation of a group's first mate, for Start fresh and for a switch of the crew's way of working: it goes
-// on the shelf (`shelf.ts`), and what is kept of the first mate begins anew. The next conversation begins with the
-// Owner's next message or answer; what they wrote and nobody has read by now, and the news that waits for the first
-// mate to do something, are kept for it. News that only tells what was done, such as a merge, is not. Nothing of the one that
+// Ends the conversation of a group's leader, for Start fresh and for a switch of the crew's way of working: it goes
+// on the shelf (`shelf.ts`), and what is kept of the Group Leader begins anew. The next conversation begins with the
+// Owner's next message or answer; what they wrote and nobody has read by now, and the news that waits for the Group
+// Leader to do something, are kept for it. News that only tells what was done, such as a merge, is not. Nothing of the one that
 // ended reaches it.
 //
 // The shelf has it first, so a stop in between ends it again and changes nothing twice.

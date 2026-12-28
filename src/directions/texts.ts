@@ -10,7 +10,7 @@ export type HeardDirection = Direction & { heard?: Heard };
 export const SCOPES = { everywhere: "everywhere", group: "group", mate: "captain" } as const;
 export const SCOPE_NAMES = { everywhere: EVERYWHERE_SCOPE_NAME, group: "This group", mate: CAPTAIN_SCOPE_NAME } as const;
 
-/** The line's scope as the first mate's command takes it, and its name. */
+/** The line's scope as the Group Leader's command takes it, and its name. */
 export function scopeOf({ reach }: Pick<Direction, "reach">): { scope: string; scopeName: string } {
   switch (reach.to) {
     case "everywhere":

@@ -1,4 +1,4 @@
-// What a first mate is given to read: its instructions, Infinitary's first mate prompt with its tools named as commands
+// What a Group Leader is given to read: its instructions, Infinitary's Group Leader prompt with its tools named as commands
 // and a passage of Crew's own at the end; its guides, a file each; and each of its turns, put together of parts. The
 // first turn's text names the instructions, which are too long for it.
 
@@ -38,6 +38,7 @@ function crewPassage(folder: string): string {
   return [
     "How this works in Crew. Where the rest of these instructions says otherwise, this holds:",
     "- You are the first mate of one group of projects, and of nothing else. The context's `project_scopes` lists them. The tasks, cards and standing directions of other groups are not yours, and Crew refuses a call on them.",
+    "- On the captain's screens you are the Group Leader of that group. Call yourself so to the captain, on cards and in your answers, never the first mate.",
     "- A project the context does not list is not in your group. Say so in words: name the group `other_groups` has it in, and that its first mate does the work, else say your group has no such project. Do not look for it on this computer or on GitHub, and offer no folder or sign-in for it.",
     `- Your commands run in your own shell; each has \`--help\`. Name the project of new work with \`--project <project_id>\` on \`${TASK_COMMAND} start\` and \`${TASK_COMMAND} create\`. A request that touches several projects is one task in each, linked with \`--blocked-by\` where one needs the other.`,
     "- You may read the files of your projects yourself. Change none of them, and run nothing there that does: that is a crewmate's work.",
@@ -60,7 +61,7 @@ function crewPassage(folder: string): string {
   ].join("\n");
 }
 
-/** A first mate's instructions; `guides` is the folder its guides are in, absolute. */
+/** A Group Leader's instructions; `guides` is the folder its guides are in, absolute. */
 export const mateInstructions = (guides: string): string =>
   inMateWords(() => {
     // With a note, the prompt names its tools as commands; its last lines are on calling them through a tool server.

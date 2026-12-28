@@ -1,4 +1,4 @@
-// The first mate's screen over a scripted Crew: every state a crewmate can be in, and the first mate itself, which this
+// The Group Leader's screen over a scripted Crew: every state a crewmate can be in, and the Group Leader itself, which this
 // repo's backend may not have. It answers in the types of Crew's API, so a change of a shape breaks the build here.
 
 import type { FrameLocator, Page } from "@playwright/test";
@@ -180,7 +180,7 @@ const CARDS = (): CardSketch[] => [
 <fieldset data-inf-options-only><legend>Which one?</legend><label><input type="radio" name="o" value="bar" data-inf-recommended required> A bar above the sessions, as in the picture</label>
 <label><input type="radio" name="o" value="number"> A number in each agent's row</label></fieldset>
 <h3>What it touches</h3><p>Only the roster page. The design is in <code>limits.md</code>, the older notes are in <code>roster-notes.pdf</code>, and <code>README.md</code> says how to run it.</p>
-<h3>Decided for you by the first mate</h3><ul><li>Percent, not tokens: your words in the first message.</li></ul>`,
+<h3>Decided for you by the Group Leader</h3><ul><li>Percent, not tokens: your words in the first message.</li></ul>`,
       actions: [
         { id: "choose", label: "Choose", default: true },
         { id: "later", label: "Not now" },
@@ -274,13 +274,13 @@ export type MateStage = {
 };
 
 export type StageOptions = {
-  /** The first mate waits at a prompt, so nothing can be typed to it. */
+  /** The Group Leader waits at a prompt, so nothing can be typed to it. */
   prompted?: boolean;
   /** Two more tasks that have not started. */
   queue?: boolean;
   /** As after a start of Pomade that cut the crew off. */
   restarted?: boolean;
-  /** That restart cut the first mate off too, or it alone. */
+  /** That restart cut the Group Leader off too, or it alone. */
   mateCutOff?: "too" | "alone";
   empty?: boolean;
   /** Cards beside the usual ones; the newest is the first in the list. */
@@ -424,7 +424,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
     "mates.read": () => sent(mate),
     ...Object.fromEntries([
       does("mates.send", ({ text }: { text: string }): MateSend => {
-        mate.exchange.push({ who: "you", text, ...(prompted ? { waits: "The first mate waits for you in its terminal." } : {}) });
+        mate.exchange.push({ who: "you", text, ...(prompted ? { waits: "The Group Leader waits for you in its terminal." } : {}) });
         return { status: "done" };
       }),
     ]),
@@ -480,7 +480,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
     files: Object.fromEntries(FILES.map((path) => [path, FILE_TEXT])),
     groups: [{ id: GROUP, name: "Pomade" }],
     agentTabs: [
-      { tabId: "tab-mate", projectId: "pomade", agentId: "claude", title: "First mate" },
+      { tabId: "tab-mate", projectId: "pomade", agentId: "claude", title: "Group Leader" },
       ...tasks.filter(({ crewmate }) => crewmate !== undefined && crewmate !== "closed").map(({ task, projectId }) => ({ tabId: task.crewmate?.tabId ?? "", sessionId: task.crewmate?.sessionId ?? null, projectId, agentId: "claude", title: `${task.key} ${task.title}` })),
     ],
     apps: {

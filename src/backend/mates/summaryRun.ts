@@ -1,5 +1,5 @@
 // Writes the summary of a conversation that ended: a run of Claude Code of its own, on a copy of the finished
-// conversation, which folds it once and ends. No first mate and nobody of the crew writes it. The run has no tools, no
+// conversation, which folds it once and ends. No Group Leader and nobody of the crew writes it. The run has no tools, no
 // place among the crewmates and no tab, and the copy is not saved, so no list of sessions ever has it: a saved copy
 // would repeat the usage of the whole conversation, and the Agents app would count that twice. Its own answer says what
 // it cost, on top of what the transcript says the conversation had cost by then.

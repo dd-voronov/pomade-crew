@@ -104,7 +104,7 @@ function Places({ saved, failed, onChange }: PlacesProps): ReactElement {
   };
   const problem = count === undefined ? "Only a whole number from 1 up can be saved." : `The most is ${MOST_CREWMATES.toLocaleString("en-US")}.`;
   return (
-    <Row name={PLACES} about="Crewmates; first mates don’t count. The next one waits for a free place." bad={wrong ? `${problem} ${saved} still holds.` : failed}>
+    <Row name={PLACES} about="Crewmates; Group Leaders don’t count. The next one waits for a free place." bad={wrong ? `${problem} ${saved} still holds.` : failed}>
       <div className={styles.count} data-wrong={wrong || undefined} {...PRESSED_IN_A_ROW}>
         <button type="button" tabIndex={-1} aria-label="One less" title="One less" disabled={from <= 1} onMouseDown={toField} onClick={() => step(-1)}>
           <MinusIcon />

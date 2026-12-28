@@ -113,7 +113,7 @@ describe("a project that goes to another top-level group", () => {
     expect(texts[0]).toContain("moved the project QuizLab out of every group");
   });
 
-  it("is told to the first mates of both groups, with the next turn the Owner begins", async () => {
+  it("is told to the Group Leaders of both groups, with the next turn the Owner begins", async () => {
     const at = await world();
     const crew = running(at);
     for (const { id } of GROUPS) at.fake.writeFile(`Apps/pomade-crew/groups/${id}/GROUP.md`, "");
@@ -230,7 +230,7 @@ describe("a group's document", () => {
   });
 });
 
-describe("the number on the first mate's row", () => {
+describe("the number on the Group Leader's row", () => {
   type Counted = { at: TaskWorld; crew: Running; counts: GroupRowCounts; said: string[]; put: (id: string) => Promise<void> };
   /** One task in the Quiz group, whose crewmate puts up cards. */
   async function counted(): Promise<Counted> {

@@ -1,6 +1,6 @@
 # pomade-crew — instructions for agents
 
-`pomade-crew` is the Pomade app that runs work hands-off: first mates, team leads and crewmates; the
+`pomade-crew` is the Pomade app that runs work hands-off: Group Leaders, team leads and crewmates; the
 platform is the sibling repo `../Pomade`. Personal working rules come from the workspace `CLAUDE.md`,
 loaded automatically.
 

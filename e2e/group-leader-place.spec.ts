@@ -1,4 +1,4 @@
-// The first mate's screen in Pomade's full-screen place: opened by the Host API, over the whole area, and as it was left
+// The Group Leader's screen in Pomade's full-screen place: opened by the Host API, over the whole area, and as it was left
 // when the Owner comes back from a project.
 
 import { expect, type FrameLocator, type Locator, test as base } from "@playwright/test";
@@ -177,9 +177,9 @@ test("what was beside a card goes with its answer, and the next card opens in it
   expect(fake.screenPopups("g-pomade").beside).toEqual([]);
 });
 
-test("the first mate's terminal opens by itself, and a session that is in no tab is said to be so", async ({ stage: { page, fake, screen } }) => {
-  await screen.getByRole("button", { name: "Open the first mate’s conversation" }).click();
-  const terminal = page.getByRole("region", { name: "Terminal First mate" });
+test("the Group Leader's terminal opens by itself, and a session that is in no tab is said to be so", async ({ stage: { page, fake, screen } }) => {
+  await screen.getByRole("button", { name: "Open the Group Leader’s conversation" }).click();
+  const terminal = page.getByRole("region", { name: "Terminal Group Leader" });
   await expect(terminal).toBeVisible();
   expect(fake.screenPopups("g-pomade")).toMatchObject({ main: { kind: "terminal", tabId: "tab-mate" }, card: null });
   await screen.getByRole("button", { name: "Clear" }).click();
@@ -192,7 +192,7 @@ test("the first mate's terminal opens by itself, and a session that is in no tab
   await expect(screen.getByRole("complementary", { name: "Waiting on you" })).toBeVisible();
 });
 
-test("the first mate's row counts the group's cards that wait, with no screen open: put up, after a restart, answered, withdrawn", async ({ crew }) => {
+test("the Group Leader's row counts the group's cards that wait, with no screen open: put up, after a restart, answered, withdrawn", async ({ crew }) => {
   test.slow();
   const tabId = await atWork(crew);
   const own = { POMADE_TAB_ID: tabId };

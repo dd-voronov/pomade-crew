@@ -24,9 +24,9 @@ const sizeOf = (parts: readonly InsidePart[]): number => parts.reduce((sum, { te
 const When = ({ at }: { at: number }): ReactElement => <time title={fullTime(at)}>{shortTime(at, Date.now())}</time>;
 
 /** What a section of a message is called where nothing of it is left to name it. */
-const TAKEN: Readonly<Record<string, string>> = { group_document: "GROUP.md", other_groups: "The other groups", crew_instructions: "Instructions from files", directions: "Your directions", brief: "The task’s brief" };
+const TAKEN: Readonly<Record<string, string>> = { group_document: "GROUP.md", other_groups: "The other groups", your_name: "Its name on your screens", crew_instructions: "Instructions from files", directions: "Your directions", brief: "The task’s brief" };
 
-export type InsideProps = { host: HostClient; sessionKey: SessionKey; who: "crewmate" | "first mate"; onClose: () => void };
+export type InsideProps = { host: HostClient; sessionKey: SessionKey; who: "crewmate" | "Group Leader"; onClose: () => void };
 
 export function Inside({ host, sessionKey, who, onClose }: InsideProps): ReactElement {
   const [answer, setAnswer] = useState<InsideAnswer>();

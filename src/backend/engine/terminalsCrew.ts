@@ -1,5 +1,5 @@
 // The crew of Pomade's terminals while the crew works in its own sessions: what it left is read here, and never written.
-// Its tasks, its cards and the answers that wait for it stay as they are until the way back; its first mates' conversations
+// Its tasks, its cards and the answers that wait for it stay as they are until the way back; its Group Leaders' conversations
 // were ended by the switch. A crewmate whose tab is still open ends its turn by itself: Crew sends it nothing, refuses its commands, and counts a project's folder it works
 // in as taken.
 
@@ -16,7 +16,7 @@ import { isOpen } from "../taskWaits.ts";
 import { taskFiles, tasksFolderOf } from "../taskFiles.ts";
 
 /**
- * Whether a card is of that crew: a first mate's or Crew's own for a group, or a crewmate's, which names its task. The
+ * Whether a card is of that crew: a Group Leader's or Crew's own for a group, or a crewmate's, which names its task. The
  * card of any other agent names none, or in its place the agent itself.
  */
 export const isOfTerminalsCrew = ({ owner, session, card: { taskId } }: SavedCard): boolean =>
@@ -52,7 +52,7 @@ export const hasTerminalsCard = (files: CardFiles, cardId: string): boolean =>
 export type LeftAgent = { tab: AgentTabInfo } & ({ is: "crewmate"; task: TaskRecord } | { is: "mate"; groupId: string });
 
 export type TerminalsCrew = {
-  /** Those of its agents whose task is open, or whose group's first mate they are, and whose tab is open. */
+  /** Those of its agents whose task is open, or whose group's leader they are, and whose tab is open. */
   left(tabs: readonly AgentTabInfo[]): LeftAgent[];
   /** Who of it makes a call, on a closed task too; undefined for any other agent, and for the Owner. */
   caller(caller: Pick<Caller, "tabId">, tabs: readonly AgentTabInfo[]): LeftAgent | undefined;
@@ -64,7 +64,7 @@ export type TerminalsCrew = {
   holds(projectId: string, tabs: readonly AgentTabInfo[]): string | undefined;
 };
 
-/** `ended`: the group whose first mate the tab's agent was until the switch, while its tab is still there. */
+/** `ended`: the group whose Group Leader the tab's agent was until the switch, while its tab is still there. */
 export function terminalsCrew({ workspace, mates, ended = () => undefined }: { workspace: string; mates: Pick<MateStates, "groups" | "read">; ended?: (tab: AgentTabInfo) => string | undefined }): TerminalsCrew {
   const tabOf = ({ tabId, sessionId }: TaskAgent, tabs: readonly AgentTabInfo[]): AgentTabInfo | undefined => tabOfAgent({ tabId, sessionId: sessionId ?? null }, tabs);
   const files = taskFiles(tasksFolderOf(workspace));
@@ -113,7 +113,7 @@ export function terminalsCrew({ workspace, mates, ended = () => undefined }: { w
 /** What Crew's log says of those agents, a sentence each. */
 export const leftWords = (left: readonly LeftAgent[]): string[] =>
   left.map((each) => {
-    const who = each.is === "mate" ? `the first mate of ${each.groupId}` : `the crewmate of ${each.task.key} "${each.task.title}"`;
+    const who = each.is === "mate" ? `the Group Leader of ${each.groupId}` : `the crewmate of ${each.task.key} "${each.task.title}"`;
     const folder = each.is === "crewmate" && each.task.inFolder === true ? "; the project's folder counts as taken while the tab is open" : "";
     return `${who} still has its tab ${each.tab.tabId} in Pomade: it ends its turn by itself, Crew sends it nothing and refuses its commands${folder}`;
   });

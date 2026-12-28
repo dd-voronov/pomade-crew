@@ -409,7 +409,7 @@ test("what is sent waits for an agent that is not running, is said on the open c
   await expect(said(card).locator("p")).toHaveCount(2);
 });
 
-test("on a crewmate's card in the first mate's popup, alone and beside a terminal: the head drags, Esc goes one step at a time, a paused crewmate gets the comment", async ({ crew, page }) => {
+test("on a crewmate's card in the Group Leader's popup, alone and beside a terminal: the head drags, Esc goes one step at a time, a paused crewmate gets the comment", async ({ crew, page }) => {
   // A start with a worktree and its files.
   test.slow();
   const started = await crew.crew(["start", "--title", "Name the mill", "--goal", "The mill is named.", "--user-words", "Name it."]);

@@ -1,11 +1,11 @@
 // The switch of the crew's way of working, asked for on the settings page: `terminals` or `own`, each way doing the one
-// away from itself. Nobody at work is cut off but a first mate, whose turn the page says is cut.
+// away from itself. Nobody at work is cut off but a Group Leader, whose turn the page says is cut.
 //
 //   look     who holds it, what ends and what stays, read at the press again with everything still
 //   write    `sessions` in settings.json, in one step: before it the crew works as it did, after it the other way
 //   end      Crew's background part ends as at any stop, and Pomade starts it again
 //
-// The new way's start does the rest: it puts away the conversations of the old one's first mates and records the way it
+// The new way's start does the rest: it puts away the conversations of the old one's Group Leaders and records the way it
 // is on last (`runsOf`), so a stop at any point is gone on from. The setting changed by hand comes to the same.
 
 import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";

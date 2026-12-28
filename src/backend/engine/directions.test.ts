@@ -134,7 +134,7 @@ describe("Keep and Dismiss", () => {
     expect(one("Run the slow tests last.").heard).toEqual(TURN);
   });
 
-  it("lets the first mate take back its own new line and suggest it again", () => {
+  it("lets the Group Leader take back its own new line and suggest it again", () => {
     make({ op: "retire", id: add("Run the slow tests last."), reason: "no" });
     expect(add("Run the slow tests last.")).not.toBe("");
   });

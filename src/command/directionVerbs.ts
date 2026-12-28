@@ -1,4 +1,4 @@
-// `pomade-crew direction`: the first mate adds, replaces, removes and reads standing directions. What it does and what
+// `pomade-crew direction`: the Group Leader adds, replaces, removes and reads standing directions. What it does and what
 // `from` cites is in Infinitary's words; the answers come from Crew's backend.
 
 import type { JsonValue } from "pomade-kit/protocol";

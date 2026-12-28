@@ -3,7 +3,7 @@
 import type { Caller } from "../cards/api.ts";
 
 export const PROJECT_METHODS = {
-  /** `PrepareProjectRequest` → `CrewmateAnswer`: a group's first mate asks for a project, and Crew puts up the card that asks the Owner. */
+  /** `PrepareProjectRequest` → `CrewmateAnswer`: a group's leader asks for a project, and Crew puts up the card that asks the Owner. */
   prepare: "projects.prepare",
 } as const;
 
@@ -13,6 +13,6 @@ export const NEW_PROJECT_BUTTON = "crew-creates-project";
 /** `new`: the folder is made with the project; `existing`: it is there already. */
 export type FolderKind = "new" | "existing";
 
-/** `folder` is relative to the workspace. `git`: start a repository there. `why` is the first mate's, one line. */
+/** `folder` is relative to the workspace. `git`: start a repository there. `why` is the Group Leader's, one line. */
 export type PrepareProject = { kind: FolderKind; name: string; folder: string; git: boolean; why: string };
 export type PrepareProjectRequest = { caller: Caller; params: PrepareProject };

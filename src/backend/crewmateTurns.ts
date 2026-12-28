@@ -65,7 +65,7 @@ const FIRST: Turns = { working: true, filed: [] };
 
 export type CrewmateTurns = {
   /**
-   * The crewmate reported, and the report is on its task's history. One that asks the first mate to act is told
+   * The crewmate reported, and the report is on its task's history. One that asks the Group Leader to act is told
    * at once; `already` when this turn told the same request before; `held` while nobody is told.
    */
   reported(folder: string, report: ReportEvent): "told" | "already" | "held";

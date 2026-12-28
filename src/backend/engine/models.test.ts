@@ -2,7 +2,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 import { describe, expect, it, vi } from "vitest";
 
-import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../../tasks/models.ts";
+import { GROUP_LEADER_MODEL_KEY, MODEL_TABLE_KEY } from "../../tasks/models.ts";
 import { LIMITS_LIST, MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
 import { agentsApp, refusal } from "../agentsApp.fixture.ts";
 import { crewModels } from "./models.ts";
@@ -32,7 +32,7 @@ function world() {
 }
 
 describe("the crew's table", () => {
-  it("starts as Settings does, the first mate on the model of Hard, and follows both", async () => {
+  it("starts as Settings does, the Group Leader on the model of Hard, and follows both", async () => {
     const { models, state } = world();
     const heard = vi.fn();
     models.onChange(heard);
@@ -42,16 +42,16 @@ describe("the crew's table", () => {
     state[MODEL_TABLE_KEY] = { high: [{ model: "opus", effort: "high" }] };
     await models.look();
     expect(models.table()).toMatchObject({ levels: { high: { model: "opus" } }, firstmate: { model: "opus", effort: "high" } });
-    state[FIRST_MATE_MODEL_KEY] = { model: "sonnet", effort: "low" };
+    state[GROUP_LEADER_MODEL_KEY] = { model: "sonnet", effort: "low" };
     // A start reads it too, should the change have been missed.
     await models.room();
     expect(models.table()).toMatchObject({ levels: { high: { model: "opus" } }, firstmate: { model: "sonnet", effort: "low" } });
     expect(heard).toHaveBeenCalledTimes(2);
   });
 
-  it("asks about the first mates' model as well, where no level has it", async () => {
+  it("asks about the Group Leaders' model as well, where no level has it", async () => {
     const { agents, models, state } = world();
-    state[FIRST_MATE_MODEL_KEY] = { model: "haiku", effort: "low" };
+    state[GROUP_LEADER_MODEL_KEY] = { model: "haiku", effort: "low" };
     agents.answers = { haiku: [refusal("used-up")] };
     expect(await models.room()).toEqual({ used: [{ model: "haiku", resetsAt: null }] });
   });

@@ -3,7 +3,7 @@
 // the merge question and the words that serve directions read.
 
 export type KnowledgeDirectionHeard = {
-  /** `message`: one of the captain's to the first mate, by its id. */
+  /** `message`: one of the captain's to the Group Leader, by its id. */
   from: "turn" | "card" | "crewmate-tab" | "standing" | "window" | "message";
   card?: string;
   title?: string;

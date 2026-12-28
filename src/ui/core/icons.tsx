@@ -71,7 +71,7 @@ export const ToPartIcon = ({ up }: { up: boolean }): ReactElement => (
   </Line>
 );
 
-/** The sign of the first mate: a ship's wheel. */
+/** The sign of the Group Leader: a ship's wheel. */
 export const WheelIcon = ({ size = 16 }: { size?: number }): ReactElement => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
     <circle cx="12" cy="12" r="6.2" />

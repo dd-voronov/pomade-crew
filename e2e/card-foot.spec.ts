@@ -1,4 +1,4 @@
-// An open card in the first mate's popup, to the pixel: how the foot's buttons stand in a column and beside a terminal,
+// An open card in the Group Leader's popup, to the pixel: how the foot's buttons stand in a column and beside a terminal,
 // and the outline of a part in comment mode.
 
 import { expect, type FrameLocator, type Locator, type Page, test as base } from "@playwright/test";

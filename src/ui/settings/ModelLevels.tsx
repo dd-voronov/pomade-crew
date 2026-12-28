@@ -1,6 +1,6 @@
 import { type ReactElement, useId } from "react";
 
-import { candidatesOf, firstMateCandidates, type Level, LEVEL_NAMES, LEVELS, type ModelPick, type ModelTable } from "../../tasks/models";
+import { candidatesOf, groupLeaderCandidates, type Level, LEVEL_NAMES, LEVELS, type ModelPick, type ModelTable } from "../../tasks/models";
 import { effortName } from "../../tasks/modelTexts";
 import { effortFor, modelsToChoose, type ProjectRoster } from "../../tasks/projectRoster";
 import { useNow } from "../core/useNow";
@@ -18,7 +18,7 @@ const ABOUT: Record<Level, string> = {
 };
 
 /** Who says a task's level, and which it has when nobody does: the engine's rules (`DEFAULT_ROUTING_POLICY`), and `DEFAULT_LEVEL`. */
-const OWN_LEVEL = "The first mate says how hard a task is. If it does not, a change is Normal, a plan, research or a review is Hard, and a quick look or a chore is Simple.";
+const OWN_LEVEL = "The Group Leader says how hard a task is. If it does not, a change is Normal, a plan, research or a review is Hard, and a quick look or a chore is Simple.";
 const TERMINAL_LEVEL = "The agent that starts a crewmate says how hard the task is, else it is Normal.";
 
 type Props = {
@@ -26,11 +26,11 @@ type Props = {
   ticked: readonly string[];
   roster: ProjectRoster | "off" | undefined;
   onPick: (level: Level, pick: ModelPick) => void;
-  /** With sessions of the crew's own: the first mates' row, and the login all of them run on, undefined until it is known. */
-  own?: { firstMate: ModelPick; onFirstMate: (pick: ModelPick) => void; login: CrewLogin | undefined };
+  /** With sessions of the crew's own: the Group Leaders' row, and the login all of them run on, undefined until it is known. */
+  own?: { groupLeader: ModelPick; onGroupLeader: (pick: ModelPick) => void; login: CrewLogin | undefined };
 };
 
-/** Which model and reasoning effort a crewmate starts with, by how hard its task is; in its own sessions, the first mates too. */
+/** Which model and reasoning effort a crewmate starts with, by how hard its task is; in its own sessions, the Group Leaders too. */
 export function ModelLevels({ table, ticked, roster, onPick, own }: Props): ReactElement {
   const heading = useId();
   const now = useNow();
@@ -43,17 +43,17 @@ export function ModelLevels({ table, ticked, roster, onPick, own }: Props): Reac
         <span>A start right now</span>
       </div>
       <p className={styles.hint}>
-        {own ? OWN_LEVEL : TERMINAL_LEVEL} When a level’s model is used up, {own ? "Hard and the first mate run" : "Hard runs"} on Normal’s; Normal on Simple’s; Simple on Normal’s, then Hard’s. On demand never runs on another model by itself.
+        {own ? OWN_LEVEL : TERMINAL_LEVEL} When a level’s model is used up, {own ? "Hard and the Group Leader run" : "Hard runs"} on Normal’s; Normal on Simple’s; Simple on Normal’s, then Hard’s. On demand never runs on another model by itself.
       </p>
       <div className={styles.block}>
         {own && (
           <Row
-            name="First mate"
+            name="Group Leader"
             about="Talks with you and leads the crew"
-            start={onLogin(firstMateCandidates(own.firstMate, table))}
-            pick={own.firstMate}
+            start={onLogin(groupLeaderCandidates(own.groupLeader, table))}
+            pick={own.groupLeader}
             hint="For your messages. News from the crew it reads with low effort."
-            onPick={own.onFirstMate}
+            onPick={own.onGroupLeader}
             {...{ ticked, roster }}
           />
         )}

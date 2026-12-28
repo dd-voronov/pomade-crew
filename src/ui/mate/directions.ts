@@ -2,7 +2,8 @@
 
 import type { Direction, Reach } from "../../directions/api";
 
-const FIRST_MATE = "the first mate";
+/** The Group Leader, as the file of the directions names it. */
+const GROUP_LEADER = "the first mate";
 const CREWMATE = /^the crewmate of (.+)$/;
 
 /** Whom a line reaches, as a heading and as the start of a sentence. */
@@ -15,7 +16,7 @@ export function reachWords(reach: Reach, group: string): string {
     case "project":
       return `Project ${reach.name}${reach.id === null ? ", not in this group" : ""}`;
     case "first-mate":
-      return "First mate only";
+      return "Group Leader only";
   }
 }
 
@@ -24,14 +25,14 @@ export function originWords({ reach, suggestedBy }: Direction, group: string): s
   const words = reachWords(reach, group);
   if (suggestedBy === undefined) return words;
   const task = CREWMATE.exec(suggestedBy)?.[1];
-  return `${words} · suggested by ${task !== undefined ? `${task}, through the first mate` : suggestedBy === FIRST_MATE ? "First mate" : suggestedBy}`;
+  return `${words} · suggested by ${task !== undefined ? `${task}, through the Group Leader` : suggestedBy === GROUP_LEADER ? "Group Leader" : suggestedBy}`;
 }
 
 const ORDER: readonly Reach["to"][] = ["everywhere", "group", "project", "first-mate"];
 
 /** The two lists, which are also the two parts a line is moved between. */
 export type Place = Direction["list"];
-/** The part a line can be moved to; undefined for one that is for a project or the first mate only, whose limit a move would take off. */
+/** The part a line can be moved to; undefined for one that is for a project or the Group Leader only, whose limit a move would take off. */
 export const otherPlace = ({ reach }: Direction): Place | undefined => (reach.to === "group" ? "everywhere" : reach.to === "everywhere" ? "group" : undefined);
 export const placeWords = (place: Place, group: string): string => (place === "everywhere" ? "all groups" : group);
 /** Whether a line can be dropped on the part. On its own only while it is new, which approves it. */

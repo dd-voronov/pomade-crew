@@ -1,4 +1,4 @@
-// The screen of a group's first mate: the crew, what waits on the Owner, and the popups over it. Pomade holds the popups
+// The screen of a group's leader: the crew, what waits on the Owner, and the popups over it. Pomade holds the popups
 // and draws the terminals and files in them (`usePopups.ts`); the cards are drawn here, where Pomade says.
 
 import type { PopupItem } from "pomade-kit/protocol";
@@ -129,7 +129,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
     const refused = await openBeside(terminal);
     if (refused) tell(refused === "not-found" ? NO_TAB : "Pomade could not show its terminal.");
   };
-  /** What a crewmate or the first mate of Crew's own sessions does, in full. */
+  /** What a crewmate or the Group Leader of Crew's own sessions does, in full. */
   const openSession = sessionOpener({ host, group: crew.name, now: popupsNow, ask, openBeside, tell });
   /** A card named in a session: the card is in front, and the session goes beside it. */
   const showCardBeside = (cardId: string, key: string) => {
@@ -168,7 +168,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
       ));
     await openTerminal(task && (await tabOfTask(host, task).catch(() => task.crewmate?.tabId)));
   };
-  /** A crewmate's by its task, else the first mate's. */
+  /** A crewmate's by its task, else the Group Leader's. */
   const goToSession = (taskId: string | undefined): void =>
     void (isOwn ? openSession({ groupId, lane: taskId ?? MATE_LANE }) : taskId === undefined ? openTerminal(crew.mate.tabId) : openTerminalOf(taskId));
   const openInProject = async ({ task, own }: Crewmate): Promise<string | undefined> => {
@@ -250,7 +250,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               reload();
             }}
             popup={{
-              name: card && taskId === undefined ? "First mate" : (crewmateOf(taskId ?? "")?.task.key ?? left?.key ?? "Task"),
+              name: card && taskId === undefined ? "Group Leader" : (crewmateOf(taskId ?? "")?.task.key ?? left?.key ?? "Task"),
               onOpenTask: card && taskId !== undefined ? () => open({ kind: "task", projectId: card.project.id, taskId }) : undefined,
               onOpenTerminal: () => goToSession(taskId),
               onConversation: () => alone && (area.current?.clientWidth ?? Infinity) < CONVERSATION_FITS && setList(false),
@@ -332,7 +332,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
               onOpenPast={() => open({ kind: "conversations" })}
               onStartFresh={() =>
                 void startFresh(host, groupId).then((said) => {
-                  // In the terminals' way the line under the first mate tells how it goes on.
+                  // In the terminals' way the line under the Group Leader tells how it goes on.
                   const words = said ?? (isOwn ? "Your next message begins a new conversation." : undefined);
                   if (words !== undefined) tell(words);
                   reload();
@@ -431,7 +431,7 @@ function Screen({ host, groupId, crew, reload }: { host: HostClient; groupId: st
 
 /** Whose card it is, then the answer it got; one whose answer waits says that in its place. */
 function fromWords({ taskId, project, answerLabel, own }: MateCard): string {
-  const from = own?.byCrew ? ["Crew", ...(own.everyGroup ? ["All groups"] : taskId === null ? [] : [project.name])] : [taskId === null ? "First mate" : project.name];
+  const from = own?.byCrew ? ["Crew", ...(own.everyGroup ? ["All groups"] : taskId === null ? [] : [project.name])] : [taskId === null ? "Group Leader" : project.name];
   return [...from, ...(answerLabel === null || own?.news ? [] : [answerLabel])].join(" · ");
 }
 

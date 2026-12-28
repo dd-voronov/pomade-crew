@@ -133,7 +133,7 @@ describe("emitCard", () => {
     expect(later(new Date(NOW + 1000).toISOString())).toMatchObject({ status: "shown", saved: { card: { actions: [{ id: "buy" }, { until: { kind: "date", at: NOW + 1000 } }] } } });
   });
 
-  it("writes the first mate's reply alone on the thread of any card", () => {
+  it("writes the Group Leader's reply alone on the thread of any card", () => {
     const store = testStore();
     emit(store, { id: "flour" });
     const firstmate = { role: "firstmate", session: "s-0" } as const;

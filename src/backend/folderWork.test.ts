@@ -29,7 +29,7 @@ type Folder = TaskWorld & {
   /** The tab of a task's crewmate, its turn over. */
   rested: (key: string) => Promise<string>;
   restart: () => Crew;
-  /** A first mate's call: what it is answered, a refusal too. */
+  /** A Group Leader's call: what it is answered, a refusal too. */
   mate: (verb: "create" | "update" | "link" | "settle", params: object) => Promise<string>;
   /** The folders of the tasks that were told to be changed beside their files. */
   changes: string[];
@@ -147,7 +147,7 @@ describe("the queue for the folder", () => {
   it("waits for an agent of the Owner's that is at work there, and for none elsewhere", async () => {
     const at = await folder();
     at.fake.updateAgentTab("tab-1", { state: "working" });
-    expect(await at.start("Draw a poster")).toMatchObject({ status: "queued", reason: 'An agent is at work in the project\'s folder, in the tab "First mate".' });
+    expect(await at.start("Draw a poster")).toMatchObject({ status: "queued", reason: 'An agent is at work in the project\'s folder, in the tab "Group Leader".' });
     await at.crew().starts.startQueued();
     expect(await statesOf(at)).toEqual([["QUIZ-1", "open"]]);
     at.fake.updateAgentTab("tab-1", { state: "working", cwd: join(at.workspace, "bakery") });
@@ -339,7 +339,7 @@ describe("sending on a crewmate that works in the folder", () => {
     await at.rested("QUIZ-1");
     await at.call("tasks.stop", { task: "QUIZ-1" });
     at.fake.updateAgentTab("tab-1", { state: "working" });
-    expect(await at.call("tasks.continue", { task: "QUIZ-1" })).toMatchObject({ status: "refused", refusal: expect.stringContaining('in the tab "First mate"') as string });
+    expect(await at.call("tasks.continue", { task: "QUIZ-1" })).toMatchObject({ status: "refused", refusal: expect.stringContaining('in the tab "Group Leader"') as string });
   });
 
   it("finds the folder its own after a restart cut it off, whoever is at work there", async () => {

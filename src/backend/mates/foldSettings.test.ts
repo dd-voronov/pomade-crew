@@ -10,7 +10,7 @@ import { putFoldSettings, SETTINGS_FILE, withFoldSettings } from "./foldSettings
 type Hooks = Record<string, { matcher?: string; hooks: { command: string }[] }[]>;
 const hooksOf = (settings: Record<string, unknown>): Hooks => settings.hooks as Hooks;
 
-describe("the hooks of a first mate's folder", () => {
+describe("the hooks of a Group Leader's folder", () => {
   it("run at each moment of a fold, and stand once however often they are put there", () => {
     const once = withFoldSettings({});
     expect(withFoldSettings(once)).toEqual(once);

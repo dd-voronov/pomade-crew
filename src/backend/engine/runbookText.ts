@@ -1,10 +1,11 @@
-// A runbook's text as one page for the Owner: what the first mate reads, what crewmates are given and when, and the
-// skills they may open. The engine's agents get the same files, and the first mate also the moment to read its own
+// A runbook's text as one page for the Owner: what the Group Leader reads, what crewmates are given and when, and the
+// skills they may open. The engine's agents get the same files, and the Group Leader also the moment to read its own
 // (`firstmateWhen`), which is for it alone.
 
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 
+import { inOwnersWords } from "../../engine/leaderWords.ts";
 import { crewSectionsOf, parseRunbookManifest, type RunbookSection } from "../../process/runbooks/manifest.ts";
 
 /** What selects a section, in the words of a task. */
@@ -28,7 +29,8 @@ function below(text: string): string {
     .trim();
 }
 
-export function runbookText(folder: string): { name: string; text: string } {
+/** `isBuiltIn`: the process's own words, and not somebody's in this workspace. */
+export function runbookText(folder: string, { isBuiltIn }: { isBuiltIn: boolean }): { name: string; text: string } {
   const root = realpathSync(folder);
   const whole = (file: string): string => {
     const path = realpathSync(join(root, file));
@@ -41,8 +43,8 @@ export function runbookText(folder: string): { name: string; text: string } {
     return below(text.replace(/\{\{tool:([\w-]+)\}\}/g, "`$1`").replace(/^---\n[\s\S]*?\n---\n/, ""));
   };
   const runbook = parseRunbookManifest(JSON.parse(whole("runbook.json")));
-  const parts = [`# ${runbook.name}`, runbook.description];
-  if (runbook.firstmate !== undefined) parts.push("## The first mate", read(runbook.firstmate));
+  const parts = [`# ${runbook.name}`, isBuiltIn ? inOwnersWords(runbook.description) : runbook.description];
+  if (runbook.firstmate !== undefined) parts.push("## The Group Leader", read(runbook.firstmate));
   for (const section of crewSectionsOf(runbook)) parts.push(`## ${whenWords(section.when)}`, read(section.file));
   const { skills } = runbook;
   if (skills !== undefined)
@@ -50,5 +52,7 @@ export function runbookText(folder: string): { name: string; text: string } {
       const file = join(skills, name, "SKILL.md");
       if (existsSync(join(root, file))) parts.push(`## The skill ${name}`, read(file));
     }
+  // The texts stand as the agents read them.
+  if (isBuiltIn && parts.slice(2).some((part) => /first mate/i.test(part))) parts.splice(2, 0, "The texts below are the agents’ own. In them the Group Leader is called the first mate, and you the captain.");
   return { name: runbook.name, text: `${parts.join("\n\n")}\n` };
 }

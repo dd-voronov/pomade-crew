@@ -4,7 +4,7 @@
 
 /** What a report declares, and how its task stands as the turn ends. */
 export type SortFacts = {
-  /** It asks the first mate to act; `told` when this turn already told it and nothing new came since. */
+  /** It asks the Group Leader to act; `told` when this turn already told it and nothing new came since. */
   needsFirstmate?: "new" | "told";
   finished?: boolean;
   waitingOnCaptain?: boolean;

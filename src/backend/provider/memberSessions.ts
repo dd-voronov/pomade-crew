@@ -1,6 +1,6 @@
 // The sessions a member of the crew had before the one it has now, and the session that started a crewmate. A task's
 // record follows its crewmate and the agent that started it from one session to the next, so what it named before is
-// kept here, in the app's machine-local state, `member-sessions.json`: the sessions are this Mac's. Of a first mate only
+// kept here, in the app's machine-local state, `member-sessions.json`: the sessions are this Mac's. Of a Group Leader only
 // those are here that neither its state nor a written-down conversation names.
 
 import { readFileSync } from "node:fs";
@@ -8,8 +8,8 @@ import { join } from "node:path";
 
 import { whenThere, writeWhole } from "../taskFiles.ts";
 
-/** Who is at work, whatever its session: ids that stay, and fit the Agents app's (128 characters, no slash). */
-export const firstMateOf = (groupId: string): string => `first-mate:${groupId}`;
+/** Who is at work, whatever its session: ids that stay, and fit the Agents app's (128 characters, no slash). A Group Leader's says `first-mate`. */
+export const groupLeaderOf = (groupId: string): string => `first-mate:${groupId}`;
 export const crewmateOf = (taskId: string): string => `crewmate:${taskId}`;
 
 export type KeptSessions = {

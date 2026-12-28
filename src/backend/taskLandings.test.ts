@@ -398,7 +398,7 @@ describe("Merge", () => {
   it.each([
     ["Full autonomy is off", new HostError("invalid-params", 'Agent "claude" has no mode "full-autonomy"'), "Full autonomy is off in the profile of the crewmate's agent"],
     ["the project no longer offers its agent", new HostError("capability-denied", 'The project "QuizLab" does not offer the agent "claude"'), "The project does not offer the crewmate's agent any more"],
-  ])("that fails tells the first mate when %s by then, and does not bring the crewmate back in another way", async (_what, error, words) => {
+  ])("that fails tells the Group Leader when %s by then, and does not bring the crewmate back in another way", async (_what, error, words) => {
     const made = await mate();
     const cardId = await shown(made);
     made.fails.merge = { ok: false, why: "conflict", reason: "conflict", files: ["src/quiz.ts"] };
@@ -440,7 +440,7 @@ describe("Merge", () => {
     made.run.crewmates.followAll(await made.host.agentTabs.list());
     await made.press(cardId, "merge");
     await made.run.landings.settled();
-    expect((await made.card(cardId)).landing).toMatchObject({ status: "waiting", reason: expect.stringContaining("“First mate”") });
+    expect((await made.card(cardId)).landing).toMatchObject({ status: "waiting", reason: expect.stringContaining("“Group Leader”") });
     expect((await made.host.agentTabs.list()).map(({ tabId }) => tabId)).toContain("tab-1");
   });
 

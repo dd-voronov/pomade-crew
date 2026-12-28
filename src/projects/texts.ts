@@ -1,4 +1,4 @@
-// Crew's words about a new project: the card that asks the Owner for it, why there is none, and what the first mate is
+// Crew's words about a new project: the card that asks the Owner for it, why there is none, and what the Group Leader is
 // told. Node only: the ported text reads Node's modules.
 
 import type { EmitCardParams } from "pomade-kit/cards";
@@ -26,7 +26,7 @@ export function gitWords({ kind, git }: NewProject, { own, trackedBy }: FolderGi
   return trackedBy === undefined ? "None" : `None of its own: the folder is part of the repository ${trackedBy}`;
 }
 
-/** The card, all of it Crew's words but for the reason, which stands as the first mate's. */
+/** The card, all of it Crew's words but for the reason, which stands as the Group Leader's. */
 export function newProjectCard(project: NewProject, { group, why, folderGit }: { group: string; why: string; folderGit: FolderGit }): Required<Pick<EmitCardParams, "title" | "body" | "actions">> {
   const { kind, name, path, git } = project;
   const isNew = kind === "new";
@@ -35,14 +35,14 @@ export function newProjectCard(project: NewProject, { group, why, folderGit }: {
     ["Folder", `<code>${escapeCardText(path)}</code>${isNew ? ", a new one" : ", which is there already"}`],
     ["Group", escapeCardText(group)],
     ["Git", escapeCardText(gitWords(project, folderGit))],
-    ["The crew", folderGit.own || git ? "May work there" : "The first mate can read its files. No crewmate works there until you open it"],
+    ["The crew", folderGit.own || git ? "May work there" : "The Group Leader can read its files. No crewmate works there until you open it"],
   ];
   return {
     title: `${isNew ? "Create" : "Add"} the project “${name}”?`,
     body: [
       `<p>${isNew ? "Crew creates this project" : "Crew adds this folder as a project"} when you press <strong>${press(kind)}</strong>, exactly as it stands here.</p>`,
       `<table>${rows.map(([head, words]) => `<tr><th scope="row">${head}</th><td>${words}</td></tr>`).join("")}</table>`,
-      `<p>Why, in the first mate's words:</p><blockquote>${escapeCardText(why)}</blockquote>`,
+      `<p>Why, in the Group Leader's words:</p><blockquote>${escapeCardText(why)}</blockquote>`,
     ].join(""),
     actions: [
       { id: NEW_PROJECT_BUTTON, label: press(kind), default: true },
@@ -53,7 +53,7 @@ export function newProjectCard(project: NewProject, { group, why, folderGit }: {
 
 const NOTHING = "Nothing was prepared.";
 
-/** Why the first mate's command puts up no card. */
+/** Why the Group Leader's command puts up no card. */
 export const PREPARE_REFUSALS = {
   notTheMate: `${NOTHING} Only a group's first mate prepares a project by command. The captain creates one in Pomade themselves, or asks the first mate of the group.`,
   noPomade: `${NOTHING} Crew is not connected to Pomade. Try again in a moment.`,
@@ -85,14 +85,14 @@ export const PROBLEMS = {
   taken: (message: string): string => `${sentence(message)} Choose another, or work in the project there is.`,
 } as const;
 
-/** To the first mate, once the card is up. */
+/** To the Group Leader, once the card is up. */
 export const preparedText = (cardId: string, title: string): string =>
   `The card "${title}" (${cardId}) asks the captain now. Nothing is created yet: Crew does that on their press, and tells you what came of it, with the project's id. Put up no card of your own for it, and start nothing there before. To change what it asks for, take it back with \`${CARD_COMMAND} close --card-id ${cardId}\` and run the command again.`;
 
 /** Why a press on the card creates nothing now, for the Owner. */
 export const PRESS_REFUSALS = {
-  notCrews: "Crew did not put this card up, or no longer knows what it asked for, so nothing was created. Press another button, and ask the first mate to prepare the project again.",
-  changed: "This card is not as Crew put it up: somebody changed it since. Nothing was created. Press Not now, and ask the first mate to prepare the project again.",
+  notCrews: "Crew did not put this card up, or no longer knows what it asked for, so nothing was created. Press another button, and ask the Group Leader to prepare the project again.",
+  changed: "This card is not as Crew put it up: somebody changed it since. Nothing was created. Press Not now, and ask the Group Leader to prepare the project again.",
   underWay: "Crew is already creating this project.",
   madeAlready: (name: string): string => `Crew created the project “${name}” from this card already. Nothing more was created.`,
   noPomade: "Crew is not connected to Pomade, so nothing was created. Press again in a moment.",
@@ -111,7 +111,7 @@ const HINTS: Partial<Record<ErrorCode, string>> = {
 /** Why Pomade did not create it, for the Owner. */
 export const pomadeRefused = (code: ErrorCode, message: string): string => [HINTS[code], sentence(message)].filter(Boolean).join(" ");
 
-/** What came of the press, under the card and to the first mate. */
+/** What came of the press, under the card and to the Group Leader. */
 export const outcomeTexts = {
   waits: "Pomade did not answer, so Crew does not know yet whether the project was created. It looks again by itself, and says here what it found.",
   made: ({ kind, name, path }: NewProject, gitProblem: string | undefined): string =>

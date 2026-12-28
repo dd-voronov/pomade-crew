@@ -8,7 +8,7 @@ import { escapeHtml as text } from "./html";
 
 const DOERS = {
   crewmate: "A crewmate does this in a working copy",
-  firstmate: "Your first mate does this in the app; no crewmate starts",
+  firstmate: "Your Group Leader does this in the app; no crewmate starts",
 };
 
 /** Whether the steps wait for this card's merge: it has a merge button, or the risk only a merge card has. */

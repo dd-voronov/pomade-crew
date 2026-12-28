@@ -2,7 +2,7 @@
 // the pin, what it does, and the step of the plan (pomade P-038) that delivers it to Crew's agents.
 // The one-line "does" and the notes are Crew's own words for its readers; no agent is served them.
 //
-// Steps: 2 cards, 4 the Crew command, 5 first mates, 6 limits and model choice, 8 own agent sessions,
+// Steps: 2 cards, 4 the Crew command, 5 Group Leaders, 6 limits and model choice, 8 own agent sessions,
 // 9 strict steps, 10 other providers through Pi. A tool whose step is a judgment says why in its note.
 
 import type { InventoryEntry } from "./types.ts";
@@ -82,7 +82,7 @@ export const TOOL_INVENTORY: readonly InventoryEntry[] = [
     note: "Judgment: a merge card is a card (step 2), but what it gates is the strict delivery.",
   },
 
-  // The first mate and its crew.
+  // The Group Leader and its crew.
   { name: "spawn_crewmate", servedTo: FM, does: "Commissions a crewmate for a piece of work.", step: 5 },
   { name: "steer_crewmate", servedTo: FM, does: "Sends guidance to a running crewmate.", step: 5 },
   { name: "interrupt_crewmate", servedTo: FM, does: "Stops a crewmate's current turn.", step: 5, note: "Not built: `pomade-crew stop` ends the turn and the session with it, and `pomade-crew pause` has the crewmate end its turn itself." },

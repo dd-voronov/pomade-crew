@@ -1,5 +1,5 @@
 // A group's standing directions for its engine: the lists a person reads and edits (`directionLists.ts`), read afresh at
-// every look, with the rules of a change that hold for a first mate's command too (`directionChanges.ts`).
+// every look, with the rules of a change that hold for a Group Leader's command too (`directionChanges.ts`).
 
 import { statSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Heard } from "../../directions/api.ts";
 import type { EngineDirection, EngineDirectionChange, EngineDirections, EngineHeard, EngineReach } from "../../engine/contract.ts";
 import type { Group } from "../../groups/api.ts";
-import { directionChanges, DirectionRefused, FIRST_MATE, type Place, placeNow, refuse } from "../directionChanges.ts";
+import { directionChanges, DirectionRefused, GROUP_LEADER, type Place, placeNow, refuse } from "../directionChanges.ts";
 import { type DirectionLists, directionLists, type ListedLine, type ListOf, listPathOf } from "../directionLists.ts";
 import { whenThere } from "../taskFiles.ts";
 import { directionNames } from "./directionNames.ts";
@@ -117,7 +117,7 @@ export function groupDirections({ workspace, group, say, ...clock }: GroupDirect
       changes.remove(found.line, !heard ? "withdrawn" : heard.from === "window" ? byOwner : "removed", heard);
       return found.name;
     }
-    const by = heard ? { heard } : { suggestedBy: FIRST_MATE, why: change.reason };
+    const by = heard ? { heard } : { suggestedBy: GROUP_LEADER, why: change.reason };
     const place = change.reach || !found ? placeOf(change.reach ?? { to: "first-mate" }) : placeNow(found.line);
     if (change.op === "add" && change.id !== undefined && linesNow().some(({ name }) => name === change.id)) refuse("This direction already exists; revise it instead.");
     const asked = change.op === "add" && change.id !== undefined ? { asked: change.id } : {};

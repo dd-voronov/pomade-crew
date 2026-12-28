@@ -1,4 +1,4 @@
-// Who may change and read a group's standing directions by command: the group's first mate, and an agent of the Owner's
+// Who may change and read a group's standing directions by command: the group's leader, and an agent of the Owner's
 // in a terminal of one of the group's projects. A crewmate may not.
 
 import type { AgentTabInfo } from "pomade-kit/protocol";

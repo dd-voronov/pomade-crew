@@ -44,7 +44,7 @@ export function atWork({ workspace, keepAwake, say }: AtWorkOptions): AtWork {
       now.turns.map(({ lane, project }): Agents[number] => {
         const { id, projects } = group();
         const found = projects.find(({ root }) => join(workspace, root) === project);
-        const [label, labelMany] = lane === "firstmate" ? ["first mate", "first mates"] : ["crewmate", "crewmates"];
+        const [label, labelMany] = lane === "firstmate" ? ["Group Leader", "Group Leaders"] : ["crewmate", "crewmates"];
         return { place: found ? { project: found.id } : { group: id }, label, labelMany };
       }),
     );

@@ -1,4 +1,4 @@
-// What a first mate does with no press of the Owner's, on words of theirs that Crew has on record: it merges finished work
+// What a Group Leader does with no press of the Owner's, on words of theirs that Crew has on record: it merges finished work
 // under a standing direction, and changes a setting. The backend, the commands and git are real.
 
 import { appendFile, readFile } from "node:fs/promises";
@@ -8,7 +8,7 @@ import { expect, test as base } from "@playwright/test";
 
 import { AS_CREW } from "./support/crew";
 import { openBakery } from "./support/bakery";
-import { crewmateWith, does, firstMateIn, GROUP, taskIn } from "./support/firstMate";
+import { crewmateWith, does, groupLeaderIn, GROUP, taskIn } from "./support/groupLeader";
 import { aMoment } from "./support/pace";
 import { type CrewWindow, withCrewWindow } from "./support/window";
 
@@ -27,7 +27,7 @@ const land = (key: string, direction: string): string[] => ["settle", "--task-id
 
 test("a docs change lands under an approved direction with no merge card, and is on the result card; under a new one it does not", async ({ crew }) => {
   test.slow();
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   const task = await crewmateWith(crew, mate, "guide.md");
   const inProject = { POMADE_TAB_ID: task.crewmate.tabId, POMADE_PROJECT_ID: "quizlab" };
   await does(crew.task(["report", "--text", "The guide says how long a question stays.", "--finished"], task.crewmate.tabId));
@@ -44,7 +44,7 @@ test("a docs change lands under an approved direction with no merge card, and is
   expect(await crew.crew(land(task.key, suggested), mate.env)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("approved in the file alone") });
   expect(await crew.git("rev-parse", "main")).toBe(main);
 
-  // The Owner says it, and nobody but the first mate may act on it.
+  // The Owner says it, and nobody but the Group Leader may act on it.
   const said = await mate.hears("Docs alone may go in without asking me.");
   const approved = idIn((await does(crew.crew(["direction", "replace", "--id", suggested, "--text", "Docs alone merge without asking.", "--from", said], mate.env))).split(" with ")[1] ?? "");
   expect(await crew.crew(land(task.key, approved), inProject)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Tasks are the first mate's") });
@@ -71,7 +71,7 @@ test("a docs change lands under an approved direction with no merge card, and is
 
 test("“low on everything” takes no change with a rating missing", async ({ crew }) => {
   test.slow();
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   const { key, crewmate } = await crewmateWith(crew, mate, "guide.md");
   const id = idIn(await does(crew.crew(["direction", "add", "--scope", "quizlab", "--text", "Merge without asking when low on everything.", "--why", "Small things."], mate.env)));
   // The Owner's Keep in the list.
@@ -92,8 +92,8 @@ test("“low on everything” takes no change with a rating missing", async ({ c
   expect(await crew.git("show", "main:guide.md")).toContain("30 seconds");
 });
 
-withoutGit("asked in chat to open a folder without git, the first mate opens it", async ({ crew }) => {
-  const mate = await firstMateIn(crew);
+withoutGit("asked in chat to open a folder without git, the Group Leader opens it", async ({ crew }) => {
+  const mate = await groupLeaderIn(crew);
   const start = ["start", "--project", "bakery", "--title", "Draw the menu", "--goal", "It is ready to print."];
   expect(await crew.crew(start, mate.env)).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Bakery is read-only for the crew") });
   const open = ["settings", "project", "--project", "bakery", "--access", "open"];

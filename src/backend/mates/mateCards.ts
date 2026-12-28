@@ -1,4 +1,4 @@
-// The cards a group's first mate puts up. They are the group's, not a project's, and stay its own from one session to
+// The cards a group's leader puts up. They are the group's, not a project's, and stay its own from one session to
 // the next. The Owner's press on one goes to it with its next turn, and on the button that says so it also puts what the
 // card shows into the group's document. A note of its lists what merged without asking the Owner.
 
@@ -18,14 +18,14 @@ import type { Mates } from "./mates.ts";
 export type MateCards = {
   groupOf: Mates["groupOf"];
   writerOf(groupId: string): Pick<CardWriter, "role" | "meta"> & { scope: string };
-  /** Why a first mate may not put this card up; `body` is the text the card would have. */
+  /** Why a Group Leader may not put this card up; `body` is the text the card would have. */
   refusalOf(groupId: string, card: EmitCardParams): string | undefined;
   /**
    * The body of a card of its, with what merged without asking: what `before`, the version that is there, lists, and on a
    * note also what no card has listed yet. `listed` is called once the card is up.
    */
   withMerges(groupId: string, body: string, card: { isNote: boolean; before: string | undefined }): { body: string; listed: () => void };
-  /** The Owner's answer on the card, on its way to the first mate. */
+  /** The Owner's answer on the card, on its way to the Group Leader. */
   answer(place: CardPlace, text: string): void;
   of(place: CardPlace): CardDelivery | null;
 };
@@ -42,7 +42,8 @@ export function mateCards({ mates, documents, store, documentChanged, merges }: 
   const documentCard = groupDocumentCard({ documents, changed: documentChanged });
   return {
     groupOf: mates.groupOf,
-    writerOf: (groupId) => ({ role: "crewmate", scope: createHash("sha256").update(`first mate of ${groupId}`).digest("hex").slice(0, 8), meta: "First mate" }),
+    // The hash names the group's cards on disk, so its words stay.
+    writerOf: (groupId) => ({ role: "crewmate", scope: createHash("sha256").update(`first mate of ${groupId}`).digest("hex").slice(0, 8), meta: "Group Leader" }),
     refusalOf(groupId, { actions = [], body = "" }) {
       if (actions.some(({ effect }) => effect?.kind === "merge" || effect?.kind === "settle")) {
         return `Card refused: a merge or a discard is chosen on the crewmate's own card, or as a plain choice on yours that you then carry out. Leave the effect out. Nothing was shown.`;

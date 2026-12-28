@@ -3,8 +3,8 @@
 
 import { expect, type FrameLocator, test as base } from "@playwright/test";
 
-import { AGENT, AS_CREW, CREWMATE_SESSION, FIRST_MATE_SESSION } from "./support/crew";
-import { mateTabOf } from "./support/firstMate";
+import { AGENT, AS_CREW, CREWMATE_SESSION, GROUP_LEADER_SESSION } from "./support/crew";
+import { mateTabOf } from "./support/groupLeader";
 import { aMoment } from "./support/pace";
 import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, DECISION, NOTE, withCrewWindow } from "./support/window";
@@ -99,24 +99,24 @@ for (const from of ["its card", "its task"] as const) {
   });
 }
 
-test("the terminal of the first mate's waiting session opens from its own card, and nothing is sent to it", async ({ crew }) => {
+test("the terminal of the Group Leader's waiting session opens from its own card, and nothing is sent to it", async ({ crew }) => {
   test.slow();
   const before = await screenOf(crew);
-  await before.getByRole("textbox", { name: "Message the first mate" }).fill("Hello");
+  await before.getByRole("textbox", { name: "Message the Group Leader" }).fill("Hello");
   await before.getByRole("button", { name: "Send" }).click();
   const written = await mateTabOf(crew, GROUP.id);
-  crew.fake.updateAgentTab(written, { sessionId: FIRST_MATE_SESSION, state: "working" }, "first");
+  crew.fake.updateAgentTab(written, { sessionId: GROUP_LEADER_SESSION, state: "working" }, "first");
   expect(await crew.card(["emit", "--id", "plan", ...DECISION.slice(DECISION.indexOf("--title"))], { POMADE_TAB_ID: written, POMADE_PROJECT_ID: "__workspace__" })).toMatchObject({ exitCode: 0 });
   crew.fake.updateAgentTab(written, { state: "idle" });
   await crew.restartWindow("run-2");
-  expect(tabsOf(crew, FIRST_MATE_SESSION)).toEqual([expect.objectContaining({ state: "exited" })]);
+  expect(tabsOf(crew, GROUP_LEADER_SESSION)).toEqual([expect.objectContaining({ state: "exited" })]);
 
   const screen = await screenOf(crew);
   await screen.getByRole("complementary", { name: "Waiting on you" }).getByRole("button", { name: /flour supplier/ }).click();
   await screen.getByRole("article", { name: /flour supplier/ }).getByRole("button", { name: "Open terminal" }).click();
-  const [{ tabId } = { tabId: "" }] = tabsOf(crew, FIRST_MATE_SESSION);
+  const [{ tabId } = { tabId: "" }] = tabsOf(crew, GROUP_LEADER_SESSION);
   await expect.poll(() => crew.fake.screenPopups(GROUP.id).beside).toEqual([{ kind: "terminal", tabId }]);
-  expect(textsTo(crew, FIRST_MATE_SESSION)).toEqual([]);
+  expect(textsTo(crew, GROUP_LEADER_SESSION)).toEqual([]);
 });
 
 test("the Owner's answer to a crewmate that was cut off brings it back in its own tab, and is sent once", async ({ crew }) => {
@@ -166,30 +166,30 @@ test("Open agent brings the writer's project to the front with its waiting tab",
   expect(crew.fake.openedAgentTabs).toEqual([]);
 });
 
-test("the first mate's waiting session comes back in its own tab with the Owner's message, and no second one is opened", async ({ crew }) => {
+test("the Group Leader's waiting session comes back in its own tab with the Owner's message, and no second one is opened", async ({ crew }) => {
   test.slow();
   const tell = async (screen: FrameLocator, text: string): Promise<void> => {
-    await screen.getByRole("textbox", { name: "Message the first mate" }).fill(text);
+    await screen.getByRole("textbox", { name: "Message the Group Leader" }).fill(text);
     await screen.getByRole("button", { name: "Send" }).click();
   };
   const before = await screenOf(crew);
   await tell(before, "Hello");
   const mates = () => crew.fake.agentTabs.filter(({ groupId }) => groupId === GROUP.id);
   await expect.poll(mates).toHaveLength(1);
-  crew.fake.updateAgentTab(mates()[0]?.tabId ?? "", { sessionId: FIRST_MATE_SESSION, state: "working" }, "first");
+  crew.fake.updateAgentTab(mates()[0]?.tabId ?? "", { sessionId: GROUP_LEADER_SESSION, state: "working" }, "first");
   crew.fake.updateAgentTab(mates()[0]?.tabId ?? "", { state: "idle" });
   // Crew has heard that its turn is over: nothing of it is cut off.
   await expect(before.getByText("idle", { exact: true })).toBeVisible();
 
   await crew.restartWindow("run-2");
   const [{ tabId } = { tabId: "" }] = mates();
-  expect(mates()).toEqual([expect.objectContaining({ state: "exited", sessionId: FIRST_MATE_SESSION })]);
+  expect(mates()).toEqual([expect.objectContaining({ state: "exited", sessionId: GROUP_LEADER_SESSION })]);
   const screen = await screenOf(crew);
   await expect(screen.getByText("not running")).toBeVisible();
   await tell(screen, "What is new?");
-  await expect.poll(() => textsTo(crew, FIRST_MATE_SESSION)).toEqual([expect.stringMatching(/What is new\?$/)]);
-  await takesATurn(crew, FIRST_MATE_SESSION);
-  expect(textsTo(crew, FIRST_MATE_SESSION)).toHaveLength(1);
+  await expect.poll(() => textsTo(crew, GROUP_LEADER_SESSION)).toEqual([expect.stringMatching(/What is new\?$/)]);
+  await takesATurn(crew, GROUP_LEADER_SESSION);
+  expect(textsTo(crew, GROUP_LEADER_SESSION)).toHaveLength(1);
   expect(mates()).toEqual([expect.objectContaining({ tabId, state: "idle" })]);
   expect(crew.fake.openedAgentTabs).toEqual([]);
 });

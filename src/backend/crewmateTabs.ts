@@ -46,7 +46,7 @@ export function crewmateTabs({ files, index, sessions, now = Date.now }: Crewmat
   const keep = ({ id, crewmate: before, startedBy: starter }: TaskRecord, crewmate: TaskAgent | undefined, startedBy: TaskAgent | undefined): void => {
     if (before?.sessionId !== undefined && crewmate && crewmate.sessionId !== before.sessionId) sessions.left(crewmateOf(id), before.sessionId);
     if (!starter || !startedBy || startedBy.sessionId === starter.sessionId) return;
-    // A first mate's first session may be told late. Any other starter without one was a person's terminal: what runs there later did not start it.
+    // A Group Leader's first session may be told late. Any other starter without one was a person's terminal: what runs there later did not start it.
     if (starter.sessionId !== undefined || starter.mateOf === undefined) sessions.starterLeft(crewmateOf(id), starter.sessionId ?? null);
   };
   const recordOf = (folder: string): TaskRecord | undefined => {

@@ -1,5 +1,5 @@
-// A first mate's merge of a crewmate's finished work under a standing direction, with no press by the Owner. The first
-// mate names the line and judges what its words ask of the work; code checks all it can: that the Owner approved these
+// A Group Leader's merge of a crewmate's finished work under a standing direction, with no press by the Owner. The Group
+// Leader names the line and judges what its words ask of the work; code checks all it can: that the Owner approved these
 // very words by Crew's own record, that the line reaches the project, that the ratings it names are given and met, that
 // no other line says to ask, and that the work is what its crewmate reported finished. Whatever is in doubt is refused.
 // The merge itself is the one a press on the crewmate's merge card sets going (`taskLandings.ts`).
@@ -16,7 +16,7 @@ import { MERGED_ON_NOTE } from "../tasks/landingTexts.ts";
 import { type MergeOffer, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
 import type { DirectionLists, ListedLine } from "./directionLists.ts";
 import { handleOf } from "./filedTasks.ts";
-import { lineNamed } from "./firstMateDirections.ts";
+import { lineNamed } from "./groupLeaderDirections.ts";
 import type { Git } from "./git.ts";
 import type { UnderDirection } from "./landings.ts";
 import { branchOf, mergeAfter, type MergeCards } from "./mergeCards.ts";

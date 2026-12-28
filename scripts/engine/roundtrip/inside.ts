@@ -54,7 +54,7 @@ writeFileSync(roleFile, `${ROLE}\n@private/rules.md\n`);
 const RULES = "Rules that git doesn't keep.";
 mkdirSync(join(workspace, "Projects/Bakery/private"), { recursive: true });
 writeFileSync(join(workspace, "Projects/Bakery/private/rules.md"), `${RULES}\n`);
-// Another's first mate names documents: one of the working copy, and one that only the project's folder has.
+// Another's Group Leader names documents: one of the working copy, and one that only the project's folder has.
 const DOCUMENTS = { "How the project's checks are run.": "checks.md", "A plan that git doesn't keep.": "private/plan.md" };
 mkdirSync(join(workspace, "Projects/QuizLab/private"), { recursive: true });
 writeFileSync(join(workspace, "Projects/QuizLab/private/plan.md"), "A plan that git doesn't keep.\n");
@@ -143,9 +143,9 @@ if (merge) {
   expect("the card is read whole", card.status === "ok" && card.saved.card.body !== "" && card.own?.replies === true);
   const { tasks } = await screens.ask<ScreenTaskList>("tasks.list", { projectId: "p-QuizLab", state: "active" });
   const crewmate = await screens.ask<ScreenTaskRead>("tasks.read", { task: tasks[0]?.id ?? "" });
-  expect("its crewmate is on the first mate's screen, with its time and what it runs on", tasks.length === 1 && crewmate.status === "ok" && crewmate.times !== null && crewmate.session?.model?.includes("opus") === true);
+  expect("its crewmate is on the Group Leader's screen, with its time and what it runs on", tasks.length === 1 && crewmate.status === "ok" && crewmate.times !== null && crewmate.session?.model?.includes("opus") === true);
   const mate = await screens.ask<MateAnswer>("mates.read", { groupId: "g-one" });
-  expect(`the first mate's last exchange is there: ${JSON.stringify(mate.exchange)}`, mate.own === true && mate.exchange.some(({ who, text }) => who === "you" && text.includes("QuizLab")));
+  expect(`the Group Leader's last exchange is there: ${JSON.stringify(mate.exchange)}`, mate.own === true && mate.exchange.some(({ who, text }) => who === "you" && text.includes("QuizLab")));
   const press = { projectId: "p-QuizLab", cardId: merge.card.id, revision: row?.status === "ok" ? row.revision : 0, button: merge.action };
   const pressed = await screens.ask<AnswerAnswer>("cards.answer", press);
   expect(`the press is taken: ${JSON.stringify(pressed).slice(0, 300)}`, pressed.status === "answered");
@@ -159,23 +159,23 @@ if (merge) {
   await until("the crewmate's branch is gone", 10, () => git("for-each-ref", "--format=%(refname:short)", "refs/heads") === "main");
 }
 expect("nothing landed in the project of the group that asks", gitIn.get("g-three")?.("rev-list", "--count", "main") === "1");
-expect("every first mate and crewmate was given its own group's document and no other's", groups.every((group) => ["first mate", "crewmate"].every((role) => groups.every((other) => told.has(`${group} ${role}: first of ${other}`) === (group === other)))));
+expect("every Group Leader and crewmate was given its own group's document and no other's", groups.every((group) => ["first mate", "crewmate"].every((role) => groups.every((other) => told.has(`${group} ${role}: first of ${other}`) === (group === other)))));
 const directed = [...told].flatMap((each) => (each.endsWith(": direction") ? [each.replace(": direction", "")] : []));
-expect(`the direction in g-one's file reached its first mate and crewmate, and no other group's; it reached: ${directed.join(", ")}`, ["g-one first mate", "g-one crewmate"].every((role) => directed.includes(role)) && !directed.some((role) => /g-two|g-three/.test(role)));
+expect(`the direction in g-one's file reached its Group Leader and crewmate, and no other group's; it reached: ${directed.join(", ")}`, ["g-one first mate", "g-one crewmate"].every((role) => directed.includes(role)) && !directed.some((role) => /g-two|g-three/.test(role)));
 expect(`every crewmate read all instructions, imports too: ${[...read].join(" ")}`, groups.every((group) => INSTRUCTIONS.every((text, at) => read.has(`${group} crewmate: ${text}`) === (group !== "g-two" || at < 3))));
 expect("the crewmate of the project with a file for its role read that and what it imports, in place of the project's own, and no other did", [ROLE, RULES].every((text) => groups.every((group) => read.has(`${group} crewmate: ${text}`) === (group === "g-two"))));
 expect("a crewmate was handed the documents its brief names, and no other was", Object.keys(DOCUMENTS).every((text) => groups.every((group) => read.has(`${group} crewmate: ${text}`) === (group === "g-one"))));
-expect("no first mate was given a project's instructions, a role's file or a document", !groups.some((group) => PROJECTS_OWN.some((text) => read.has(`${group} first mate: ${text}`))));
+expect("no Group Leader was given a project's instructions, a role's file or a document", !groups.some((group) => PROJECTS_OWN.some((text) => read.has(`${group} first mate: ${text}`))));
 wording = "second";
 await one.ask("inf:converse", ["Thank you."]);
-await until("the first mate is given the document's new words", 25, () => told.has("g-one first mate: second of g-one"));
+await until("the Group Leader is given the document's new words", 25, () => told.has("g-one first mate: second of g-one"));
 
-// A first mate's first turn may come before the account's own list of models is read, and runs on the engine's list.
+// A Group Leader's first turn may come before the account's own list of models is read, and runs on the engine's list.
 expect(`each works on the model of Crew's table: ${[...ranOn].join(", ")}`, ranOn.has("g-one first mate: claude-haiku-4-5") && groups.every((group) => ranOn.has(`${group} crewmate: claude-opus-4-8`)));
 
 const three = engineOf("g-three");
 await three.ask("inf:converse", [WANTS_PROJECT]);
-await until("the first mate's card asks for a new project", 25, async () => (await readyCard(three, /add/i)) !== undefined);
+await until("the Group Leader's card asks for a new project", 25, async () => (await readyCard(three, /add/i)) !== undefined);
 expect("nothing was made before the press", !existsSync(join(workspace, "Projects/recipes")));
 const add = await readyCard(three, /add/i);
 if (add) {

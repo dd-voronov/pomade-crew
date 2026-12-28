@@ -1,4 +1,4 @@
-// The settings a group's first mate changes when the Owner asks: its projects' rigor, delivery and access, and the model
+// The settings a group's leader changes when the Owner asks: its projects' rigor, delivery and access, and the model
 // of each level of difficulty. A change always names where the Owner asked for it, which is looked up as for
 // `--captain-words`; an idea of its own goes on a card first. Nobody else changes a setting by command: a crewmate never,
 // and an agent of the Owner's not either, whose words nobody can look up.

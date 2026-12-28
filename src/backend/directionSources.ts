@@ -1,6 +1,6 @@
 // Where the Owner's own words were heard, for a standing direction or a close that only they allow: the card or the
-// message the first mate names is read here, and one that is not there, is another group's or holds no words or choice
-// of the Owner's is refused. Whether the words say it is the first mate's to judge.
+// message the Group Leader names is read here, and one that is not there, is another group's or holds no words or choice
+// of the Owner's is refused. Whether the words say it is the Group Leader's to judge.
 
 import { type CardPlace, cardPaths } from "pomade-kit/cards";
 
@@ -12,7 +12,7 @@ import { NOTE_DONE_ACTION_ID } from "../process/ported/shared/cardLeave.ts";
 import type { CardStore } from "./emitCard.ts";
 import { mergeAfter } from "./mergeCards.ts";
 
-/** The Owner's messages to a group's first mate, from its screen. */
+/** The Owner's messages to a group's leader, from its screen. */
 export type OwnersMessages = { has(groupId: string, messageId: string): boolean };
 
 export type Cited = { ok: true; heard: Heard } | { ok: false; refusal: string };

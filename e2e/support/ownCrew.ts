@@ -69,7 +69,7 @@ export type OwnCrew = {
   panel: FrameLocator;
   /** The tab in front, once there is one. */
   tab: FrameLocator;
-  /** The screen of the group's first mate, brought to the front. */
+  /** The screen of the group's leader, brought to the front. */
   screen(): Promise<FrameLocator>;
   /** A crewmate opens a page in Pomade; with `ask` it stops there and asks the Owner for help. */
   opensPage(task: string, url: string, ask?: { reason: string; after: string }): Promise<BrowserHandle>;

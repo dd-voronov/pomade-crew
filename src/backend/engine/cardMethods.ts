@@ -20,7 +20,7 @@ import { bodyText } from "../cardIndex.ts";
 import { asJson, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "../params.ts";
 import { type AccountCards, SIGNED_OUT, USED_UP } from "./accountCards.ts";
 import { type CardPresses, withField } from "./cardPresses.ts";
-import { type EngineMessage, FIRST_MATE, linesOf, type OwnShown, pictureFile, picturesOf } from "./cardShapes.ts";
+import { type EngineMessage, GROUP_LEADER, linesOf, type OwnShown, pictureFile, picturesOf } from "./cardShapes.ts";
 import { type GroupCards, inOrder } from "./groupCards.ts";
 import type { RunningGroup } from "./engines.ts";
 import { sessionFilesOf, type SessionFiles } from "./sessionFiles.ts";
@@ -149,7 +149,7 @@ export function cardMethods({ ordinary, cards, presses, files, account, workspac
   const threadOf = async ({ engine }: RunningGroup, cardId: string): Promise<EngineMessage[]> => ((await engine.ask("inf:cards:thread", [cardId])) as { messages: EngineMessage[] }).messages;
   const worksOf = async ({ engine }: RunningGroup, { own: { lane } }: OwnShown): Promise<boolean> => {
     if (!lane) return false;
-    if (lane.lane === FIRST_MATE) return ((await engine.ask("inf:conversation:state", [])) as { busy?: boolean } | null)?.busy === true;
+    if (lane.lane === GROUP_LEADER) return ((await engine.ask("inf:conversation:state", [])) as { busy?: boolean } | null)?.busy === true;
     return engine.cards.taskOf(lane.lane)?.works === true;
   };
   const pressed = async (group: RunningGroup, shown: OwnShown, button: string, answers: Answers, text: string, sent: readonly SessionFile[]): Promise<AnswerAnswer> => {

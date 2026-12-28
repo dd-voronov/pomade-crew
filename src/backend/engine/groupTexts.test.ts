@@ -27,7 +27,7 @@ const texts = () => {
   const { firstmate, crewmate } = pieces();
   return { firstmate: () => Object.fromEntries(Object.entries(firstmate()).map(([name, given]) => [name, givenText(given)])), crewmate: () => givenText(crewmate()) };
 };
-const pieces = () => groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", others: () => others, say: (words) => void said.push(words) });
+const pieces = () => groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", name: () => "Quiz", others: () => others, say: (words) => void said.push(words) });
 
 describe("a group's document for its agents", () => {
   it("is given whole to both, as the file is when they ask", () => {
@@ -57,9 +57,17 @@ describe("a group's document for its agents", () => {
     expect(texts().firstmate().other_groups).toContain('"KEY-12 of Shops"');
   });
 
+  it("tells the leader once what it is called on the Owner's screens, and of the First Mate only when there is one", () => {
+    const nameWith = (more: Partial<Parameters<typeof groupTexts>[0]>): string => givenText(groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", name: () => "Quiz", others: () => others, say: () => {}, ...more }).firstmate().your_name) ?? "";
+    expect(nameWith({})).toBe('On the captain\'s screens you are the Group Leader of the group "Quiz". Call yourself so to the captain, on cards and in your answers, never the first mate.');
+    expect(nameWith({ name: () => undefined })).toContain("the Group Leader of your group.");
+    expect(nameWith({ passed: { isOn: false, ids: () => [] } })).not.toContain("First Mate");
+    expect(nameWith({ passed: { isOn: true, ids: () => [] } })).toContain("The First Mate there is another agent: the workspace's one, above all groups");
+  });
+
   it("names the open messages of the workspace's First Mate and the way back, and says nothing of either without it", () => {
     others = [{ name: "Shops", projects: ["price-tag"] }];
-    const given = { workspace, documents: groupDocuments(workspace), groupId: "g-quiz", others: () => others, say: () => {} };
+    const given = { workspace, documents: groupDocuments(workspace), groupId: "g-quiz", name: () => "Quiz", others: () => others, say: () => {} };
     let open: string[] = [];
     const served = (passed?: { isOn: boolean }) => Object.fromEntries(Object.entries(groupTexts({ ...given, ...(passed ? { passed: { ...passed, ids: () => open } } : {}) }).firstmate()).map(([name, text]) => [name, givenText(text)]));
     // Off, all is as if there were no First Mate.

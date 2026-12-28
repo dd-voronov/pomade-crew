@@ -38,7 +38,7 @@ export const TOOL_WORDS: Readonly<Record<string, string>> = {
   answer_card: "answers the card of one of its crew that waits for it",
   raise_card: "puts the card of one of its crew before the Owner, with a note of its own",
   my_crew: "reads how its crew stands",
-  tell_first_mate: "writes to the first mate in the middle of its work",
+  tell_first_mate: "writes to the Group Leader in the middle of its work",
   start_specialist: "starts one of the Owner's specialists on a task; only while there is one",
   show_result: "puts up the card that ends its task when the Owner accepts the result",
   run_outside: "runs one command outside its place, once, after the Owner's yes to exactly that",

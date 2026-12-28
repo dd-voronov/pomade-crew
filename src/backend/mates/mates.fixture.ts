@@ -1,4 +1,4 @@
-// A group's first mate in a running Crew, as its tests have one: the kit's fake Pomade, the first message and the
+// A group's leader in a running Crew, as its tests have one: the kit's fake Pomade, the first message and the
 // session it opens, and the Agents app that knows its transcript.
 
 import { HostError } from "pomade-kit/sdk";

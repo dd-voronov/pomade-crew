@@ -1,4 +1,4 @@
-// The first mate's screen and the panel's bar over sessions of Crew's own: who waits after a restart, and what a
+// The Group Leader's screen and the panel's bar over sessions of Crew's own: who waits after a restart, and what a
 // crewmate's popup does.
 
 import { expect, test } from "@playwright/test";
@@ -53,7 +53,7 @@ test("Start fresh says when the new conversation begins, and the old one is gone
     async (crew) => {
       const screen = await crew.screen();
       await expect(screen.getByText("On it.")).toBeVisible();
-      await screen.getByRole("button", { name: "First mate actions" }).click();
+      await screen.getByRole("button", { name: "Group Leader actions" }).click();
       await screen.getByRole("menuitem", { name: /^Start fresh/ }).click();
       await expect(screen.getByText("Your next message begins a new conversation.")).toBeVisible();
       const isGone = async (): Promise<void> => {
@@ -85,29 +85,29 @@ test("the line over the message box says what came of an answer on a card", asyn
     page,
     async ({ engine, news, screen: show }) => {
       const screen = await show();
-      const lines = screen.getByRole("paragraph").filter({ hasText: /^(you|first mate)/ });
-      await expect(lines).toHaveText(["youWhat is saved?", "first mateNone saved yet."]);
+      const lines = screen.getByRole("paragraph").filter({ hasText: /^(you|Group Leader)/ });
+      await expect(lines).toHaveText(["youWhat is saved?", "Group LeaderNone saved yet."]);
       await page.screenshot({ path: info.outputPath("before.png") });
       await screen.getByRole("listitem").filter({ hasText: "Save three directions?" }).click();
       await screen.getByRole("button", { name: "Save all three" }).click();
       await expect.poll(() => engine.asked.filter(([request]) => request === "inf:cards:act").length).toBe(1);
       // The turn it began has not ended, so nothing came of it yet.
-      await expect(lines).toHaveText(["youWhat is saved?", "first mateNone saved yet."]);
+      await expect(lines).toHaveText(["youWhat is saved?", "Group LeaderNone saved yet."]);
       answered = { at: AT + 1, you: "Save all three", text: "All three are saved." };
       news("inf:event", { type: "firstmate_state", busy: false });
-      await expect(lines).toHaveText(["youSave all three", "first mateAll three are saved."]);
+      await expect(lines).toHaveText(["youSave all three", "Group LeaderAll three are saved."]);
       await page.screenshot({ path: info.outputPath("answered.png") });
       await screen.locator("body").evaluate(() => location.reload());
-      await expect(lines).toHaveText(["youSave all three", "first mateAll three are saved."]);
+      await expect(lines).toHaveText(["youSave all three", "Group LeaderAll three are saved."]);
       // A message after it stands under it, and takes its place with the reply.
       const later = { you: "And the rest?", sentAt: AT + 2, previous: null };
       engine.answers["inf:conversation:last-turn"] = () => ({ ...later, reply: null });
       news("inf:event", { type: "firstmate_state", busy: true });
-      await expect(lines).toHaveText(["first mateAll three are saved.", "youAnd the rest?"]);
+      await expect(lines).toHaveText(["Group LeaderAll three are saved.", "youAnd the rest?"]);
       engine.answers["inf:conversation:last-turn"] = () => ({ ...later, reply: { text: "There is no more." } });
       answered = undefined;
       news("inf:event", { type: "firstmate_state", busy: false });
-      await expect(lines).toHaveText(["youAnd the rest?", "first mateThere is no more."]);
+      await expect(lines).toHaveText(["youAnd the rest?", "Group LeaderThere is no more."]);
     },
     (engine) => {
       const { noteDone: _, ...plan } = PLAN as EngineCard & { noteDone?: unknown };
@@ -260,7 +260,7 @@ test("every time follows the hours of the Mac, at once when they change", async 
   );
 });
 
-test("the gear of the first mate's screen opens Crew's settings in the Workspace project, in own sessions too", async ({ page }) => {
+test("the gear of the Group Leader's screen opens Crew's settings in the Workspace project, in own sessions too", async ({ page }) => {
   await withOwnCrew(
     page,
     async (crew) => {

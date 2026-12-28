@@ -9,6 +9,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 
 import type { EngineRunbooks } from "../../engine/contract.ts";
+import { inOwnersWords } from "../../engine/leaderWords.ts";
 import { type LockedRunbook, RUNBOOK_METHODS, type RunbookLists } from "../../engine/runbooks.ts";
 import { type CatalogEntry, catalogEntry, RUNBOOK_CATALOG } from "../../process/runbooks/catalog.ts";
 import { writeWhole } from "../taskFiles.ts";
@@ -85,7 +86,7 @@ export function crewRunbooks({ workspace, ownFolder, builtIn, ask, changed, say 
   const listsOf = (listed: readonly Listed[]): RunbookLists => ({
     builtIn: listed
       .filter(({ source, id }) => source === "builtin" && !LOCKED.some((each) => each.id === id))
-      .map(({ id, name, description, enabled }) => ({ id, name: catalogEntry(id)?.name ?? name, description: catalogEntry(id)?.description ?? description, on: enabled })),
+      .map(({ id, name, description, enabled }) => ({ id, name: catalogEntry(id)?.name ?? name, description: inOwnersWords(catalogEntry(id)?.description ?? description), on: enabled })),
     notYet: LOCKED,
     own: listed.filter(({ source }) => source === "personal").map(({ id, name, description, enabled, error }) => ({ id, name, description, on: enabled, ...(error === undefined ? {} : { error }) })),
   });
@@ -132,7 +133,7 @@ export function crewRunbooks({ workspace, ownFolder, builtIn, ask, changed, say 
         const isBuiltIn = LOCKED.some((each) => each.id === id && each.hasText) || (catalogEntry(id) !== undefined && !LOCKED.some((each) => each.id === id));
         const folder = isBuiltIn ? join(builtIn, id) : (await listed())?.find((each) => each.id === id && each.source === "personal")?.path;
         if (folder === undefined) throw new HostError("not-found", `There is no text of a runbook ${id}.`);
-        const { name, text } = runbookText(folder);
+        const { name, text } = runbookText(folder, { isBuiltIn });
         // The name on the tab is the file's.
         const path = join(workspace, TEXTS, id.replace(/[^a-z0-9-]/g, "-"), `${name.replace(/[/\\:\0]/g, "-").replace(/^\.+/, "")}.md`);
         mkdirSync(dirname(path), { recursive: true });

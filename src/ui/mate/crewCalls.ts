@@ -71,7 +71,7 @@ export const tellMate = (host: HostClient, groupId: string, text: string): Promi
     return said.status === "refused" ? said.reason : undefined;
   });
 
-/** Undefined once it is on its way; how it goes on is told with what the first mate does. */
+/** Undefined once it is on its way; how it goes on is told with what the Group Leader does. */
 export const startFresh = (host: HostClient, groupId: string): Promise<string | undefined> =>
   act("No new conversation was started", async () => {
     const said = await ask<MateRequest, MateSend>(host, MATE_METHODS.fresh, { groupId });

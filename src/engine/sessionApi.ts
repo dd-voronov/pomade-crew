@@ -1,5 +1,5 @@
 // What Crew's backend answers about the sessions of its own agents, for the session view (the manifest's `api`): the
-// lines of a crewmate's or a first mate's session, what it writes now, and the Owner's words to it.
+// lines of a crewmate's or a Group Leader's session, what it writes now, and the Owner's words to it.
 // Types, names and numbers only, so any side may read it.
 
 export const SESSION_METHODS = {
@@ -19,7 +19,7 @@ export const SESSION_METHODS = {
   file: "sessions.file",
   /** `SessionSendRequest` → `SessionSend`: the Owner's words straight to the agent. */
   send: "sessions.send",
-  /** `SessionCancelRequest` → `SessionCancel`: the first mate never gets a message of the Owner's that it has not heard. */
+  /** `SessionCancelRequest` → `SessionCancel`: the Group Leader never gets a message of the Owner's that it has not heard. */
   cancel: "sessions.cancel",
   /** `SessionKey` → `SessionSend`: ends the turn that runs. */
   interrupt: "sessions.interrupt",
@@ -28,10 +28,10 @@ export const SESSION_METHODS = {
 /** Published when a session someone reads may say something new; `SessionKey` is the payload. At most four a second for each. */
 export const SESSION_CHANGED = "session.changed";
 
-/** The lane of a group's first mate; any other is a task's id. */
+/** The lane of a group's leader; any other is a task's id. */
 export const MATE_LANE = "firstmate";
 
-/** `past`: the id of a first mate's conversation that ended; without it, the present one. */
+/** `past`: the id of a Group Leader's conversation that ended; without it, the present one. */
 export type SessionKey = { groupId: string; lane: string; past?: string };
 
 /** The route of a session in Crew's tab, before its group, its lane and the id of a conversation that ended: `session/<group>/<lane>[/<past>]`. */
@@ -45,7 +45,7 @@ export const SESSION_OF_ROUTE_START = "session-of/";
 
 export type SessionFindRequest = { session: string };
 export type SessionFound =
-  /** Also for an earlier session of a crewmate's, which is read with its later ones. `title`: the task's, or the group's for a first mate. */
+  /** Also for an earlier session of a crewmate's, which is read with its later ones. `title`: the task's, or the group's for a Group Leader. */
   | { status: "ok"; key: SessionKey; title: string; project: { id: string; name: string } | null }
   /** No engine that runs knows it, and others still start. */
   | { status: "starting" }
@@ -71,7 +71,7 @@ export type SessionSend = { status: "done" } | { status: "refused"; reason: stri
 
 /** `id`: a line's `cancel`. */
 export type SessionCancelRequest = SessionKey & { id: string };
-/** `text`: the Owner's words in it, blank when it was cancelled before. `heard`: the first mate has it, and nothing changed. */
+/** `text`: the Owner's words in it, blank when it was cancelled before. `heard`: the Group Leader has it, and nothing changed. */
 export type SessionCancel = { status: "cancelled"; text: string } | { status: "heard" };
 
 export type SessionSender = "owner" | "mate" | "app";
@@ -139,7 +139,7 @@ export type SessionChange = { label: string; url: string | null; checks: { state
 export type SessionAnswer =
   | {
       status: "ok";
-      /** The task's title; empty for a first mate. */
+      /** The task's title; empty for a Group Leader. */
       title: string;
       /** Its project in Pomade, when that is known. */
       project: { id: string; name: string } | null;

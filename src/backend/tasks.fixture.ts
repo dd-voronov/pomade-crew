@@ -139,7 +139,7 @@ export async function taskWorld(options: Pick<FakeHostOptions, "roster" | "sessi
       { id: "bakery", name: "Bakery", root: "bakery" },
     ],
     files: { "quizlab/notes.md": "", "bakery/notes.md": "" },
-    agentTabs: [{ ...CALLER, agentId: "claude", sessionId: "s-1", title: "First mate", cwd: join(workspace, "quizlab") }],
+    agentTabs: [{ ...CALLER, agentId: "claude", sessionId: "s-1", title: "Group Leader", cwd: join(workspace, "quizlab") }],
     ...options,
   });
   const connected = await connect({ transport: fake.transport });

@@ -1,6 +1,6 @@
-// The facts of a first mate's turn: its group's projects and what the crew may do there, the tasks that are not closed,
+// The facts of a Group Leader's turn: its group's projects and what the crew may do there, the tasks that are not closed,
 // the cards that wait for the Owner, every standing direction, the group's document, and what the Owner did in the group
-// past the first mate since its last turn. The words around them are Infinitary's (upstream `firstmateContext.ts`).
+// past the Group Leader since its last turn. The words around them are Infinitary's (upstream `firstmateContext.ts`).
 
 import { join } from "node:path";
 
@@ -89,7 +89,7 @@ export function mateFacts(options: MateFactsOptions): (groupId: string, since: n
   };
 
   /**
-   * What the Owner did past the first mate, the oldest first. An answer on one of its own cards went to it. A
+   * What the Owner did past the Group Leader, the oldest first. An answer on one of its own cards went to it. A
    * conversation that begins, with no `readAt`, is told of the tasks still open alone: what is over is not of it.
    */
   const actsSince = (groupId: string, readAt: number | undefined, at: number): string[] => {

@@ -33,7 +33,7 @@ import { projectOf } from "./caller.ts";
 import { tabOfAgent } from "./cardAgents.ts";
 import { closedToOthers } from "./closedToOthers.ts";
 import type { CrewmateCalls } from "./crewmateCalls.ts";
-import type { FirstMateCalls } from "./firstMateCalls.ts";
+import type { GroupLeaderCalls } from "./groupLeaderCalls.ts";
 import { agentTextProblem, type KeptTexts } from "./keptTexts.ts";
 import { asJson, callerOf, invalid, limitOf, neededText, type Params, paramsOf, textOf } from "./params.ts";
 import type { OwnTask } from "./ownTasks.ts";
@@ -56,11 +56,11 @@ export type TaskServiceOptions = {
   crewmateCalls: CrewmateCalls;
   /** The answer to a crewmate's call, with what else the crewmate is to be told. */
   answered?: (caller: Caller, tabs: readonly AgentTabInfo[], made: CrewmateAnswer) => Promise<CrewmateAnswer>;
-  firstMateCalls: FirstMateCalls;
+  groupLeaderCalls: GroupLeaderCalls;
   callers: WhoCalls;
   /** The Owner did something in a group, by its id, or in all of them. */
   ownerActed: (groupId: string | null | undefined) => void;
-  /** Sends on the first mate of a group, or every one, that was cut off; why one has not gone on yet, a sentence each. */
+  /** Sends on the leader of a group, or every one, that was cut off; why one has not gone on yet, a sentence each. */
   matesSentOn?: (groupId: string | undefined) => Promise<string[]>;
   /** The texts on their way to crewmates, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "settled" | "of">;
@@ -81,7 +81,7 @@ const answer = (value: StartAnswer | TaskList | TaskReadAnswer | SendAnswer | St
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
 
-export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, answered = (_caller, _tabs, made) => Promise.resolve(made), firstMateCalls, callers, ownerActed, matesSentOn = () => Promise.resolve([]), messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
+export function taskService({ files, index, workspace, starts, groupOfTask, crewmateCalls, answered = (_caller, _tabs, made) => Promise.resolve(made), groupLeaderCalls, callers, ownerActed, matesSentOn = () => Promise.resolve([]), messages, steering, timesOf, agentTabs, now = Date.now, firstTryMs = 5000 }: TaskServiceOptions): Record<string, ApiHandler> {
   /** Pomade's tabs, for an answer that can do without them. */
   const tabsNow = async (): Promise<readonly AgentTabInfo[] | undefined> => agentTabs()?.list().catch(() => undefined);
 
@@ -91,7 +91,7 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
     const tabs = (await agentTabs()?.list()) ?? [];
     return { who: callers.of(caller, tabs), isAgent: tabs.some(({ tabId, state }) => tabId === caller.tabId && state !== "exited") };
   };
-  /** The group whose first mate asks, for a read: its terminal is in no project. */
+  /** The group whose Group Leader asks, for a read: its terminal is in no project. */
   const mateGroup = async (params: Params): Promise<string | undefined> => {
     const caller = callerOf(params);
     const who = caller && callers.of(caller, (await tabsNow()) ?? []);
@@ -193,12 +193,12 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       return answer(await answered(caller, tabs, await crewmateCalls[verb](caller, request.params, tabs)));
     };
 
-  /** A call on any task, by a first mate or whoever else may make it. */
-  const byFirstMate =
-    (verb: keyof FirstMateCalls): ApiHandler =>
+  /** A call on any task, by a Group Leader or whoever else may make it. */
+  const byGroupLeader =
+    (verb: keyof GroupLeaderCalls): ApiHandler =>
     async (raw) => {
       const request = paramsOf(raw);
-      return answer(await firstMateCalls[verb](callerOf(request) ?? invalid("caller is missing."), request.params));
+      return answer(await groupLeaderCalls[verb](callerOf(request) ?? invalid("caller is missing."), request.params));
     };
 
   const handlers: Record<string, ApiHandler> = {
@@ -217,7 +217,7 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       const projectId = await scopeOf(params);
       const asked = textOf(params, "state");
       const state = TASK_STATES.find((known) => known === asked) ?? (asked === undefined ? undefined : invalid(`state is one of ${TASK_STATES.join(", ")}.`));
-      // A first mate's own project is its group.
+      // A Group Leader's own project is its group.
       const groupId = textOf(params, "groupId") ?? (textOf(params, "projectId") === undefined ? await mateGroup(params) : undefined);
       const { limit } = limitOf(params);
       const found = index.list({ ...(projectId !== undefined && groupId === undefined ? { projectId } : {}), ...(state ? { state } : {}), ...(limit !== undefined && groupId === undefined ? { limit } : {}) });
@@ -235,10 +235,10 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
     [TASK_METHODS.report]: byCrewmate("report"),
     [TASK_METHODS.progress]: byCrewmate("progress"),
     [TASK_METHODS.followup]: byCrewmate("followup"),
-    [TASK_METHODS.create]: byFirstMate("create"),
-    [TASK_METHODS.update]: byFirstMate("update"),
-    [TASK_METHODS.link]: byFirstMate("link"),
-    [TASK_METHODS.settle]: byFirstMate("settle"),
+    [TASK_METHODS.create]: byGroupLeader("create"),
+    [TASK_METHODS.update]: byGroupLeader("update"),
+    [TASK_METHODS.link]: byGroupLeader("link"),
+    [TASK_METHODS.settle]: byGroupLeader("settle"),
 
     [TASK_METHODS.query]: async (raw) => {
       const request = paramsOf(raw);
@@ -284,7 +284,7 @@ export function taskService({ files, index, workspace, starts, groupOfTask, crew
       if (who.is === "mate" && group !== undefined && group !== who.groupId) return answer({ status: "refused", refusal: CALLER_REFUSALS.otherGroupsCrew });
       const [made, matesLeft] = await Promise.all([
         steering.sendAllOn(who.is === "mate" ? who.groupId : group, isAgent ? caller?.tabId : undefined),
-        // The button is on the first mate's screen; the command speaks of crewmates.
+        // The button is on the Group Leader's screen; the command speaks of crewmates.
         caller ? [] : matesSentOn(group),
       ]);
       if (!isAgent) ownerActed(group);

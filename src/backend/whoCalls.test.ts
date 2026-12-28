@@ -38,7 +38,7 @@ describe("who calls", () => {
     expect(who.steerRefusal({ is: "crewmate" }, ROWS[0])).toBe(CALLER_REFUSALS.crewmate);
   });
 
-  it("a first mate makes a task in a project of its group that it names, by id or name", async () => {
+  it("a Group Leader makes a task in a project of its group that it names, by id or name", async () => {
     expect(await admit(MATE, { title: "x", project: "quizlab" }, true)).toMatchObject({ ok: true, projectId: "quizlab", params: { title: "x" }, agent: { tabId: "tab-mate", sessionId: "s-tab-mate", mateOf: GROUP } });
     expect(await admit(MATE, { title: "x", project: "bakery " }, true)).toMatchObject({ ok: true, projectId: "bakery" });
     expect(await admit(MATE, { title: "x", project: "BAKERY" }, true)).toMatchObject({ ok: true, projectId: "bakery" });
@@ -46,7 +46,7 @@ describe("who calls", () => {
     expect(await admit(MATE, { title: "x", project: "shop" }, true)).toMatchObject({ ok: false, refusal: expect.stringContaining('"shop" is no project of your group') as string });
   });
 
-  it("a first mate touches its own group's tasks alone, in every field that names one", async () => {
+  it("a Group Leader touches its own group's tasks alone, in every field that names one", async () => {
     expect(await admit(MATE, { task: "QUIZ-1" })).toMatchObject({ ok: true });
     for (const params of [{ task: "SHOP-1" }, { task_id: "SHOP-1" }, { task: "QUIZ-1", blocked_by: ["QUIZ-1", "SHOP-1"] }, { from: "SHOP-1", to: "QUIZ-1" }, { from: "QUIZ-1", to: "SHOP-1" }, { task_id: "QUIZ-1", replaced_by: "SHOP-1" }, { task_id: "QUIZ-1", carried_by: ["SHOP-1"] }]) {
       expect(await admit(MATE, params), JSON.stringify(params)).toEqual({ ok: false, refusal: CALLER_REFUSALS.otherGroup("SHOP-1") });
@@ -55,7 +55,7 @@ describe("who calls", () => {
     expect(who.steerRefusal({ is: "mate", groupId: GROUP }, ROWS[0])).toBeUndefined();
   });
 
-  it("a first mate's word that the Owner said it counts only with a message or an answer Crew has", async () => {
+  it("a Group Leader's word that the Owner said it counts only with a message or an answer Crew has", async () => {
     for (const claim of [{ captain_words: "Leave it." }, { confirm: true }]) {
       expect(await admit(MATE, { task_id: "QUIZ-1", ...claim })).toMatchObject({ ok: false, refusal: expect.stringContaining("counts only with `from`") as string });
       expect(await admit(MATE, { task_id: "QUIZ-1", ...claim, from: "message:9" })).toMatchObject({ ok: false, refusal: expect.stringContaining('There is no message "message:9"') as string });

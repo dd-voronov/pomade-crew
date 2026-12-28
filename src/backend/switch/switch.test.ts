@@ -42,7 +42,7 @@ async function isWhollyTerminals(at: World): Promise<void> {
 }
 
 describe("the switch", () => {
-  it("goes there and back: a first mate on a turn is ended, its tab closed, and the new one gets nothing of it", async () => {
+  it("goes there and back: a Group Leader on a turn is ended, its tab closed, and the new one gets nothing of it", async () => {
     const at = await runWorld("terminals");
     await at.tell("Plan the shelf");
     expect(await at.look()).toEqual({ sessions: "terminals", holders: [], mates: [{ groupId: GROUP, name: "Study", onTurn: true }], stays: [], waits: { tasks: 0, cards: 0 } });

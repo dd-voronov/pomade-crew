@@ -133,7 +133,7 @@ function Result({ line: { id, result, diff }, parts, running, open: opened, onTo
   );
 }
 
-const FROM: Record<SessionSender, string> = { owner: "", mate: "First mate", app: "From the app" };
+const FROM: Record<SessionSender, string> = { owner: "", mate: "Group Leader", app: "From the app" };
 
 function Sent({ line: { id, from, text, waits, cancel, pictures, files }, parts, open: opened, onToggle, cancelling, onCancel }: { line: SentLine } & Pick<SessionLineProps, "parts" | "open" | "onToggle" | "cancelling" | "onCancel">): ReactElement {
   const own = from === "owner";
@@ -153,7 +153,7 @@ function Sent({ line: { id, from, text, waits, cancel, pictures, files }, parts,
           {cancel !== undefined && (
             <>
               {" · "}
-              <button type="button" className={styles.fold} title="The first mate does not get this message" disabled={cancelling} onClick={() => onCancel(cancel)}>
+              <button type="button" className={styles.fold} title="The Group Leader does not get this message" disabled={cancelling} onClick={() => onCancel(cancel)}>
                 {cancelling ? "Cancelling…" : "Cancel"}
               </button>
             </>
@@ -175,7 +175,7 @@ function Sent({ line: { id, from, text, waits, cancel, pictures, files }, parts,
 }
 
 const STEP: Record<PlanState, ReactElement> = { done: <Done />, current: <Now />, next: <Next />, skipped: <Skipped /> };
-const STOPPED: Record<SessionSender, string> = { owner: "You stopped its turn.", mate: "Your first mate stopped its turn.", app: "Crew stopped its turn." };
+const STOPPED: Record<SessionSender, string> = { owner: "You stopped its turn.", mate: "Your Group Leader stopped its turn.", app: "Crew stopped its turn." };
 
 function Block({ head, children }: { head: ReactNode; children: ReactNode }): ReactElement {
   return (

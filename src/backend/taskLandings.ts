@@ -3,8 +3,8 @@
 // version the card showed goes on main as one commit, the branch and its worktree go, and the task has its
 // outcome. What cannot be done leaves main as it was, puts the card up again and brings the crewmate back.
 //
-// A first mate's merge under a standing direction, `land`, goes the same way with the same refusals. It has no card, so
-// its outcome goes to the first mate.
+// A Group Leader's merge under a standing direction, `land`, goes the same way with the same refusals. It has no card, so
+// its outcome goes to the Group Leader.
 
 import { relative } from "node:path";
 
@@ -91,7 +91,7 @@ export type LandingHost = { agentTabs: Pick<HostClient["agentTabs"], "list"> };
 /** A press on a crewmate's card. */
 export type CardPress = { place: CardPlace; saved: SavedCard; revision: number; button: string; putBack?: readonly FileVersion[] };
 
-/** What came of a merge under a direction. With `waiting` it goes on by itself, and the first mate hears of its end. */
+/** What came of a merge under a direction. With `waiting` it goes on by itself, and the Group Leader hears of its end. */
 export type UnderOutcome =
   | { status: "landed"; commit: string | null; pullRequest?: number; leftOut: string[] }
   | { status: "waiting"; reason: string }
@@ -147,11 +147,11 @@ export type TaskLandingsOptions = {
   /** The texts on their way to crewmates, and to the agents that started them, by the task's folder. */
   messages: Pick<KeptTexts, "deliver" | "drop">;
   news: Pick<KeptTexts, "deliver">;
-  /** News of a merge under a direction, for the first mate that asked for it. */
+  /** News of a merge under a direction, for the Group Leader that asked for it. */
   mateNews: Pick<KeptTexts, "deliver">;
   /** Why a merge under this direction may not go on, asked right before it: the Owner may have ended it since. */
   underRefusal: (task: TaskRecord, under: UnderDirection) => Promise<string | undefined>;
-  /** Work is on main under a direction: its first mate's next result card lists it. It may be told of one twice. */
+  /** Work is on main under a direction: its Group Leader's next result card lists it. It may be told of one twice. */
   mergedUnder: (task: TaskRecord, under: UnderDirection) => void;
   /** How long `land` waits for the outcome before it says that the merge goes on. */
   landWaitMs?: number;
@@ -271,7 +271,7 @@ export function taskLandings(options: TaskLandingsOptions): TaskLandings {
   const awaited = new Map<string, (outcome: UnderOutcome) => void>();
   /** The merges under a direction whose outcome the call has given. */
   const told = new Set<string>();
-  /** Gives the first mate the outcome once: as its call's answer, or as news when the call waits no more. */
+  /** Gives the Group Leader the outcome once: as its call's answer, or as news when the call waits no more. */
   const tellMate = (landing: Landing, outcome: UnderOutcome, text: string): void => {
     const answer = awaited.get(landing.task);
     if (answer) {
@@ -576,7 +576,7 @@ const withBack = (leftOut: readonly LeftOut[] = [], putBack: readonly FileVersio
 /** A path of the workspace as the project's people know it: from the project's folder when it is in it. */
 const inProject = (path: string, repoDir = ""): string => (repoDir !== "" && path.startsWith(`${repoDir}/`) ? path.slice(repoDir.length + 1) : path);
 
-/** Below the time the first mate's command waits for its answer. */
+/** Below the time the Group Leader's command waits for its answer. */
 const LAND_WAIT_MS = 20_000;
 
 const UNDER_WAY = "Crew is already carrying out your choice on another card of this task.";

@@ -83,7 +83,7 @@ for (const [width, name] of [
         await expect(part.getByRole("listitem")).toHaveText(["Shop3 tasks, 1 card", "School2 tasks, 1 card"]);
         await shoot("before");
         way.look = { ...TERMINALS, mates: [mate("Shop"), mate("School"), mate("Home", true)] };
-        await expect(part).toContainText("Home’s first mate is on a turn, which is cut off.");
+        await expect(part).toContainText("Home’s Group Leader is on a turn, which is cut off.");
         await shoot("before-turn");
 
         await part.getByRole("button", { name: "Switch" }).click();
@@ -103,7 +103,7 @@ for (const [width, name] of [
         await signIn.getByRole("button", { name: "Sign in" }).click();
         await expect(signIn.getByRole("button", { name: "Signing in…" })).toBeVisible();
         window.goOn();
-        await expect(part.getByRole("status")).toContainText("Each first mate begins with your next message, in a clean conversation.");
+        await expect(part.getByRole("status")).toContainText("Each Group Leader begins with your next message, in a clean conversation.");
         await shoot("done");
         await part.getByRole("button", { name: "Close" }).click();
         await expect(own).toBeChecked();

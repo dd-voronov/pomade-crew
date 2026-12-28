@@ -16,7 +16,7 @@ import { AxiError } from "../process/local/axiSdk.ts";
 import { appToolAxi, type AppToolConnection, type AppToolReply } from "../process/ported/core/axi/appToolCommands.ts";
 import { appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
 import type { AxiArguments, AxiCommand } from "../process/ported/core/axi/cli.ts";
-import { callFirstMateTool, FIRSTMATE_CALLS, FIRSTMATE_VERBS, isFirstMateTool, notBuiltVerb, seatVerbsOf } from "./firstMateVerbs.ts";
+import { callGroupLeaderTool, GROUP_LEADER_CALLS, GROUP_LEADER_VERBS, isGroupLeaderTool, notBuiltVerb, seatVerbsOf } from "./groupLeaderVerbs.ts";
 import { shownId } from "../directions/texts.ts";
 import { directionCommand } from "./directionVerbs.ts";
 import { projectCommand } from "./projectVerbs.ts";
@@ -272,7 +272,7 @@ const TABLE = appToolTable(
     {
       command: TASK_COMMAND,
       description: "File, start, change, link and close tasks, list and read them, send crewmates messages, pause them, send them on, or stop them, keep the standing directions, change settings the captain asked for, and prepare new projects.",
-      verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }, ...FIRSTMATE_VERBS],
+      verbs: [{ verb: "start", tool: START_CALL.name, does: "start a crewmate" }, ...GROUP_LEADER_VERBS],
     },
   ],
   true,
@@ -281,7 +281,7 @@ const TABLE = appToolTable(
 /** Answers one command line: what it prints and its exit code. */
 export async function answerCrewCommand(argv: string[], deps: CommandDeps): Promise<Answer> {
   const { cwd, version } = deps;
-  const built = [...FIRSTMATE_VERBS.map(({ verb }) => verb), "start", ...Object.keys(OWN_COMMANDS)];
+  const built = [...GROUP_LEADER_VERBS.map(({ verb }) => verb), "start", ...Object.keys(OWN_COMMANDS)];
   const missing = seatVerbsOf(TASK_COMMAND).find((verb) => verb === argv[0] && !built.includes(verb));
   return answerLine<Connection>(TASK_COMMAND, deps, missing === undefined ? argv : [missing], (reach) => {
     const connection = async (): Promise<Connection> => {
@@ -290,11 +290,11 @@ export async function answerCrewCommand(argv: string[], deps: CommandDeps): Prom
         ...reached,
         call: async (_command, _op, input) => {
           const { tool, params } = input as { tool: string; params: Record<string, unknown> };
-          return isFirstMateTool(tool) ? callFirstMateTool(reached, tool, params) : start(reached, params);
+          return isGroupLeaderTool(tool) ? callGroupLeaderTool(reached, tool, params) : start(reached, params);
         },
       };
     };
-    const ported = appToolAxi(TASK_COMMAND, [START_CALL, ...FIRSTMATE_CALLS], version, connection, cwd, TABLE);
+    const ported = appToolAxi(TASK_COMMAND, [START_CALL, ...GROUP_LEADER_CALLS], version, connection, cwd, TABLE);
     return {
       ...ported,
       // An unbuilt verb answers without the backend.

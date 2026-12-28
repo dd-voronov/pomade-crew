@@ -1,4 +1,4 @@
-// The words about a first mate that the Owner reads: what it does now, and why it has not got what they wrote.
+// The words about a Group Leader that the Owner reads: what it does now, and why it has not got what they wrote.
 
 import type { AgentTabState } from "pomade-kit/protocol";
 
@@ -11,10 +11,10 @@ export const MATE_WAIT_WORDS: Readonly<Record<DeliveryWait, string>> = {
   "no-agent": "Its session is being opened.",
   closed: "Its session is being opened.",
   exited: "Its session is being opened.",
-  "needs-you": "The first mate waits for you in its terminal.",
+  "needs-you": "The Group Leader waits for you in its terminal.",
   "other-session": "Its session is being opened.",
-  draft: "The first mate's input box holds text you have not sent.",
-  held: "Pomade was closed before the first mate got it. It goes with your next message.",
+  draft: "The Group Leader's input box holds text you have not sent.",
+  held: "Pomade was closed before the Group Leader got it. It goes with your next message.",
   failed: "Pomade refused it. Crew tries again.",
 };
 
@@ -38,13 +38,13 @@ export function doingWords({ known, state, opening, cutOff, newsWaits }: Doing):
 }
 
 /** Before why it has not got what sends it on, for the Owner. */
-export const NOT_SENT_ON = "The first mate was not sent on yet.";
+export const NOT_SENT_ON = "The Group Leader was not sent on yet.";
 
 export const MATE_REFUSALS = {
   blank: "The message is blank.",
   tooLong: (most: number): string => `The message is longer than ${most} characters. Put the long part in a file and name the file.`,
   noGroup: "Pomade does not have this group any more.",
-  nothingToEnd: "The first mate has no conversation to put away yet.",
-  onTurn: "The first mate is in the middle of a turn. Try again when it is done.",
+  nothingToEnd: "The Group Leader has no conversation to put away yet.",
+  onTurn: "The Group Leader is in the middle of a turn. Try again when it is done.",
   noPomade: "Crew is not connected to Pomade. Try again in a moment.",
 } as const;

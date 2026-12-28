@@ -37,8 +37,8 @@ export const STARTING_AGENTS: readonly string[] = ["claude"];
 /** Keys of Crew's state in Pomade. */
 export const MODEL_TABLE_KEY = "modelsByLevel";
 export const CREWMATE_AGENTS_KEY = "crewmateAgents";
-/** What the first mates run on; nothing saved: the model of Hard. */
-export const FIRST_MATE_MODEL_KEY = "firstMateModel";
+/** What the Group Leaders run on, whatever the key's name; nothing saved: the model of Hard. */
+export const GROUP_LEADER_MODEL_KEY = "firstMateModel";
 
 /** What the workspace's First Mate runs on; nothing saved: the cheapest, which is enough for it. */
 export const WORKSPACE_MATE_MODEL_KEY = "workspaceMateModel";
@@ -59,16 +59,16 @@ export function modelTableOf(saved: JsonValue | null | undefined): ModelTable {
   return { low: of("low"), medium: of("medium"), high: of("high"), premium: of("premium") };
 }
 
-/** The first mates' own row. Until it is saved it follows Hard. */
-export const firstMatePickOf = (saved: JsonValue | null | undefined, table: ModelTable): ModelPick => (isPick(saved) ? { model: saved.model, effort: saved.effort } : table.high[0]);
+/** The Group Leaders' own row. Until it is saved it follows Hard. */
+export const groupLeaderPickOf = (saved: JsonValue | null | undefined, table: ModelTable): ModelPick => (isPick(saved) ? { model: saved.model, effort: saved.effort } : table.high[0]);
 
 /** The agents as they were saved. An empty list is a choice: no agent may be a crewmate. */
 export function crewmateAgentsOf(saved: JsonValue | null | undefined): readonly string[] {
   return Array.isArray(saved) ? saved.filter(isWord) : STARTING_AGENTS;
 }
 
-/** What the first mates run on, in order: their own row's model, then Normal's. */
-export const firstMateCandidates = (pick: ModelPick, table: ModelTable): ModelPick[] => [pick, ...table.medium.slice(0, 1).filter(({ model }) => model !== pick.model)];
+/** What the Group Leaders run on, in order: their own row's model, then Normal's. */
+export const groupLeaderCandidates = (pick: ModelPick, table: ModelTable): ModelPick[] => [pick, ...table.medium.slice(0, 1).filter(({ model }) => model !== pick.model)];
 
 /** A model with its effort as somebody gives it; undefined when it is none. */
 export const pickIn = (value: unknown): ModelPick | undefined => (isPick(value) ? { model: value.model, effort: value.effort } : undefined);

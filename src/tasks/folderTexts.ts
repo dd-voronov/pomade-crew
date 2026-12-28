@@ -47,7 +47,7 @@ export const folderTexts = {
     const one = tasks.length === 1;
     return `${starterLine(tasks[0]?.key ?? "")}\n\n${movedWords(projects, to)} ${one ? "Your task there stays yours until it closes, and its cards" : "Your tasks there stay yours until they close, and their cards"} with ${one ? "it" : "them"}: ${tasks.map(({ key, title }) => `${key} "${title}"`).join(", ")}. ${to === null ? "Start no new work there for your group." : `New work there is for the group ${to}.`}`;
   },
-  /** To the first mate of one of the two groups; `isTo` when it is the group the projects came to. */
+  /** To the Group Leader of one of the two groups; `isTo` when it is the group the projects came to. */
   movedFor: (group: string, projects: readonly string[], from: string | null, to: string | null, isTo: boolean): string =>
     `This is Crew's news of the group ${group}, whose first mate you are.\n\n${movedWords(projects, to)} ${
       isTo ? `New work there is yours. What is at work there already stays with the agent that started it${from === null ? "" : `, in the group ${from}`}, until it closes.` : "New work there is not yours any more."

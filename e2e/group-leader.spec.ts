@@ -1,4 +1,4 @@
-// The first mate's commands on tasks end to end: the built commands and backend as processes, the fake host between
+// The Group Leader's commands on tasks end to end: the built commands and backend as processes, the fake host between
 // them, a real git repository, the task files on disk.
 
 import { access, readdir, readFile } from "node:fs/promises";
@@ -81,7 +81,7 @@ test("a verb Crew has not built gets the one answer, from both commands", async 
   }
 });
 
-test("a merge card held by a follow-up is free once the first mate has closed the follow-up", async ({ page }) => {
+test("a merge card held by a follow-up is free once the Group Leader has closed the follow-up", async ({ page }) => {
   test.slow();
   await withCrewWindow(page, async (crew) => {
     const at = await mateIn(crew);

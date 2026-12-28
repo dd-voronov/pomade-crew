@@ -1,6 +1,6 @@
-// A change of a group's document as a card of its first mate shows it: Infinitary's figures of a wording in force and a
+// A change of a group's document as a card of its Group Leader shows it: Infinitary's figures of a wording in force and a
 // proposed one (`CARD_AUTHORING`). Crew puts in the document what the card showed, so what the Owner said yes to is what
-// is written, and the first mate writes nothing.
+// is written, and the Group Leader writes nothing.
 
 /** The action whose press is the Owner's yes. */
 export const GROUP_DOCUMENT_BUTTON = "change-group-document";

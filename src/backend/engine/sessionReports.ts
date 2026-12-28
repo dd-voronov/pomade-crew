@@ -1,4 +1,4 @@
-// The sessions of every engine's crew, for the Agents app: each first mate's and each crewmate's, those at work, those
+// The sessions of every engine's crew, for the Agents app: each Group Leader's and each crewmate's, those at work, those
 // that are over and the conversations before them. That app reads their transcripts in the crew's own agent folder and
 // counts from them what each cost, so nothing of the cost is sent.
 //
@@ -13,8 +13,8 @@ import type { HostClient } from "pomade-kit/sdk";
 
 import type { EngineCardTask } from "../../engine/contract.ts";
 import { MATE_LANE, SESSION_OF_ROUTE_START } from "../../engine/sessionApi.ts";
-import { CREW_AGENT, CREWMATE, FIRST_MATE, mateScreen } from "../provider/facts.ts";
-import { crewmateOf, firstMateOf } from "../provider/memberSessions.ts";
+import { CREW_AGENT, CREWMATE, GROUP_LEADER, mateScreen } from "../provider/facts.ts";
+import { crewmateOf, groupLeaderOf } from "../provider/memberSessions.ts";
 import { AGENTS_READY } from "../provider/ready.ts";
 import { agentsReports, type ReportsPace } from "../provider/reports.ts";
 import { fitting } from "../tabNames.ts";
@@ -82,7 +82,7 @@ export function sessionReports({ running, say, pace }: SessionReportsOptions): S
     const pids = each.pidsOf(id);
     if (pids.length === 0) return {};
     const state = works ? "working" : asking.has(lane) ? "needs-you" : "idle";
-    // A first mate changes no folder.
+    // A Group Leader changes no folder.
     if (lane === MATE_LANE) return { live: { state, pids } };
     const { worktreeDir, repoDir } = each.engine.records.task(lane) ?? {};
     // Without a worktree it works in the project's folder itself.
@@ -101,7 +101,7 @@ export function sessionReports({ running, say, pace }: SessionReportsOptions): S
     };
     const mateWorks = engine.sessions.mate.live().busy;
     return engine.sessions.all().flatMap(({ id, lane, past }): ProviderSession[] => {
-      if (lane === MATE_LANE) return [{ id, member: firstMateOf(groupId), role: FIRST_MATE, place: { group: groupId }, page: mateScreen(groupId), ...liveOf(group, id, lane, mateWorks && !past) }];
+      if (lane === MATE_LANE) return [{ id, member: groupLeaderOf(groupId), role: GROUP_LEADER, place: { group: groupId }, page: mateScreen(groupId), ...liveOf(group, id, lane, mateWorks && !past) }];
       const task = taskOf(lane);
       if (!task) return [];
       const title = fitting(task.title);

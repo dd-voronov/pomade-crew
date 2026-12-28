@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { parseRoute } from "../core/routes";
-import { foundTab, sessionOf, sessionOpener, sessionPlace, sessionPopup, sessionPopupKey } from "./openSession";
+import { foundTab, sessionOf, sessionOpener, sessionPlace, sessionPopup, sessionPopupKey, sessionTab } from "./openSession";
 
 const PROJECT = { id: "quizlab", name: "QuizLab" };
 const CREWMATE = { groupId: "g-quiz", lane: "t-1", title: "Theme toggle", project: PROJECT };
@@ -23,14 +23,21 @@ describe("the popup of a session", () => {
     const found = { status: "ok", key: { groupId: "g-quiz", lane: "t-1" }, title: "Theme toggle", project: PROJECT } as const;
     expect(VIEW.page).toEqual({ tab: foundTab(found) });
     const past = foundTab({ status: "ok", key: { groupId: "g-quiz", lane: "firstmate", past: "c-2" }, title: "Quiz", project: null });
-    expect(past).toMatchObject({ title: "Quiz · First mate", projectId: "__workspace__" });
+    expect(past).toMatchObject({ title: "Quiz · Group Leader", projectId: "__workspace__" });
     expect(parseRoute(past.route)).toEqual({ page: "session", key: { groupId: "g-quiz", lane: "firstmate", past: "c-2" } });
     expect(parseRoute("session-of/c-9")).toEqual({ page: "session-of", session: "c-9" });
   });
 
-  it("has no page for a first mate, who has no project", () => {
+  it("has no page for a Group Leader, who has no project", () => {
     const view = sessionPopup({ groupId: "g-quiz", lane: "firstmate" }, "Quiz");
-    expect([view.title, view.page]).toEqual(["Quiz · First mate", undefined]);
+    expect([view.title, view.page]).toEqual(["Quiz · Group Leader", undefined]);
+  });
+
+  it("is the tab of the Group Leader that was left open, under the process's name for it", () => {
+    const [key, route] = ["session:g-quiz:firstmate", "session/g-quiz%2Ffirstmate"];
+    expect(sessionOf(key)).toEqual({ groupId: "g-quiz", lane: "firstmate" });
+    expect(parseRoute(route)).toEqual({ page: "session", key: { groupId: "g-quiz", lane: "firstmate" } });
+    expect(sessionTab({ groupId: "g-quiz", lane: "firstmate" }, "Quiz")).toMatchObject({ key, route });
   });
 
   it("opens by itself, or beside what is open", () => {

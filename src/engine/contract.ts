@@ -3,7 +3,7 @@
 
 /** Crew's words for the group's agents. The engine asks anew each time it serves them; neither may throw. */
 export type EngineTexts = {
-  /** Sections of the first mate's context, by name: whole at first and after its conversation folds, then when one changed. */
+  /** Sections of the Group Leader's context, by name: whole at first and after its conversation folds, then when one changed. */
   firstmate: () => Readonly<Record<string, EngineGiven | undefined>>;
   /** A section of every new crewmate's brief. */
   crewmate: () => EngineGiven | undefined;
@@ -49,11 +49,11 @@ export type EngineDirections = {
   change: (change: EngineDirectionChange) => { id: string } | { refusal: string };
   /** Hears that they may have changed, by whatever hand. */
   onChange: (hear: () => void) => void;
-  /** What the first mate is told with them of how they are kept. */
+  /** What the Group Leader is told with them of how they are kept. */
   words: string;
 };
 
-/** A merge that nobody pressed: the engine's own on a project that merges automatically, or the first mate's. */
+/** A merge that nobody pressed: the engine's own on a project that merges automatically, or the Group Leader's. */
 export type EngineMerge = {
   /** The project's folder; empty for work with none. */
   project: string;
@@ -67,7 +67,7 @@ export type EngineMerge = {
 export type EngineMergeRules = {
   /** Why the Owner decides, for their card and for an agent; undefined lets it be. */
   asks: (merge: EngineMerge) => EngineMergeRefused | undefined;
-  /** The standing direction the first mate names for this merge, by the engine's name of it: what it says now, or why the merge is the Owner's. */
+  /** The standing direction the Group Leader names for this merge, by the engine's name of it: what it says now, or why the merge is the Owner's. */
   permits: (merge: EngineMerge, directionId: string) => { direction: { id: string; revision: number; words: string } } | EngineMergeRefused;
   /** Whether the Owner chose for the group that this merge into main needs no press of theirs. `asks` still goes before it. */
   alone: (merge: EngineMerge) => boolean;
@@ -75,11 +75,11 @@ export type EngineMergeRules = {
 /** The same reason twice: for the Owner's card, and for an agent. */
 export type EngineMergeRefused = { card: string; agent: string };
 
-/** What Crew does itself when the Owner presses an action on a card of the first mate's. */
+/** What Crew does itself when the Owner presses an action on a card of the Group Leader's. */
 export type EngineCardChoices = {
-  /** Why a card with these actions cannot be shown, a sentence for the first mate. */
+  /** Why a card with these actions cannot be shown, a sentence for the Group Leader. */
   refusal: (actionIds: readonly string[], body: string) => string | undefined;
-  /** The Owner pressed it on the card with this body: what came of it, for the first mate; undefined when it is not Crew's. Never throws. */
+  /** The Owner pressed it on the card with this body: what came of it, for the Group Leader; undefined when it is not Crew's. Never throws. */
   chosen: (actionId: string, body: string) => string | undefined;
 };
 
@@ -90,7 +90,7 @@ export type EngineOutsideTask = { id: string; name: string };
 export type EngineOutsideWaits = {
   /** Undefined: these words name no task of another group. */
   find: (ref: string) => EngineOutsideTask | { refusal: string } | undefined;
-  /** Why it cannot wait for it, a sentence for the first mate; undefined once it does. */
+  /** Why it cannot wait for it, a sentence for the Group Leader; undefined once it does. */
   add: (taskId: string, task: EngineOutsideTask) => string | undefined;
   /** False: there was no such wait. */
   remove: (taskId: string, id: string) => boolean;
@@ -100,9 +100,9 @@ export type EngineOutsideWaits = {
   onEnd: (hear: (end: { taskId: string; task: EngineOutsideTask; gone?: string }) => void) => void;
 };
 
-/** The Owner's messages that Crew brings this group's first mate (`EnginePassed`), and hears back of. */
+/** The Owner's messages that Crew brings this group's leader (`EnginePassed`), and hears back of. */
 export type EnginePassedRequests = {
-  /** `back`: this first mate sent it back. `called-back`: the Owner took it from this group, and Crew closes the work it began. Undefined: the Owner wrote it to the first mate directly. */
+  /** `back`: this Group Leader sent it back. `called-back`: the Owner took it from this group, and Crew closes the work it began. Undefined: the Owner wrote it to the Group Leader directly. */
   state: (id: string) => "open" | "back" | "called-back" | undefined;
   /** Kept once it returns; a throw keeps nothing. */
   sendBack: (id: string, reason: string) => void;
@@ -127,7 +127,7 @@ export type EngineAppLimitChoices = { taskCost: EngineCostLimit; leadCost: Engin
 export type EngineAppLimits = {
   /** Read afresh at each use. */
   now: () => EngineAppLimitChoices;
-  /** The Owner had a first mate change them. Throws why they stay, a sentence for it. */
+  /** The Owner had a Group Leader change them. Throws why they stay, a sentence for it. */
   save: (choices: Partial<EngineAppLimitChoices>) => void;
   /** What this engine kept itself before Crew kept it for all, told at its start. */
   had: (choices: Partial<EngineAppLimitChoices>) => void;
@@ -172,7 +172,7 @@ export type RestartHold = {
     under: (lane: string) => string[];
     /** Whether a lane is of a team lead's crew: paused by itself, it stays so when its lead goes on. */
     ofCrew: (lane: string) => boolean;
-    /** Ends the crewmates' turns on lanes just held. The first mate's own turn is short, and ends by itself. */
+    /** Ends the crewmates' turns on lanes just held. The Group Leader's own turn is short, and ends by itself. */
     halt: (lanes: readonly string[], as: LaneHeld) => void;
   }) => void;
 };
@@ -230,7 +230,7 @@ export type EnginePick = { model: string; effort: string };
 export type EngineRoom = {
   /** The models with nothing left, as the table names them; `resetsAt` in ms, null when it is not known. */
   used: { model: string; resetsAt: number | null }[];
-  /** Why no crewmate may start on any model, in words the first mate reads. */
+  /** Why no crewmate may start on any model, in words the Group Leader reads. */
   closed?: string;
 };
 
@@ -302,7 +302,7 @@ export type EngineHolding = {
   commands: string[];
   /** Its merge is landing; one that waits for checks, a queue or an answer is not. */
   merging: string[];
-  /** The first mate is in mid-turn. */
+  /** The Group Leader is in mid-turn. */
   firstmate: boolean;
 };
 
@@ -323,7 +323,7 @@ export type EngineRunbooks = {
   folder: string;
   /** Each switch that was ever turned, by the runbook's id; the others stand as the runbook starts. */
   states: () => Record<string, boolean>;
-  /** Throws why a switch stays, a sentence for the first mate. */
+  /** Throws why a switch stays, a sentence for the Group Leader. */
   save: (states: Record<string, boolean>) => void;
   /** Hears that another group's engine changed them. */
   onChange: (hear: () => void) => void;
@@ -363,7 +363,7 @@ export type EngineStart = {
   cardChoices?: EngineCardChoices;
   /** Without them a task waits only for tasks of its own group. */
   outsideWaits?: EngineOutsideWaits;
-  /** Without them the first mate has nothing it could send back, and no tool for it. */
+  /** Without them the Group Leader has nothing it could send back, and no tool for it. */
   passedRequests?: EnginePassedRequests;
   /** Without it as many crewmates start as there is work. */
   crewPlaces?: EngineCrewPlaces;
@@ -477,7 +477,7 @@ export type EngineDocuments = {
   brief: (documents: readonly string[], places: EngineDocumentPlaces, nameOnly?: boolean) => EngineGiven;
 };
 
-/** A folder the first mate asks for as a project. `path` as it was said; whole once `check` has looked at it. */
+/** A folder the Group Leader asks for as a project. `path` as it was said; whole once `check` has looked at it. */
 export type EngineProjectAsk = {
   path: string;
   name?: string | undefined;
@@ -495,7 +495,7 @@ export type EngineProjectPress = { arg: string; answers?: readonly { name: strin
 
 /** Crew's hand in the list of a group's projects, which is Pomade's. */
 export type EngineProjects = {
-  /** Looks and changes nothing. Rejects with the reason it cannot be a project, a sentence for the first mate. */
+  /** Looks and changes nothing. Rejects with the reason it cannot be a project, a sentence for the Group Leader. */
   check: (ask: EngineProjectAsk) => Promise<{
     path: string;
     name: string;
@@ -520,7 +520,7 @@ export type EngineProjects = {
   unfinished: () => readonly EngineProjectPress[];
   /** Why no new work starts in the project at `path`: it is not the group's any more. */
   closed: (path: string) => string | undefined;
-  /** For the first mate: how it proposes a project, and why it removes, renames and moves none. */
+  /** For the Group Leader: how it proposes a project, and why it removes, renames and moves none. */
   words: { setup: string; fixed: string };
 };
 
@@ -560,7 +560,7 @@ export type EngineFacts = {
   openCards: number;
 };
 
-/** A conversation of the first mate's that ended. `about`: the Owner's first words, or empty. */
+/** A conversation of the Group Leader's that ended. `about`: the Owner's first words, or empty. */
 export type EngineConversation = { id: string; startedAt: number; endedAt: number; about: string };
 
 /** Where a part of what an agent reads came from; `whole`: its parts could not be told apart. */
@@ -606,7 +606,7 @@ export type EngineRead = { path: string; times: number; at: number; tokens: numb
 /** What one session of an agent's was given, and what it holds. */
 export type EngineInside = {
   session: string;
-  /** The folder a crewmate works in, a project's or a working copy of it; null for the first mate and once it has none. */
+  /** The folder a crewmate works in, a project's or a working copy of it; null for the Group Leader and once it has none. */
   folder: string | null;
   /** What it opened with; null for one that began before the engine kept it. `preset`: Claude Code's own coding instructions stand before the parts. */
   opening: { at: number; preset: boolean; pieces: EngineGivenPiece[] } | null;
@@ -644,14 +644,14 @@ export type EngineRequest = {
  */
 export type EngineCalledBackTask = { id: string; key: string; title: string; is: "stops" | "over" | "before" | "shared" | "landed" | "merging" | "in-folder" | "finished" };
 
-/** The Owner's messages that Crew brings the first mate, each under an id Crew gives it. To the first mate they are the Owner's own. */
+/** The Owner's messages that Crew brings the Group Leader, each under an id Crew gives it. To the Group Leader they are the Owner's own. */
 export type EnginePassed = {
   /** Settles once the engine has saved it, before any turn begins with it; one it has already is not taken twice. Rejects when it has it not. */
   take: (message: { id: string; text: string }) => Promise<void>;
   /** Undefined: the engine has no such message, or the Owner cancelled it. */
   request: (id: string) => EngineRequest | undefined;
   /**
-   * Takes the message back however far it has got. `cancelled`: the first mate never hears it, and nothing of it stays; so also when there is no
+   * Takes the message back however far it has got. `cancelled`: the Group Leader never hears it, and nothing of it stays; so also when there is no
    * such message. `undoing`: from now on it can do nothing for it, and is told to undo what it did besides tasks. While `request` says
    * `heard`, its turn goes on, and a task that it was about to file for the message may still come. Harmless a second time.
    */
@@ -663,9 +663,9 @@ export type EnginePassed = {
 };
 
 export type EngineSessions = {
-  /** Every session there is, by its Claude id; `past`: a conversation of the first mate's that ended. A crewmate's come in the order they were opened. */
+  /** Every session there is, by its Claude id; `past`: a conversation of the Group Leader's that ended. A crewmate's come in the order they were opened. */
   all: () => { id: string; lane: string; past?: true }[];
-  /** Whose the Claude session is: a crewmate's, by its task, also an earlier one of the same task; or the first mate's, with `past` when it ended. */
+  /** Whose the Claude session is: a crewmate's, by its task, also an earlier one of the same task; or the Group Leader's, with `past` when it ended. */
   ownerOf: (session: string) => { lane: string; past?: string } | undefined;
   /** Undefined when there is no such session yet. Asks a client that runs for its count of the context; starts no client and no turn. */
   inside: (lane: string, past?: string) => Promise<EngineInside | undefined>;
@@ -681,11 +681,11 @@ export type EngineSessions = {
      * with `cancels`, the message's id, while `cancel` takes it.
      */
     read: (past: string | undefined, held: string | undefined) => unknown;
-    /** The Owner's messages the first mate has not heard, in the order they were sent. */
+    /** The Owner's messages the Group Leader has not heard, in the order they were sent. */
     waiting: () => EngineWaitingMessage[];
-    /** The Owner's last answer on a card that began a turn of the first mate's, and its words at the end of that turn; undefined once it has replied to a later message. */
+    /** The Owner's last answer on a card that began a turn of the Group Leader's, and its words at the end of that turn; undefined once it has replied to a later message. */
     answered: () => EngineAnswered | undefined;
-    /** Cancels such a message, by its id: it never reaches the first mate, and nothing of it stays. `read`: it has it, and nothing changed. */
+    /** Cancels such a message, by its id: it never reaches the Group Leader, and nothing of it stays. `read`: it has it, and nothing changed. */
     cancel: (id: string) => Promise<"cancelled" | "read">;
     live: () => { busy: boolean; text: string; since: number | null };
     result: (past: string | undefined, ref: string) => { text: string; cut: number } | null;

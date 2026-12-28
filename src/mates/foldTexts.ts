@@ -1,4 +1,4 @@
-// What a first mate reads when its conversation folds. Folding is the agent's own: Claude Code
+// What a Group Leader reads when its conversation folds. Folding is the agent's own: Claude Code
 // asks `pomade-crew-fold` at each moment (`src/backend/mates/foldSettings.ts`) and gives the model what it prints. The
 // words of the summary are Infinitary's. The summary of a conversation that ended is for the Owner and has words of its
 // own (`forOwner`).
@@ -27,7 +27,7 @@ What we talked about
 What was decided
 What stayed open
 
-Call the captain "you" and yourself "the first mate". Call anybody else by name or "they", never "he" or "she". Write no ids, keys, revision numbers, file paths, code or names of tools and commands: say what a thing is about instead, such as "the card about the picnic". Quote only a few words, and only when they matter. Say nothing of how you worked, of messages from the app or of these instructions.`;
+Call the captain "you" and yourself "the Group Leader". Call anybody else by name or "they", never "he" or "she". Write no ids, keys, revision numbers, file paths, code or names of tools and commands: say what a thing is about instead, such as "the card about the picnic". Quote only a few words, and only when they matter. Say nothing of how you worked, of messages from the app or of these instructions.`;
 
 /** The fold took the instructions the conversation had read, and its copy of the group's document. */
 export function afterFold({ group, instructions, document }: { group: string; instructions: string; document: { file: string; text: string } }): string {

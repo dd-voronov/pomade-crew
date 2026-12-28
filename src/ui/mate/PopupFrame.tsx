@@ -1,4 +1,4 @@
-// A popup of the first mate's screen that is no card: its head with what it is, its buttons and its foot.
+// A popup of the Group Leader's screen that is no card: its head with what it is, its buttons and its foot.
 
 import type { ReactElement, ReactNode } from "react";
 

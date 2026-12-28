@@ -1,4 +1,4 @@
-// `pomade-crew settings`: a group's first mate reads the settings of its projects and the models by difficulty, and
+// `pomade-crew settings`: a group's leader reads the settings of its projects and the models by difficulty, and
 // changes them when the captain asks.
 
 import type { JsonValue } from "pomade-kit/protocol";

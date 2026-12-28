@@ -30,7 +30,7 @@ git("remote", "add", "origin", join(workspace, `Projects/${NAME}/.git`));
 projects.push({ id: `p-${NAME}`, name: NAME, root: `Projects/${NAME}`, groupId: GROUP });
 mkdirSync(join(workspace, "Apps/pomade-crew"), { recursive: true });
 const story = crewScript({ [GROUP]: NAME });
-/** Claude Code puts it between the two parts of a first mate's instructions. */
+/** Claude Code puts it between the two parts of a Group Leader's instructions. */
 const BOUNDARY = "\n\n__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__\n\n";
 type Sent = { system: string; messages: string };
 /** What Claude was sent for each agent, all of it; the last request holds what those before it did. */
@@ -91,7 +91,7 @@ await engine.ask("inf:converse", [asked(NAME)]);
 await until("the crewmate's session is reported live, in its worktree", 90, () => lives("crewmate").some(({ live }) => live?.cwd !== undefined));
 for (const role of ["first-mate", "crewmate"])
   for (const { id, live } of lives(role)) expect(`the ${role}'s process works in its session`, (live?.pids ?? []).some((pid) => commandOf(pid).includes(id)));
-expect("the first mate's is live too, and names no folder", lives("first-mate").length === 1 && lives("first-mate")[0]?.live?.cwd === undefined);
+expect("the Group Leader's is live too, and names no folder", lives("first-mate").length === 1 && lives("first-mate")[0]?.live?.cwd === undefined);
 await until("a merge card is up", 120, async () => (await readyCard(engine, /merge/i)) !== undefined);
 await files.settled();
 expect(`every task is a file: ${JSON.stringify(records()).slice(0, 300)}`, records().length === 1 && records().every((read) => read.status === "ok" && read.task.status === "active" && read.task.crewmate?.sessionId !== undefined));
@@ -114,7 +114,7 @@ for (const [lane, role] of [["firstmate", "first mate"], [engine.sessions.all().
   expect(`what the ${role} opened with is, to the letter, what Claude was sent`, opened !== "" && claude.system.includes(opened));
   for (const { section, parts, without } of inside.told) {
     const told = joined(parts);
-    // Facts and texts go to the first mate as fields of one message, whose line ends are written out.
+    // Facts and texts go to the Group Leader as fields of one message, whose line ends are written out.
     const wrote = [told, JSON.stringify(told).slice(1, -1)].some((text) => claude.messages.includes(text));
     expect(`and the ${role} was told its ${section}${without.length > 0 ? ` (without ${without.join(", ")})` : ""}`, told !== "" && (section === "state" || wrote));
   }

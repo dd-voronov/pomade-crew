@@ -64,7 +64,7 @@ async function pictures(page: Page, fake: FakeHost, frame: FrameLocator, info: T
   }
   fake.setTheme(had);
 }
-/** The first mate's screen as it is, and in a window of 374 px without the list, which would leave the popups no room. */
+/** The Group Leader's screen as it is, and in a window of 374 px without the list, which would leave the popups no room. */
 async function bothWidths(page: Page, fake: FakeHost, screen: FrameLocator, info: TestInfo, name: string): Promise<void> {
   await pictures(page, fake, screen, info, name);
   const wide = page.viewportSize() ?? { width: 1280, height: 880 };

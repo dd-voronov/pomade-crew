@@ -6,7 +6,7 @@ import { type ApiHandler, HostError } from "pomade-kit/sdk";
 
 import type { LaneHeld } from "../../engine/contract.ts";
 import { SCREEN_METHODS, type ScreenContinue, type ScreenContinueAll, type ScreenPause, type ScreenStop, type ScreenTaskList, type ScreenTaskRead, type TaskStatus } from "../../tasks/onScreen.ts";
-import { FIRST_MATE } from "./cardShapes.ts";
+import { GROUP_LEADER } from "./cardShapes.ts";
 import type { RunningGroup } from "./engines.ts";
 import { crewShown } from "./leadShapes.ts";
 import { type EngineTask, type EngineTaskWhole, screenRead } from "./taskShapes.ts";
@@ -93,8 +93,9 @@ export function taskMethods({ running, now = Date.now }: { running: () => readon
         group.goOn();
         return group.waiting().flatMap(({ lane, crashed, held }) => {
           if (!crashed || held !== undefined) return [];
-          const key = lane === FIRST_MATE ? "first mate" : (group.engine.cards.taskOf(lane)?.key ?? lane);
-          return [{ key, reason: `${key === "first mate" ? "The first mate" : key} was left out: Crew stopped twice while it was at work. Send it on by itself.` }];
+          // In the key's stead for the Group Leader, which has none.
+          const key = lane === GROUP_LEADER ? "first mate" : (group.engine.cards.taskOf(lane)?.key ?? lane);
+          return [{ key, reason: `${lane === GROUP_LEADER ? "The Group Leader" : key} was left out: Crew stopped twice while it was at work. Send it on by itself.` }];
         });
       });
       return Promise.resolve(answer({ status: "done", left } satisfies ScreenContinueAll));

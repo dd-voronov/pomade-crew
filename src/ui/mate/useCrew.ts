@@ -15,7 +15,7 @@ import { listGroupCards, listGroups, listTasks, readAccess, readDocument, readMa
 import { type AskingCard, crewState, type CrewState, nowWords, stepsOf, type WaitedTask, waitWords } from "./crewState";
 
 export type CrewProject = Pick<GroupProject, "id" | "name">;
-/** With `project` as a call names whose card it is: the group stands there for the first mate's own. */
+/** With `project` as a call names whose card it is: the group stands there for the Group Leader's own. */
 export type MateCard = CardOfCrew & { project: CrewProject };
 
 export type Crewmate = {

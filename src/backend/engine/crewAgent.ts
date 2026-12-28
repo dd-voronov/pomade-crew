@@ -18,8 +18,8 @@ import { type Specialists, specialists } from "./specialists.ts";
 /** Beside the engines' folders, none of which has a name with a dot in front. */
 const LOGIN_FOLDER = "Apps/pomade-crew/engine/.login";
 
-const FOR_FIRSTMATE = "The instructions of the captain for you: those of Crew's own agent and those of the workspace. Every crewmate has them too, and those of its project besides, so name none of these files among a task's documents. They replace every earlier copy, also one a summary quotes.";
-const FOR_FIRSTMATE_ALONE = "The instructions of the captain for you: those of Crew's own agent alone. Every crewmate has them too, and those of its project besides, so name none of these files among a task's documents. They replace every earlier copy, also one a summary quotes. Instructions of the workspace that you were given before hold no more.";
+const FOR_GROUP_LEADER = "The instructions of the captain for you: those of Crew's own agent and those of the workspace. Every crewmate has them too, and those of its project besides, so name none of these files among a task's documents. They replace every earlier copy, also one a summary quotes.";
+const FOR_GROUP_LEADER_ALONE = "The instructions of the captain for you: those of Crew's own agent alone. Every crewmate has them too, and those of its project besides, so name none of these files among a task's documents. They replace every earlier copy, also one a summary quotes. Instructions of the workspace that you were given before hold no more.";
 
 export type CrewAgentOptions = {
   workspace: string;
@@ -43,7 +43,7 @@ export type CrewAgent = {
   specialists: Specialists;
   account: Pick<CrewAccount, "heard" | "standing" | "state" | "tryAgain">;
   handlers: CrewAccount["handlers"];
-  /** A group's texts with the instructions the first mate reads. */
+  /** A group's texts with the instructions the Group Leader reads. */
   withInstructions: (texts: EngineTexts) => EngineTexts;
   /** Pomade is there. */
   connected: (host: HostClient) => Promise<void>;
@@ -77,7 +77,7 @@ export function crewAgent({ workspace, openLogin, host, loginReplaced, crewmates
       firstmate: () => {
         const isOn = general();
         const pieces = instructions.common(isOn);
-        return { ...firstmate(), crew_instructions: pieces && [{ from: { kind: "frame" }, text: `${isOn ? FOR_FIRSTMATE : FOR_FIRSTMATE_ALONE}\n\n` }, ...pieces] };
+        return { ...firstmate(), crew_instructions: pieces && [{ from: { kind: "frame" }, text: `${isOn ? FOR_GROUP_LEADER : FOR_GROUP_LEADER_ALONE}\n\n` }, ...pieces] };
       },
       crewmate,
     }),

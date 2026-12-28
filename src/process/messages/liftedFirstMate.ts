@@ -1,4 +1,4 @@
-// The index entries of the lifted words of the first mate's commands on tasks: what create_task, update_task,
+// The index entries of the lifted words of the Group Leader's commands on tasks: what create_task, update_task,
 // link_tasks and settle_task answer and refuse, each rendered with made-up inputs.
 
 import { PORTED_WORDS as DONE } from "../ported/core/orchestrator/doneClose.ts";

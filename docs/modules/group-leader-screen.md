@@ -1,13 +1,13 @@
 ---
-doc: docs/modules/first-mate-screen.md
+doc: docs/modules/group-leader-screen.md
 audience: engineers, product
-holds: a group's first mate's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, the first mate's menu and its past conversations, the first mate's words, tests and known limits
+holds: a Group Leader's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, the Group Leader's menu and its past conversations, the Group Leader's words, tests and known limits
 kind: reference
 ---
 
-# The first mate's screen
+# The Group Leader's screen
 
-One screen a group: its first mate in the middle, the crewmates around it, and at the right the cards that wait on the
+One screen a group: its Group Leader in the middle, the crewmates around it, and at the right the cards that wait on the
 Owner. The code is `src/ui/mate/`; `MatePage.tsx` puts it together.
 
 It stands in Pomade's whole area: the manifest's screen `first-mate`, one frame a group, the group's id its key
@@ -16,7 +16,7 @@ read, and the time of review runs, only while the frame itself has the keyboard 
 
 ## The row that opens it
 
-Pomade draws Crew's row "First mate" (the manifest's `groupRow`) in each top-level group of the Projects panel, and a press
+Pomade draws Crew's row "Group Leader" (the manifest's `groupRow`) in each top-level group of the Projects panel, and a press
 opens the group's screen. Its number is the group's cards that wait on the Owner, the ones "Waiting on you" lists: both go
 by `src/cards/ofCrew.ts`, and by the same group of a card. The backend sets it (`src/backend/groupRowCounts.ts`), so no
 screen has to be open: when a card, a task or a group changes, and all of them anew at each connection, at a start of
@@ -27,17 +27,17 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 | Part | Where | From |
 |---|---|---|
 | the crew | `useCrew.ts`, `Stage.tsx` | `groups.list`, `groups.access`; `tasks.list` of the group, wherever its projects are now, and `tasks.read` for each task at work or waiting for its turn |
-| "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks and the first mate's own ([first mate](first-mate.md), "Its cards"). A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
+| "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks and the Group Leader's own ([Group Leader](group-leader.md), "Its cards"). A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
 | the task card | `TaskCard.tsx`, `KeptWork.tsx` | the task, its times and history; of a discarded one of the crew's own sessions `work.kept`; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
 | the Group popup | `GroupCard.tsx`, `BrowserTick.tsx`, `KeptWork.tsx` | `groups.access` and `groups.document` ([groups](groups.md)); with sessions of Crew's own also `work.projects` and `work.kept` (`workCalls.ts`) |
 | the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
-| the Past conversations popup | `PastCard.tsx` | `mates.past` ([first mate](first-mate.md), "Past conversations") |
-| the message box | `MateBox.tsx` | `mates.read`, `mates.send` ([first mate](first-mate.md)) |
+| the Past conversations popup | `PastCard.tsx` | `mates.past` ([Group Leader](group-leader.md), "Past conversations") |
+| the message box | `MateBox.tsx` | `mates.read`, `mates.send` ([Group Leader](group-leader.md)) |
 | the bar for who was cut off, here and in the side panel (`src/ui/panel/ProjectCutOff.tsx`) | `CutOff.tsx` | `tasks.continue`, `tasks.continueAll`; with sessions of Crew's own it also lists who waits, each with Continue ([the screens over the engine](../ARCHITECTURE.md#the-screens-over-the-engine)) |
 
 It reads again at `cards.changed`, `tasks.changed`, `groups.changed` and `mates.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
 times grow. The calls are in `crewCalls.ts`, typed by the API's types: those of tasks through `src/tasks/onScreen.ts`. A crew that no
-ellipse holds stands in two columns beside the first mate (`ring.ts`). A crewmate's sign holds its project's icon from
+ellipse holds stands in two columns beside the Group Leader (`ring.ts`). A crewmate's sign holds its project's icon from
 Pomade (`projectIcons.ts`), or two letters of the project's name when it has none or its picture does not load.
 
 A crewmate has no button on it. Resting on it with the pointer or the keyboard shows a summary; a press opens its task.
@@ -74,7 +74,7 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
 
 - **Alone,** a popup of Crew's has the width that fits it: a card the Owner's setting, the group 820 px.
 - **A terminal** is opened by its tab's id, any session's (`openTerminal` in `MatePage.tsx`): beside the popup that is open,
-  else by itself. The wheel in the middle opens the first mate's, when `mates.read` names its tab. A session that is in no
+  else by itself. The wheel in the middle opens the Group Leader's, when `mates.read` names its tab. A session that is in no
   tab is said to be so.
 - **A file** named on a card opens beside it, with Cmd in its project. What Pomade cannot show it says itself.
 - **"Open in project"** on a terminal or a file is Pomade's button; the task card has its own for the crewmate's tab. After a
@@ -87,7 +87,7 @@ popups lie in. `popups.ts` names Crew's popups for Pomade: a card by its id, a t
 - **"Open terminal"** is on, alike on a card and in the task popup, whenever the agent has a tab, also one whose agent
   does not run; else it is off and says why (`noTerminal` in `words.ts`). After a restart Pomade brings a tab that waits
   back when a popup shows it, with its agent. That sends nothing: a crewmate that was cut off stays so until Continue.
-- **What a press did** ("Answer sent") is told for a moment over the last words with the first mate, under the popups and
+- **What a press did** ("Answer sent") is told for a moment over the last words with the Group Leader, under the popups and
   their row.
 - **Put aside, Clear,** a press on the empty ground and Esc close popups and stop nothing. The press has to begin and end
   on the ground: selecting text out of a card closes nothing. Esc goes one step: the popup
@@ -108,7 +108,7 @@ cannot be ended, the card says why ([tasks](tasks.md), "Pause, Continue and a re
 **Pause** is for a crewmate at work, **Continue** for one that is held or whose session has ended. A session of Crew's own
 that a restart of Crew closed goes on by itself: until then its crewmate has Pause and Stop, and one that Pomade's end cut
 off has Stop beside Continue. **Continue all**, in the
-bar over the message box, sends on the group's crewmates and the first mate that a restart of Pomade cut off, and says who was left and why.
+bar over the message box, sends on the group's crewmates and the Group Leader that a restart of Pomade cut off, and says who was left and why.
 
 ## The Group popup
 
@@ -134,9 +134,9 @@ The button has a pale count of the new lines, and none at zero. They never count
 
 The new lines stand on top, "New, already in use": the line, why, whom it reaches and who suggested it. **Keep** approves
 one and it goes down to the others; **Dismiss** removes it. The approved lines stand under whom they reach: every group,
-the whole group, each project, first mate only (`directions.ts`); a heading with no line is not there, but for the first two, which lines are moved between. The
+the whole group, each project, Group Leader only (`directions.ts`); a heading with no line is not there, but for the first two, which lines are moved between. The
 buttons at a line's right show on the line under the pointer and at the keyboard's focus. **×** deletes one. What was dismissed or deleted is remembered, and a notice
-says the first mate will not suggest it again.
+says the Group Leader will not suggest it again.
 
 **A line is changed where it stands** (`DirectionLine.tsx`), by a double-click or its pencil. The field lies over the words,
 which keep its size, so nothing moves. Enter saves, and so does a press elsewhere in Crew; Esc or an empty text leaves the line as it
@@ -146,33 +146,33 @@ the field, with the reason.
 
 **A line is dragged** (`useLineDrag.ts`) between "Every group" and the whole group: the part that takes it has a dashed edge,
 and is tinted under the pointer. The arrow at its right does the same. Esc, or a release elsewhere, moves nothing. A new line may
-be dropped on its own part too, which approves it. A line for a project or the first mate only stays where it is and has no arrow.
+be dropped on its own part too, which approves it. A line for a project or the Group Leader only stays where it is and has no arrow.
 
-No line is added here: the foot sends the Owner to the first mate. The list follows each change, also one made by hand in
+No line is added here: the foot sends the Owner to the Group Leader. The list follows each change, also one made by hand in
 the files. A press on a line that was changed or removed meanwhile does nothing and says so, over the list as it is now.
 
-## The first mate's menu
+## The Group Leader's menu
 
-**⋯** beside the first mate's name opens a menu of two:
+**⋯** beside the Group Leader's name opens a menu of two:
 
 - **Past conversations** opens the popup below.
-- **Start fresh** acts at once, with no question ([first mate](first-mate.md), "Start fresh"). When it cannot, a notice says why.
+- **Start fresh** acts at once, with no question ([Group Leader](group-leader.md), "Start fresh"). When it cannot, a notice says why.
 
-**The Past conversations popup** lists the ended conversations of the group's first mate, the last one first: the Owner's first
+**The Past conversations popup** lists the ended conversations of the group's leader, the last one first: the Owner's first
 message and the days it began and ended. A press opens the conversation beside the list, a file in Pomade's viewer.
 
-## The first mate's words
+## The Group Leader's words
 
-Over the message box stand the Owner's last message and the first mate's last words, in the order they came. A message is
+Over the message box stand the Owner's last message and the Group Leader's last words, in the order they came. A message is
 there at once, the answer when its turn ends. Each message that has not been delivered stands there with the reason, and
-goes by itself when it can. In Crew's own sessions a message the first mate has not heard is marked `queued`, with **Cancel**
+goes by itself when it can. In Crew's own sessions a message the Group Leader has not heard is marked `queued`, with **Cancel**
 beside it (`sessions.cancel`); of several the last two stand there, and a line says how many more wait. In own sessions an answer on a
-card that begins a turn of the first mate's stands there as a message does, by its button's words, once that turn has ended with the first
-mate's words. Until then, and when the answer begins no turn, as one to a crewmate's card, the lines stay. A reply to a later message takes
-their place (`mateMethods.ts`, patch `H99-what-came-of-an-answer`). Start fresh clears the old conversation's words at once, in every window that shows the first mate; in
+card that begins a turn of the Group Leader's stands there as a message does, by its button's words, once that turn has ended with the Group
+Leader's words. Until then, and when the answer begins no turn, as one to a crewmate's card, the lines stay. A reply to a later message takes
+their place (`mateMethods.ts`, patch `H99-what-came-of-an-answer`). Start fresh clears the old conversation's words at once, in every window that shows the Group Leader; in
 own sessions Crew keeps when it was pressed (`ownMates.ts`) and shows nothing from before.
 
-Under its name stands what the first mate does (`src/mates/words.ts`): "idle", "working" and the like, and when news of the
+Under its name stands what the Group Leader does (`src/mates/words.ts`): "idle", "working" and the like, and when news of the
 crew waits for the Owner's next message. After Start fresh it is "starts with your first message".
 
 ## Tests
@@ -182,10 +182,10 @@ crew waits for the Owner's next message. After Start fresh it is "starts with yo
 | `src/ui/mate/*.test.ts` | the states, the popups, the ring, GROUP.md, the directions' headings, the words |
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
 | `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line changed in its place, dragged and moved by the keyboard, at 1280 and 374 px, a line that comes while the popup is open, a press and an edit on one that was changed |
-| `e2e/first-mate-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the first mate's exchange, a message that waits, 1180 px, reduced motion |
+| `e2e/group-leader-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the Group Leader's exchange, a message that waits, 1180 px, reduced motion |
 | `e2e/presses.spec.ts` | at the pace of a hand: a double-click, fast clicks, a held key and a tapped one on an answer; what a double-click selects; a new version of a card in the tab; a double-click on Continue all, Stop, a crewmate and the list |
-| `e2e/first-mate-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the first mate's terminal; over the real backend, the number on the row and Stop |
-| `e2e/first-mate-session.spec.ts` | over the real backend: the messages and the answer, the first mate's own card, which cards count; the menu, Start fresh and a past conversation opened ([first mate](first-mate.md)) |
+| `e2e/group-leader-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the Group Leader's terminal; over the real backend, the number on the row and Stop |
+| `e2e/group-leader-session.spec.ts` | over the real backend: the messages and the answer, the Group Leader's own card, which cards count; the menu, Start fresh and a past conversation opened ([Group Leader](group-leader.md)) |
 | `src/backend/groups.test.ts` | the number on the row: which cards, when it is set anew, a Pomade without the call |
 
 The kit's fake host holds the popups and draws none. `e2e/support/popupLayer.ts` draws them as Pomade does, with the kit's

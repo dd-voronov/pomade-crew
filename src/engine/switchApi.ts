@@ -19,7 +19,7 @@ export const SWITCH_METHODS = {
  */
 export type SwitchHold = "working" | "command" | "landing";
 export type SwitchHolder = { groupId: string | null; group: string; key: string; title: string; why: SwitchHold };
-/** A first mate with a conversation, which the switch ends; `onTurn`: in the middle of a turn, which it cuts off. */
+/** A Group Leader with a conversation, which the switch ends; `onTurn`: in the middle of a turn, which it cuts off. */
 export type SwitchMate = { groupId: string; name: string; onTurn: boolean };
 /** Open work of a group's, or of the projects in no group; only those that have some are told. */
 export type SwitchWork = { groupId: string | null; name: string; tasks: number; cards: number };

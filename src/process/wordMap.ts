@@ -1,7 +1,7 @@
 // The word map: every replacement a ported text may carry besides its upstream words. Each entry
 // rewrites one kind of Infinitary's own name into Crew's, or a tool Crew does not port into the
 // program an agent uses in its place; everything else an agent reads stays Infinitary's, the other
-// tools' names, "the captain", "first mate" and "crewmate" included.
+// tools' names, "the captain", "Group Leader" and "crewmate" included.
 //
 // The map is applied to the upstream copy when a file is ported, so a ported file holds Crew's
 // words as plain source. A ported tool's call needs no entry of its own: `appTool` (ported

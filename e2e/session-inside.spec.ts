@@ -1,5 +1,5 @@
 // What is inside a session: its context, what its agent was given with the source of each part, its tools and files, over
-// the session's lines in a popup of the first mate's screen, wide and narrow.
+// the session's lines in a popup of the Group Leader's screen, wide and narrow.
 
 import { expect, type Locator, type Page, test as base, type TestInfo } from "@playwright/test";
 import { connect } from "pomade-kit/sdk";
@@ -187,7 +187,7 @@ test("a conversation that ended shows what was known last; one from before says 
   await expect(inside).toContainText("has not begun yet");
 });
 
-test("a past conversation of the first mate: what it was told in messages, what was taken back, and what Crew keeps no copy of", async ({ open, session }, info) => {
+test("a past conversation of the Group Leader: what it was told in messages, what was taken back, and what Crew keeps no copy of", async ({ open, session }, info) => {
   const { inside, enter, stage, view } = open;
   const usual = insideOf();
   const [role, agents] = usual.opening.parts;
@@ -197,7 +197,7 @@ test("a past conversation of the first mate: what it was told in messages, what 
   session.inside = {
     ...usual,
     context: { ...usual.context, live: false },
-    opening: { ...usual.opening, parts: [role].flatMap((part) => (part ? [{ ...part, title: "What a first mate does" }] : [])) },
+    opening: { ...usual.opening, parts: [role].flatMap((part) => (part ? [{ ...part, title: "What a Group Leader does" }] : [])) },
     told: [
       { section: "crew_instructions", at: told, replaces: 0, keptOut: [keptOut("CLAUDE.md", "the workspace’s, for every agent in it"), keptOut("Knowledge/_rules/me.md", "imported by CLAUDE.md")], without: [], parts: [agents].filter((part) => part !== undefined) },
       { section: "group_document", at: told, replaces: 1, keptOut: [], without: [], parts: [] },
@@ -208,7 +208,7 @@ test("a past conversation of the first mate: what it was told in messages, what 
   openOver(stage.fake, "g-pomade", { main: { kind: "view", key: "session:g-pomade:firstmate:c-1", title: "Pomade · Plan the week", label: "Session" } });
   await expect(view).toContainText("This conversation has ended");
   await enter();
-  await expect(inside.getByRole("heading", { name: "Inside this first mate" })).toBeVisible();
+  await expect(inside.getByRole("heading", { name: "Inside this Group Leader" })).toBeVisible();
   await expect.poll(() => session.asked).toContainEqual(expect.objectContaining({ method: "sessions.inside", params: expect.objectContaining({ lane: "firstmate", past: "c-1" }) as unknown }));
   const parts = inside.getByRole("region", { name: "Instructions" });
   await expect(parts).toContainText(`CLAUDE.mdthe workspace’s, for every agent in it · ${NOT_GIVEN}`);

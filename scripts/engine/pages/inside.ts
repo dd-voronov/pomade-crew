@@ -1,4 +1,4 @@
-// The script of `npm run engine:pages`, in the box. The first mate starts one crewmate, which works through STEPS in its
+// The script of `npm run engine:pages`, in the box. The Group Leader starts one crewmate, which works through STEPS in its
 // shell; this script is the Owner and Pomade.
 
 import { execFileSync } from "node:child_process";

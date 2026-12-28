@@ -17,7 +17,7 @@ import type { Git } from "../git.ts";
 import { accessFolderOf, accessOf } from "../projectAccess.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 
-/** For the sessions that work in no project, such as the first mate's. */
+/** For the sessions that work in no project, such as the Group Leader's. */
 const NO_PROJECT = "no-project.sb";
 const RETRY_MS = 30_000;
 

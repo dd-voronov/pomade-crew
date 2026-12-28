@@ -1,6 +1,6 @@
-// Which conversation the first mate of each group has in Crew's own sessions, in the app's machine-local state,
+// Which conversation the leader of each group has in Crew's own sessions, in the app's machine-local state,
 // `own-first-mates.json`. The engine that has it runs on this way of working alone, so with the terminals on this file is
-// all that says what is to be put away. While its engine runs, a first mate whose conversation is another one, or none, has
+// all that says what is to be put away. While its engine runs, a Group Leader whose conversation is another one, or none, has
 // ended the one before, whatever ended it, and that goes on the shelf (`mates/shelf.ts`).
 //
 // A switch to the terminals marks each as ended. The engine still has it, and begins a new one at its next start, before
@@ -13,6 +13,7 @@ import type { EngineSessions } from "../../engine/contract.ts";
 import type { Shelf } from "../mates/shelf.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
 
+/** The Group Leaders' conversations by their groups. */
 const FILE = "own-first-mates.json";
 
 type Mate = { session?: string; ended?: true; endedAt?: number };
@@ -23,7 +24,7 @@ type Sessions = { mate: Pick<EngineSessions["mate"], "present" | "fresh"> };
 export type OwnMates = {
   /** The engine of the group started, and nobody was told of it yet. */
   started: (groupId: string, sessions: Sessions) => Promise<void>;
-  /** The first mate of the group may be on another conversation. */
+  /** The leader of the group may be on another conversation. */
   look: (groupId: string, sessions: Sessions) => void;
   /** The Owner started it fresh then: what was said before is of the old conversation, also when no session of that one was known. */
   fresh: (groupId: string, sessions: Sessions, at: number) => void;
@@ -37,7 +38,7 @@ function kept(state: string, say: (words: string) => void): { read: () => Mates;
   try {
     all = (JSON.parse(whenThere(() => readFileSync(file, "utf8")) ?? "{}") as Mates | null) ?? {};
   } catch (error) {
-    say(`the first mates of Crew's own sessions cannot be read: ${String(error)}`);
+    say(`the Group Leaders of Crew's own sessions cannot be read: ${String(error)}`);
   }
   return {
     read: () => all,
@@ -64,7 +65,7 @@ export function ownMates({ state, shelf, say, now = Date.now }: OwnMatesOptions)
   return {
     async started(groupId, sessions) {
       const { session, ended, endedAt } = mates.read()[groupId] ?? {};
-      if (ended && session !== undefined && sessions.mate.present() === session && !(await sessions.mate.fresh())) say(`the first mate of ${groupId} goes on with a conversation that had ended: it was on a turn already`);
+      if (ended && session !== undefined && sessions.mate.present() === session && !(await sessions.mate.fresh())) say(`the Group Leader of ${groupId} goes on with a conversation that had ended: it was on a turn already`);
       if (ended) mates.put(groupId, endedAt === undefined ? {} : { endedAt });
       look(groupId, sessions);
     },
@@ -77,7 +78,7 @@ export function ownMates({ state, shelf, say, now = Date.now }: OwnMatesOptions)
   };
 }
 
-/** The crew of the workspace with these groups went to Pomade's terminals: puts away what its own sessions' first mates left. */
+/** The crew of the workspace with these groups went to Pomade's terminals: puts away what its own sessions' Group Leaders left. */
 export function endOwnMates({ state, groups, shelf, say, now = Date.now }: OwnMatesOptions & { groups: readonly string[] }): void {
   const mates = kept(state, say);
   for (const [groupId, { session, ended }] of Object.entries(mates.read())) {

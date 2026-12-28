@@ -13,7 +13,7 @@ A line with nothing after it is approved and for everybody this list is for. Bra
 - Run the slow tests last. [new; suggested by the first mate: they took an hour]
 \`\`\`
 
-A new line was suggested by the crew. It works at once, and is no permission until you take "new" out.
+A new line was suggested by the crew. It works at once, and is no permission until you take "new" out. The first mate in brackets is your Group Leader.
 `;
 
 export const firstText = (groupName: string | null): string => `# Standing directions for ${groupName ?? "every group"}\n\n${FORM}`;
@@ -40,7 +40,7 @@ export const OWNER_REFUSALS = {
   noWords: "It has no words in it.",
   again: "There is another direction with these words.",
   brackets: "It ends in brackets that Crew reads as marks of its own, such as [new]. Write its end in another way.",
-  notMoved: "It is for one project or for the first mate only. Tell the first mate whom it should be for.",
+  notMoved: "It is for one project or for the Group Leader only. Tell the Group Leader whom it should be for.",
 } as const;
 
 /** The key of words that say the same but for case, marks and spaces; empty for words with no letter in them. */

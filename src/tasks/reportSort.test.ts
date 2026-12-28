@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { type SortFacts, type SortRow, sortReport } from "./reportSort.ts";
 
 it.each<[string, SortFacts, SortRow, boolean]>([
-  ["asks the first mate to act", { needsFirstmate: "new", card: "decision", moving: true }, "asked", true],
+  ["asks the Group Leader to act", { needsFirstmate: "new", card: "decision", moving: true }, "asked", true],
   ["asked in this turn already", { needsFirstmate: "told" }, "asked-told", false],
   ["holds work underway", { holdsWork: true, moving: true }, "holds-work", true],
   ["is finished, its note up", { finished: true, card: "note" }, "answer-up", true],

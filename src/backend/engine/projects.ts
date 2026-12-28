@@ -1,6 +1,6 @@
 // Keeps an engine's list of projects in step with Pomade's: the projects of its group, each under its Pomade name and in
 // its folder. A project that left the group stays on the list while tasks are planned or at work there, which end with
-// the first mate they have, and takes no new ones; then it is taken off. What cannot be done now is tried again. A
+// the Group Leader they have, and takes no new ones; then it is taken off. What cannot be done now is tried again. A
 // project's delivery and rigor are those of its `.crew/settings.json` (`projectSettings.ts`), which is looked at now and then.
 // An engine with a project that lands through GitHub gets its sign-in here too.
 

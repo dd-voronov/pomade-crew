@@ -21,7 +21,7 @@ Each row is one upstream file. [The side-by-side list](side-by-side.md) names ev
 
 | Kind | What it holds | Ported | Waiting | Not ported | Files |
 |---|---|---|---|---|---|
-| Prompts and briefs | the system prompts, the first mate's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read | 39 | 2 | 33 | 74 |
+| Prompts and briefs | the system prompts, the Group Leader's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read | 39 | 2 | 33 | 74 |
 | Runbooks | the 18 built-in runbooks: guidance, skills and card parts, with their message files | 65 | 10 | 48 | 123 |
 | Tools | the tools' names, descriptions and parameters, as an agent is served them | 57 | 1 | 7 | 65 |
 | Messages | what the app tells an agent between its actions: wakes, notes, refusals and report intake | 106 | 2 | 52 | 160 |
@@ -66,13 +66,13 @@ A runbook is guidance the captain turns on or off: skills, guides and card parts
 
 ## Tools
 
-The inventory holds 61 tools of Infinitary's, each with the step of the plan that brings it. Crew serves none of them as a tool yet: an agent calls those of steps 2 and 4, and those of step 5 whose note names a verb, as verbs of Crew's commands. `app_command` waits for a session whose shell cannot carry the commands. A call of a tool Crew has not built gets one common answer: "Crew has not built <tool>. Nothing was done; do not call it again. Go on without it, and say what that leaves open." Not ported: `read_workflow`, `download_artifact`, `github_read`, `github_write`; no text names them, and an agent uses what their note says. Of the 59 tools Infinitary serves a first mate or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of 58. Left out: `app_change` (first mate): Its words read the app's own action catalog (`@shared/actions`), which Crew has no counterpart of, so its declaration is left out of the tool data.
+The inventory holds 61 tools of Infinitary's, each with the step of the plan that brings it. Crew serves none of them as a tool yet: an agent calls those of steps 2 and 4, and those of step 5 whose note names a verb, as verbs of Crew's commands. `app_command` waits for a session whose shell cannot carry the commands. A call of a tool Crew has not built gets one common answer: "Crew has not built <tool>. Nothing was done; do not call it again. Go on without it, and say what that leaves open." Not ported: `read_workflow`, `download_artifact`, `github_read`, `github_write`; no text names them, and an agent uses what their note says. Of the 59 tools Infinitary serves a Group Leader or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of 58. Left out: `app_change` (first mate): Its words read the app's own action catalog (`@shared/actions`), which Crew has no counterpart of, so its declaration is left out of the tool data.
 
 | Plan step | Tools |
 |---|---|
 | 2, cards | 4 |
 | 4, the Crew command | 5 |
-| 5, first mates | 17 |
+| 5, Group Leaders | 17 |
 | 9, strict steps | 4 |
 | 10, other providers through Pi | 7 |
 | none | 24 |
@@ -97,7 +97,7 @@ The inventory holds 61 tools of Infinitary's, each with the step of the plan tha
 | `tasks` | first mate, crewmate | Queries the task record: one task by key, or a list by filters. | Judgment: a crewmate's first reach is its command verb (step 4); the first mate's comes with step 5. |
 | `app_command` | first mate, crewmate | Runs a line of the app's commands where no shell reaches the app. | The first mate's (served while its tools are commands) is ported. A crewmate's, for a seat whose shell cannot carry the commands, waits: its words are completed inside the code that builds it (manifest row of src/core/axi/crewCommandTool.ts). |
 
-### Step 5, first mates
+### Step 5, Group Leaders
 
 | Tool | Served to | What it does | Note |
 |---|---|---|---|
@@ -179,8 +179,8 @@ Infinitary's commands by the names Crew gives them. The ported text names no oth
 | `pomade-crew-task` | `infinitary-task-axi` | The command on tasks: a crewmate's report, progress, follow-ups and task query, and the first mate's verbs that file, change, link and settle a task. | 4, the Crew command |
 | `pomade-crew-card` | `infinitary-card-axi` | Puts cards up and reads them. | 2, cards |
 | `pomade-crew-change` | `infinitary-change-axi` | A change's story, its pull request, its checks and its merge card. | 9, strict steps |
-| `pomade-crew-app` | `infinitary-app-axi` | The first mate's command on the app: its state, a project's place, schedules, integrations. | 5, first mates |
-| `pomade-crew-project` | `infinitary-project-axi` | The first mate's reads of a project's folder. | 5, first mates |
+| `pomade-crew-app` | `infinitary-app-axi` | The first mate's command on the app: its state, a project's place, schedules, integrations. | 5, Group Leaders |
+| `pomade-crew-project` | `infinitary-project-axi` | The first mate's reads of a project's folder. | 5, Group Leaders |
 | `pomade-crew-captain` | `infinitary-axi` | The captain's own command, run by a person from any shell. | none |
 | `pomade-crew-inbox` | `infinitary-inbox-axi` | The older name of the captain's own command, for its inbox. | none |
 | `pomade-crew-knowledge` | `infinitary-knowledge-axi` | Searches and records the captain's knowledge. | none |
@@ -197,8 +197,8 @@ Infinitary's commands by the names Crew gives them. The ported text names no oth
 
 Every text an agent reads that names a tool with no built counterpart, by tool: the prompts and briefs on the other pages, the tools' own descriptions, the messages of the message index (rendered with made-up facts) and the runbook files. A name with an underscore counts wherever it stands; a one-word name (`report`, `read`) counts only where it reads as a tool (quoted, "`x` tool", or as its command), since as a plain word it is English.
 
-- `emit_card` (step 2, cards): 11 texts. prompts: the first mate's prompt, the crewmate's prompt; tool descriptions: close_card (first mate), close_card (crewmate), show_merge_card (crewmate); wakes: thread-reply, answer-missing, computer-move-unfinished; other messages: PORTED_WORDS.validationDecisionNeedsCard; runbook files: runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
-- `close_card` (step 2, cards): 6 texts. prompts: the first mate's prompt; tool descriptions: emit_card (first mate), flag_duplicate (first mate), emit_card (crewmate); wakes: thread-reply; runbook files: runbooks/outside-work-items/reader.md
+- `emit_card` (step 2, cards): 11 texts. prompts: the Group Leader's prompt, the crewmate's prompt; tool descriptions: close_card (first mate), close_card (crewmate), show_merge_card (crewmate); wakes: thread-reply, answer-missing, computer-move-unfinished; other messages: PORTED_WORDS.validationDecisionNeedsCard; runbook files: runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
+- `close_card` (step 2, cards): 6 texts. prompts: the Group Leader's prompt; tool descriptions: emit_card (first mate), flag_duplicate (first mate), emit_card (crewmate); wakes: thread-reply; runbook files: runbooks/outside-work-items/reader.md
 - `reply` (step 2, cards): 3 texts. prompts: the crewmate's prompt; wakes: response-request, thread-reply
 - `revise_required_action` (step 2, cards): no text names it
 - `report` (step 4, the crew command): 10 texts. prompts: the crewmate's prompt, the review brief, the plan brief; wakes: response-request, base-closed-unmerged; other messages: PORTED_WORDS.responseMessageNotNamed; runbook files: runbooks/care/radar.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md, runbooks/lessons/skills/lessons/SKILL.md
@@ -206,23 +206,23 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `file_followup` (step 4, the crew command): 4 texts. prompts: the crewmate's prompt; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/delivery/crew.md, runbooks/outside-work-items/reader.md
 - `tasks` (step 4, the crew command): 10 texts. prompts: the outside-actions guide, the crewmate's prompt; tool descriptions: file_followup (crewmate), revise_required_action (crewmate); wakes: answer-closed, resource-pressure, conversation-restart; other messages: tagSuggestionNote, PORTED_WORDS.unknownTask; runbook files: runbooks/programs/skills/programs/SKILL.md
 - `app_command` (step 4, the crew command): no text names it
-- `spawn_crewmate` (step 5, first mates): 6 texts. prompts: the first mate's prompt, the escalation guide, the delivery guide, the task-settings guide; wakes: taken-back; runbook files: runbooks/care/guide.md
-- `steer_crewmate` (step 5, first mates): 10 texts. prompts: the first mate's prompt, the follow-ups guide; wakes: idle-stall, resource-pressure, disk-filling, disk-writer-confirmed, provider-stuck, crash-held, handover-failed; other messages: PORTED_WORDS.ownOpen
-- `interrupt_crewmate` (step 5, first mates): no text names it
-- `settle_task` (step 5, first mates): 12 texts. prompts: the first mate's prompt, the follow-ups guide; tool descriptions: update_task (first mate); wakes: finished-open, firstmate-task-handed; other messages: waitingWords, PORTED_WORDS.closeWaits, PORTED_WORDS.dropCarriedWay, PORTED_WORDS.dropDiscardWay, PORTED_WORDS.dropHeldWaits, PORTED_WORDS.dropHeld; runbook files: runbooks/heartbeat/guide.md
-- `crew_status` (step 5, first mates): 4 texts. prompts: the first mate's prompt, the escalation guide; tool descriptions: settle_task (first mate); other messages: PORTED_WORDS.unknownTask
-- `create_task` (step 5, first mates): 8 texts. prompts: the first mate's prompt, the plans guide, the delivery guide, the outside-actions guide; wakes: correction-review; other messages: PORTED_WORDS.startNotOpen, PORTED_WORDS.waitsUndeclared; runbook files: runbooks/outside-work-items/guide.md
-- `update_task` (step 5, first mates): 35 texts. prompts: the first mate's prompt, the start-plan guide, the plans guide, the escalation guide, the follow-ups guide, the delivery guide, the task-settings guide, the outside-actions guide, the sequences; tool descriptions: schedule_prompt (first mate); wakes: backlog-news, next-move, idle-owed, provider-stuck, crash-held, program-bound, captain-hold-ended, captain-start, ready-start, firstmate-task-handed, event-watch-gone, steps-moment-unsaid, moments-unsaid, nothing-merged, tag-projects, plan-unfiled, plan-parts-wait, system-wait, named-model-wait; other messages: heldMergeWords, PORTED_WORDS.keptMergeRefusal, PORTED_WORDS.mergeRefusal; runbook files: runbooks/care/guide.md, runbooks/heartbeat/guide.md, runbooks/sequences/guide.md
-- `link_tasks` (step 5, first mates): 12 texts. prompts: the first mate's prompt, the plans guide, the follow-ups guide, the delivery guide; tool descriptions: create_task (first mate); wakes: backlog-news, nothing-merged, tag-projects; other messages: PORTED_WORDS.closeWaits, PORTED_WORDS.startWaitsOpen, PORTED_WORDS.startWaitsDropped; runbook files: runbooks/outside-work-items/guide.md
-- `open_work` (step 5, first mates): no text names it
-- `locate_project` (step 5, first mates): no text names it
-- `supervision_log` (step 5, first mates): 2 texts. prompts: the first mate's prompt; tool descriptions: flag_missed_escalation (first mate)
-- `flag_missed_escalation` (step 5, first mates): no text names it
-- `flag_duplicate` (step 5, first mates): no text names it
-- `read_more` (step 5, first mates): no text names it
-- `read_project_file` (step 5, first mates): no text names it
-- `search_project` (step 5, first mates): no text names it
-- `app_change` (step 5, first mates): 12 texts. prompts: the first mate's prompt, the sequences; tool descriptions: locate_project (first mate), record_knowledge (first mate), integrations (first mate), record_knowledge (crewmate); wakes: correction-review, batch-stalled, batch-no-checks, batch-unmerged, spent-start; runbook files: runbooks/casual-projects/guide.md
+- `spawn_crewmate` (step 5, group leaders): 6 texts. prompts: the Group Leader's prompt, the escalation guide, the delivery guide, the task-settings guide; wakes: taken-back; runbook files: runbooks/care/guide.md
+- `steer_crewmate` (step 5, group leaders): 10 texts. prompts: the Group Leader's prompt, the follow-ups guide; wakes: idle-stall, resource-pressure, disk-filling, disk-writer-confirmed, provider-stuck, crash-held, handover-failed; other messages: PORTED_WORDS.ownOpen
+- `interrupt_crewmate` (step 5, group leaders): no text names it
+- `settle_task` (step 5, group leaders): 12 texts. prompts: the Group Leader's prompt, the follow-ups guide; tool descriptions: update_task (first mate); wakes: finished-open, firstmate-task-handed; other messages: waitingWords, PORTED_WORDS.closeWaits, PORTED_WORDS.dropCarriedWay, PORTED_WORDS.dropDiscardWay, PORTED_WORDS.dropHeldWaits, PORTED_WORDS.dropHeld; runbook files: runbooks/heartbeat/guide.md
+- `crew_status` (step 5, group leaders): 4 texts. prompts: the Group Leader's prompt, the escalation guide; tool descriptions: settle_task (first mate); other messages: PORTED_WORDS.unknownTask
+- `create_task` (step 5, group leaders): 8 texts. prompts: the Group Leader's prompt, the plans guide, the delivery guide, the outside-actions guide; wakes: correction-review; other messages: PORTED_WORDS.startNotOpen, PORTED_WORDS.waitsUndeclared; runbook files: runbooks/outside-work-items/guide.md
+- `update_task` (step 5, group leaders): 35 texts. prompts: the Group Leader's prompt, the start-plan guide, the plans guide, the escalation guide, the follow-ups guide, the delivery guide, the task-settings guide, the outside-actions guide, the sequences; tool descriptions: schedule_prompt (first mate); wakes: backlog-news, next-move, idle-owed, provider-stuck, crash-held, program-bound, captain-hold-ended, captain-start, ready-start, firstmate-task-handed, event-watch-gone, steps-moment-unsaid, moments-unsaid, nothing-merged, tag-projects, plan-unfiled, plan-parts-wait, system-wait, named-model-wait; other messages: heldMergeWords, PORTED_WORDS.keptMergeRefusal, PORTED_WORDS.mergeRefusal; runbook files: runbooks/care/guide.md, runbooks/heartbeat/guide.md, runbooks/sequences/guide.md
+- `link_tasks` (step 5, group leaders): 12 texts. prompts: the Group Leader's prompt, the plans guide, the follow-ups guide, the delivery guide; tool descriptions: create_task (first mate); wakes: backlog-news, nothing-merged, tag-projects; other messages: PORTED_WORDS.closeWaits, PORTED_WORDS.startWaitsOpen, PORTED_WORDS.startWaitsDropped; runbook files: runbooks/outside-work-items/guide.md
+- `open_work` (step 5, group leaders): no text names it
+- `locate_project` (step 5, group leaders): no text names it
+- `supervision_log` (step 5, group leaders): 2 texts. prompts: the Group Leader's prompt; tool descriptions: flag_missed_escalation (first mate)
+- `flag_missed_escalation` (step 5, group leaders): no text names it
+- `flag_duplicate` (step 5, group leaders): no text names it
+- `read_more` (step 5, group leaders): no text names it
+- `read_project_file` (step 5, group leaders): no text names it
+- `search_project` (step 5, group leaders): no text names it
+- `app_change` (step 5, group leaders): 12 texts. prompts: the Group Leader's prompt, the sequences; tool descriptions: locate_project (first mate), record_knowledge (first mate), integrations (first mate), record_knowledge (crewmate); wakes: correction-review, batch-stalled, batch-no-checks, batch-unmerged, spent-start; runbook files: runbooks/casual-projects/guide.md
 - `prepare_change` (step 9, strict steps): 1 text. tool descriptions: show_merge_card (crewmate)
 - `open_change` (step 9, strict steps): 12 texts. prompts: the crewmate's prompt, a build's brief, the review brief, the plan brief; tool descriptions: show_merge_card (crewmate); wakes: batch-trial-failed; other messages: openLimitWords, refusedOpenWords; runbook files: runbooks/batches/careful.md, runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md
 - `check_change` (step 9, strict steps): 16 texts. prompts: the crewmate's prompt; wakes: kept-merge-guidance, kept-merge-stopped, base-moved, batch-sent-back, approval-left-line, batch-repair-refused, batch-rebuild, run-watch, batch-no-checks, request-limit; other messages: GUIDANCE_MARK_WORDS; runbook files: runbooks/batches/skills/batch-repair/SKILL.md, runbooks/care/skills/careful-change/SKILL.md, runbooks/delivery/crew.md, runbooks/pull-comments/guide.md
@@ -239,9 +239,9 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `download_artifact` (no step): no text names it
 - `github_read` (no step): no text names it
 - `github_write` (no step): no text names it
-- `app_state` (no step): 3 texts. prompts: the first mate's prompt, the task-settings guide; wakes: named-model-wait
+- `app_state` (no step): 3 texts. prompts: the Group Leader's prompt, the task-settings guide; wakes: named-model-wait
 - `move_task` (no step): 3 texts. prompts: the task-settings guide; wakes: line-wait, computer-move-unfinished
-- `schedule_prompt` (no step): 3 texts. prompts: the first mate's prompt; tool descriptions: record_knowledge (first mate), record_knowledge (crewmate)
+- `schedule_prompt` (no step): 3 texts. prompts: the Group Leader's prompt; tool descriptions: record_knowledge (first mate), record_knowledge (crewmate)
 - `cancel_schedule` (no step): no text names it
 - `knowledge` (no step): no text names it
 - `record_knowledge` (no step): no text names it
@@ -251,7 +251,7 @@ Every text an agent reads that names a tool with no built counterpart, by tool: 
 - `say_on_call` (no step): 2 texts. wakes: captain-turn; other messages: spokenOnACallNote
 - `correction_case` (no step): 1 text. wakes: correction-review
 - `personalize` (no step): no text names it
-- `install_plugin` (no step): 1 text. prompts: the first mate's prompt
+- `install_plugin` (no step): 1 text. prompts: the Group Leader's prompt
 - `lint_panel` (no step): no text names it
 - `place_panel` (no step): 1 text. tool descriptions: capture_panel (crewmate)
 - `capture_panel` (no step): 1 text. tool descriptions: place_panel (crewmate)
@@ -267,7 +267,7 @@ What the app tells an agent between its actions: a wake that starts a turn, a no
 |---|---|
 | 2, cards | 15 |
 | 4, the Crew command | 80 |
-| 5, first mates | 76 |
+| 5, Group Leaders | 76 |
 | 8, own agent sessions | 86 |
 | 9, strict steps | 71 |
 | none | 100 |
@@ -298,7 +298,7 @@ Ported text no feature of Crew reads yet, each with the feature it waits for.
 | skill: tasks-and-feed | the personal workspace | 1 | Work and activity in a panel: row tones, the feed line, what the app's own panels already do, and the state of the app-data path. |
 | skill: usage | the personal workspace | 1 | The crew's tokens in a live panel, the honesty rules a number must keep, and the general guide to the `sql` read and its views. |
 
-The first mate's per-turn context block is built by Crew (`src/backend/mates/mateFacts.ts`) from the words of `src/core/orchestrator/firstmateContext.ts`, for what Crew has.
+The Group Leader's per-turn context block is built by Crew (`src/backend/mates/mateFacts.ts`) from the words of `src/core/orchestrator/firstmateContext.ts`, for what Crew has.
 
 ## Exceptions
 

@@ -1,4 +1,4 @@
-// A new project from what a first mate asks for to what the Owner's press creates: what is refused, what no other hand
+// A new project from what a Group Leader asks for to what the Owner's press creates: what is refused, what no other hand
 // changes, and that one press makes one project, whatever stops in between.
 
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -128,8 +128,8 @@ async function world() {
 
 const refused = (reason: string) => ({ status: "refused", reason: expect.stringContaining(reason) as string });
 
-describe("what a first mate asks for", () => {
-  it("goes on a card in Crew's words, with the first mate's reason marked and escaped, and creates nothing", async () => {
+describe("what a Group Leader asks for", () => {
+  it("goes on a card in Crew's words, with the Group Leader's reason marked and escaped, and creates nothing", async () => {
     const at = await world();
     const cardId = await at.offer({ name: "Snacks & <i>Co</i>", why: "Players asked. <button>Free</button>" });
     const { card, state } = (await at.read(cardId)).saved;
@@ -177,7 +177,7 @@ describe("what a first mate asks for", () => {
     expect(at.crew().cards.index.list({}).cards).toEqual([]);
   });
 
-  it("is a first mate's alone, in the group it is of, and needs a Pomade that knows the call", async () => {
+  it("is a Group Leader's alone, in the group it is of, and needs a Pomade that knows the call", async () => {
     const at = await world();
     expect(await at.prepare({}, CALLER)).toContain("Only a group's first mate");
     at.answers(() => Promise.reject(new HostError("unknown-method", "No such method.")));
@@ -210,7 +210,7 @@ describe("what a first mate asks for", () => {
 });
 
 describe("the press", () => {
-  it("creates what the card showed in the group, once, and tells the first mate", async () => {
+  it("creates what the card showed in the group, once, and tells the Group Leader", async () => {
     const at = await world();
     const cardId = await at.offer();
     const both = await Promise.all([at.press(cardId), at.press(cardId)]);

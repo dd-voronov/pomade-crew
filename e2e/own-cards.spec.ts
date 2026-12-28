@@ -179,12 +179,12 @@ for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
     );
   });
 
-test("one card holds every message the first mate may have missed; the ticked ones are asked again", async ({ page }, info) => {
+test("one card holds every message the Group Leader may have missed; the ticked ones are asked again", async ({ page }, info) => {
   await withOwnCrew(
     page,
     async ({ engine, screen, page }) => {
       const place = await screen();
-      await place.getByText("Your first mate may have missed 3 messages").click();
+      await place.getByText("Your Group Leader may have missed 3 messages").click();
       const body = place.frameLocator("iframe");
       const rows = body.getByRole("checkbox");
       await expect(rows).toHaveCount(3);

@@ -1,4 +1,4 @@
-// A first mate that was in the middle of its turn when Pomade quit.
+// A Group Leader that was in the middle of its turn when Pomade quit.
 
 import { describe, expect, it } from "vitest";
 
@@ -21,7 +21,7 @@ async function restarted(state: "working" | "idle" | "needs-you" = "working") {
   return Object.assign(at, { read: () => at.crew.mates.read(GROUP) });
 }
 
-describe("a first mate that Pomade's quit cut off", () => {
+describe("a Group Leader that Pomade's quit cut off", () => {
   it.each(["working", "needs-you"] as const)("says so when it was last %s, and gets nothing until the Owner acts", async (state) => {
     const at = await restarted(state);
     expect(await at.read()).toMatchObject({ doing: "cut off when Pomade quit", cutOff: true });
@@ -68,7 +68,7 @@ describe("a first mate that Pomade's quit cut off", () => {
   it("says why it could not be sent on yet, still counts, and goes on once it can", async () => {
     const at = await restarted();
     at.fake.setAgentDraft(at.mateTab(), true);
-    expect(await at.crew.mates.sendOn(GROUP)).toEqual(["The first mate was not sent on yet. The first mate's input box holds text you have not sent."]);
+    expect(await at.crew.mates.sendOn(GROUP)).toEqual(["The Group Leader was not sent on yet. The Group Leader's input box holds text you have not sent."]);
     expect((await at.read()).cutOff).toBe(true);
     at.fake.setAgentDraft(at.mateTab(), false);
     at.fake.updateAgentTab(at.mateTab(), { state: "needs-you" });
@@ -130,7 +130,7 @@ it("is cut off by the quit itself too, which Crew may hear of before it goes", a
   expect(await at.crew.mates.read(GROUP)).toMatchObject({ doing: "cut off when Pomade quit", cutOff: true });
 });
 
-describe("a first mate that was not cut off", () => {
+describe("a Group Leader that was not cut off", () => {
   it("was idle when Pomade quit", async () => {
     const at = await restarted("idle");
     expect((await at.read()).doing).toBe("idle");

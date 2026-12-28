@@ -3,12 +3,13 @@
 // what to do as its one argument.
 
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build } from "vite";
 
 import { runGuarded } from "./guard.mjs";
+import { leaderWords } from "./leaderWords.ts";
 import { ENGINE } from "./tree.mjs";
 
 const listed = (folder) =>
@@ -18,12 +19,22 @@ const listed = (folder) =>
     .sort()
     .map((name) => `${name}.md`);
 
+/** The engine's texts for the Owner, in the words of Crew's screens. */
+const ownersWords = {
+  name: "owners-words",
+  transform(code, id) {
+    const said = leaderWords(relative(ENGINE, id.split("?")[0]), code);
+    return said === code ? null : { code: said, map: null };
+  },
+};
+
 async function bundleHere({ input, out, external }) {
   await build({
     configFile: false,
     root: ENGINE,
     publicDir: false,
     logLevel: "error",
+    plugins: [ownersWords],
     define: {
       // Files counted at build time: a bundle has no source folder to count.
       __FM_CONTRACT_REVISIONS__: JSON.stringify(listed("src/core/prompts/contract-revisions")),

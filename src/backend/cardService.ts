@@ -67,7 +67,7 @@ export type CardTasks = {
   /** The top-level group whose card it is; null for none. */
   groupOf(card: CardRow): string | null;
   landings: Pick<TaskLandings, "kindOf" | "press" | "of" | "leftOut" | "pullRequestOf">;
-  /** The cards of the groups' first mates. */
+  /** The cards of the groups' leaders. */
   mates: MateCards;
   /** The cards Crew writes itself, a kind each: for a new project, and for what a task may spend. */
   crewsOwn: readonly CrewsOwnCards[];
@@ -169,7 +169,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
     return owner.success ? owner.data : invalid(`"${projectId}" is no project's id.`);
   };
 
-  /** Whose cards the caller's are: those of its tab's project, or of its group for a first mate. */
+  /** Whose cards the caller's are: those of its tab's project, or of its group for a Group Leader. */
   const ownerOfCaller = (caller: Caller, tabs: readonly AgentTabInfo[]): CardOwner => {
     const groupId = tasks.mates.groupOf(caller, tabs);
     return groupId === undefined ? ownerFor(projectOf(caller, tabs.find(({ tabId }) => tabId === caller.tabId))) : { kind: "group", id: groupId };
@@ -197,7 +197,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
     return { own, writer: { ...writer, scope: id, taskId: id, meta: `${key} ${title}` } };
   };
 
-  /** A crewmate's names are looked for from its task's project and in its worktree, a first mate's from its group, any other agent's from its tab's project. */
+  /** A crewmate's names are looked for from its task's project and in its worktree, a Group Leader's from its group, any other agent's from its tab's project. */
   const searchFrom = (owner: CardOwner, own: OwnTask | undefined, cwd: string | null | undefined): SearchFrom => ({ projectId: own?.task.projectId ?? owner.id, task: own?.task, cwd: cwd ?? undefined });
 
   const calls = cardCalls({
@@ -268,7 +268,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
     return { openAgent: way.to === "nowhere" ? { possible: false, reason: way.reason } : { possible: true }, agentWorks: way.to === "tab" && way.works };
   };
 
-  /** Hands the Owner's words over for the agent that wrote the card: a first mate takes them with its turn, and a crewmate that is held is sent on with them. */
+  /** Hands the Owner's words over for the agent that wrote the card: a Group Leader takes them with its turn, and a crewmate that is held is sent on with them. */
   const toAgent = (place: CardPlace, { card }: SavedCard, what: string, text: () => string): void => {
     try {
       const made = text();
@@ -430,7 +430,7 @@ export function cardService({ store, workspace, agentTabs, delivery, tasks, link
       // told: the Owner sees their answer, and the agent finds it with `show`. The other order could leave an
       // agent acting on an answer no card holds, while the Owner presses another button on the open card.
       // A press that acts on the task is Crew's to carry out: the crewmate is ended for it, and hears of it only
-      // when its task goes on. A new project is Crew's to create too, and its first mate hears what came of it; so is a
+      // when its task goes on. A new project is Crew's to create too, and its Group Leader hears what came of it; so is a
       // choice on what a task may spend, with which the crewmate goes on or rests.
       if (saved.state === "answered" && !acts && !crews) {
         const { answered } = saved;

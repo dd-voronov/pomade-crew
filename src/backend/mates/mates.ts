@@ -1,9 +1,9 @@
-// The first mates of the groups: one session for each top-level group, and everything that goes to it. The Owner's
+// The leaders of the groups: one session for each top-level group, and everything that goes to it. The Owner's
 // first message on the screen starts it; when it has ended, their next message brings it back. Nothing else opens one.
 //
-// What is for a first mate waits on disk (`mateState.ts`) until Pomade has typed it, and all that waits goes as one
+// What is for a Group Leader waits on disk (`mateState.ts`) until Pomade has typed it, and all that waits goes as one
 // turn, behind what changed of the facts (`contextView.ts`). The Owner's words go at once, also in the middle of a turn,
-// after which the agent reads them. News of the crew wakes a first mate that is idle, a moment after it came, so that
+// after which the agent reads them. News of the crew wakes a Group Leader that is idle, a moment after it came, so that
 // what comes together is one turn; news that does not wake it goes with the next one there is. In a new run of Pomade
 // nothing is sent before the Owner has acted in the group.
 //
@@ -12,7 +12,7 @@
 // On Start fresh the conversation ends there and then (`endMate.ts`) and is put away with a summary nobody waits for
 // (`shelf.ts`). The Owner's next message begins another one, which gets nothing of it.
 //
-// Pomade gives no text of a turn, so a first mate's last words are asked of the Agents app once its turn has ended.
+// Pomade gives no text of a turn, so a Group Leader's last words are asked of the Agents app once its turn has ended.
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -64,11 +64,11 @@ export type MatesOptions = {
   nameOf: (groupId: string) => Promise<string | undefined>;
   /** `since` is when the conversation read them last. */
   factsOf: (groupId: string, since: number | undefined) => Promise<MateFacts>;
-  /** What the screen shows of a group's first mate is not what it was. */
+  /** What the screen shows of a group's leader is not what it was. */
   changed: () => void;
-  /** A session was the first mate's, and nothing kept here names it any more. */
+  /** A session was the Group Leader's, and nothing kept here names it any more. */
   left?: (groupId: string, sessionId: string) => void;
-  /** An answer on a card of a first mate's is on its way, or there; the id is the card's place. */
+  /** An answer on a card of a Group Leader's is on its way, or there; the id is the card's place. */
   answerChanged?: (id: string) => void;
   say: (words: string) => void;
   now?: () => number;
@@ -92,29 +92,29 @@ export type Mates = {
   /** The Owner's Start fresh. */
   startFresh(groupId: string): Promise<MateSend>;
   past(groupId: string): PastConversation[];
-  /** A conversation folds in the caller's tab; what it is given to read, blank when it is no first mate's. */
+  /** A conversation folds in the caller's tab; what it is given to read, blank when it is no Group Leader's. */
   fold(caller: Caller, tabs: readonly AgentTabInfo[], moment: FoldMoment): Promise<string>;
   /**
-   * The Owner's answer on a card of the first mate's; the id is the card's place. `acted` is false for one they gave in
+   * The Owner's answer on a card of the Group Leader's; the id is the card's place. `acted` is false for one they gave in
    * an earlier run: it waits until they act in the group.
    */
   answer(groupId: string, id: string, text: string, acted?: boolean): void;
   answerOf(id: string): CardDelivery | null;
-  /** Crew's news for the first mate; `once` names what it tells of, which is then told once. */
+  /** Crew's news for the Group Leader; `once` names what it tells of, which is then told once. */
   news(groupId: string, text: string, told: { wakes: boolean; once?: string }): void;
-  /** The Owner's Continue all, for the first mate of a group or for all: those that were cut off go on. Why one has not yet, a sentence each. */
+  /** The Owner's Continue all, for the leader of a group or for all: those that were cut off go on. Why one has not yet, a sentence each. */
   sendOn(groupId?: string): Promise<string[]>;
-  /** The Owner did something in the group: what waits for its first mate may go. */
+  /** The Owner did something in the group: what waits for its Group Leader may go. */
   ownerActed(groupId: string): void;
   messages: OwnersMessages;
   /** The groups something is kept of. */
   groups(): string[];
   agentOf(groupId: string): WantedAgent | undefined;
-  /** The sessions of the group's first mate: the one that goes on, and those that ended and are not put away yet. */
+  /** The sessions of the group's leader: the one that goes on, and those that ended and are not put away yet. */
   sessionsOf(groupId: string): string[];
   /** Those of its past conversations that are written down. */
   writtenDown(groupId: string): string[];
-  /** The group whose first mate is in the caller's tab, by what Pomade says of the tab. */
+  /** The group whose Group Leader is in the caller's tab, by what Pomade says of the tab. */
   groupOf(caller: Caller, tabs: readonly AgentTabInfo[]): string | undefined;
   /** Crew is connected to this run of Pomade. */
   pomadeRuns(startId: string): void;
@@ -128,7 +128,7 @@ export type Mates = {
   stop(): void;
 };
 
-/** The mode of a first mate: nobody sits at its terminal to answer a permission prompt. */
+/** The mode of a Group Leader: nobody sits at its terminal to answer a permission prompt. */
 const MATE_MODE = "full-autonomy";
 /** Leaves room in one text of Pomade's for the heads of a turn. */
 const MESSAGE_MAX = 12_000;
@@ -200,8 +200,8 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
   };
 
   /**
-   * How every session of a first mate runs, a new one and one that is brought back. Its folder is the group's own, so
-   * what an agent reads from its folder's settings is each first mate's own too.
+   * How every session of a Group Leader runs, a new one and one that is brought back. Its folder is the group's own, so
+   * what an agent reads from its folder's settings is each Group Leader's own too.
    */
   const place = (groupId: string): Pick<AgentTabsLaunchParams, "groupId" | "cwd" | "mode" | "background"> => {
     const cwd = dirname(documentPathOf(groupId));
@@ -257,7 +257,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
     waits(groupId, undefined);
     for (const id of answers) answerChanged(id);
     changed();
-    say(`the first mate of ${groupId} was given ${items.length} of what waited for it`);
+    say(`the Group Leader of ${groupId} was given ${items.length} of what waited for it`);
   };
 
   const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -283,7 +283,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
       const sent = await pomade.agentTabs.sendText({ tabId, text, ...(sessionId !== undefined ? { sessionId } : {}) });
       return sent.sent ? undefined : waitFor(sent.reason);
     } catch (error) {
-      if (error instanceof HostError && error.code !== "not-ready" && error.code !== "not-found") say(`a text for the first mate of ${groupId} was refused: ${error.code}: ${error.message}`);
+      if (error instanceof HostError && error.code !== "not-ready" && error.code !== "not-found") say(`a text for the Group Leader of ${groupId} was refused: ${error.code}: ${error.message}`);
       return waitFor(!(error instanceof HostError) ? "no-pomade" : error.code === "not-ready" ? "not-ready" : error.code === "not-found" ? "closed" : "failed");
     }
   };
@@ -305,7 +305,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
   };
 
   const begin = async (pomade: MateHost, groupId: string, name: string): Promise<Wait | undefined> => {
-    // The crewmates' settings say which agents and models there are; none of them is on first mates.
+    // The crewmates' settings say which agents and models there are; none of them is on Group Leaders.
     const chosen = await chooseModel({ host: pomade, say, now }, { projectId: WORKSPACE_OWNER_ID, level: DEFAULT_LEVEL });
     if (!chosen.ok) return waitFor("failed", chosen.reason);
     const { agentId, model, effort } = chosen.runsOn;
@@ -326,12 +326,12 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
       // Pomade went away while it answered: the tab may be open, which `follow` finds out.
       if (!(error instanceof HostError)) return waitFor("no-pomade");
       edit(groupId, { launching: undefined });
-      if (error.code === "invalid-params" && error.message.includes("mode")) return waitFor("failed", `The agent "${agentId}" cannot be a first mate: Full autonomy is off in its profile. (Pomade: ${error.message})`);
+      if (error.code === "invalid-params" && error.message.includes("mode")) return waitFor("failed", `The agent "${agentId}" cannot be a Group Leader: Full autonomy is off in its profile. (Pomade: ${error.message})`);
       return waitFor("failed", `Pomade did not open its session: ${error.message}`);
     }
   };
 
-  /** Sends what waits for the group's first mate, as far as it may go now. */
+  /** Sends what waits for the group's leader, as far as it may go now. */
   const step = async (groupId: string): Promise<void> => {
     const known = liveOf(groupId);
     const pomade = host();
@@ -397,7 +397,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
     while (known.again && !stopped) {
       known.again = false;
       await step(groupId).catch((error: unknown) => {
-        say(`the first mate of ${groupId} was not given what waits for it: ${wordsOf(error)}`);
+        say(`the Group Leader of ${groupId} was not given what waits for it: ${wordsOf(error)}`);
         waits(groupId, waitFor("failed"));
         later(groupId, retryMs);
       });
@@ -408,14 +408,14 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
   const ownerActed = (groupId: string): void => {
     if (run === undefined) return;
     if (states.read(groupId).actedIn !== run) {
-      // One that has no first mate and nothing waiting is kept nothing of.
+      // One that has no Group Leader and nothing waiting is kept nothing of.
       if (!states.groups().includes(groupId)) return;
       edit(groupId, { actedIn: run });
     }
     void go(groupId);
   };
 
-  /** Asks for the first mate's last words, more than once: the Agents app reads them from a file that is still being written. */
+  /** Asks for the Group Leader's last words, more than once: the Agents app reads them from a file that is still being written. */
   const readReply = (groupId: string, looks: readonly number[] = replyMs): void => {
     const known = liveOf(groupId);
     clearTimeout(known.reply);
@@ -437,7 +437,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
           edit(groupId, { reply: { text: message.text, at: Number.isNaN(at) ? now() : at } });
           changed();
         })
-        .catch((error: unknown) => say(`the last words of the first mate of ${groupId} could not be read: ${wordsOf(error)}`))
+        .catch((error: unknown) => say(`the last words of the Group Leader of ${groupId} could not be read: ${wordsOf(error)}`))
         .finally(() => readReply(groupId, rest));
     }, pause);
   };
@@ -663,7 +663,7 @@ export function mates({ state, shelf, workspace, host, nameOf, factsOf, changed,
     tabExited({ tabId, sessionId, reason }) {
       for (const groupId of states.groups()) {
         const { session, atWork } = states.read(groupId);
-        // Another conversation in its tab is not the first mate.
+        // Another conversation in its tab is not the Group Leader.
         if (atWork === undefined || session?.tabId !== tabId || (sessionId !== null && session.sessionId !== undefined && session.sessionId !== sessionId)) continue;
         if (reason === "quit") cutShort(groupId);
         else edit(groupId, { atWork: undefined });

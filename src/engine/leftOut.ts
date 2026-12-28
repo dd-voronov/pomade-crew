@@ -13,7 +13,7 @@ export type EngineLeftOut = {
   reads: readonly string[];
   /** Built-in ones, by folder. */
   runbooks: readonly string[];
-  /** Parts of what the first mate is sent about its group with a message. */
+  /** Parts of what the Group Leader is sent about its group with a message. */
   context: readonly string[];
   /** Right under a project's `.crew`. */
   projectFiles: readonly string[];
@@ -70,7 +70,7 @@ export const LEFT_OUT_PARTS = {
     projectFiles: ["rules"],
   },
   roles: {
-    why: "Crew itself gives a role its file (`src/backend/engine/instructions.ts`). The engine would tell the first mate that it reads no such file.",
+    why: "Crew itself gives a role its file (`src/backend/engine/instructions.ts`). The engine would tell the Group Leader that it reads no such file.",
     projectFiles: ["roles"],
   },
   knowledge: {
@@ -88,7 +88,7 @@ export const LEFT_OUT_PARTS = {
   },
   projects: {
     // A project comes in through Crew's list, and GitHub's sign-in is `gh`'s own.
-    why: "A group's first mate has its group's projects, and looks for no others on the Mac or on GitHub.",
+    why: "A group's leader has its group's projects, and looks for no others on the Mac or on GitHub.",
     tools: ["locate_project"],
     opens: ["projects"],
   },

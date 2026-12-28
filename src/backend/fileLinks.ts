@@ -193,7 +193,7 @@ const lastOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 /** Pomade also finds `main.ts` for `main`. On a card such a word is most often no file. */
 const hasName = (word: string, path: string): boolean => foldName(lastOf(word)) === foldName(lastOf(path));
 
-/** The files at the nearest level that has one, a group's projects being one level for its first mate: more than a menu takes where Pomade's answer was cut short within it. */
+/** The files at the nearest level that has one, a group's projects being one level for its Group Leader: more than a menu takes where Pomade's answer was cut short within it. */
 function nearestFiles(word: string, answer: WordMatches | undefined, ofGroup: boolean): string[] {
   if (!answer) return [];
   const levelOf = ({ level }: NameMatch): NameMatch["level"] => (ofGroup && level === "project" ? "group" : level);

@@ -1,4 +1,4 @@
-// The foot of the screen: the last exchange with the first mate, and the message box.
+// The foot of the screen: the last exchange with the Group Leader, and the message box.
 
 import { type ReactElement, useRef, useState } from "react";
 
@@ -10,7 +10,7 @@ import styles from "./MateBox.module.css";
 
 /** The lines of the exchange that are shown. */
 const LINES = 2;
-const WHO = { you: "you", mate: "first mate" };
+const WHO = { you: "you", mate: "Group Leader" };
 
 export type MateBoxProps = {
   mate: MateAnswer;
@@ -68,7 +68,7 @@ export function MateBox({ mate, onSend, onCancel }: MateBoxProps): ReactElement 
                 {id !== undefined && (
                   <>
                     {" · "}
-                    <button type="button" title="The first mate does not get this message" disabled={cancelling.has(id)} onClick={() => cancel(id)}>
+                    <button type="button" title="The Group Leader does not get this message" disabled={cancelling.has(id)} onClick={() => cancel(id)}>
                       {cancelling.has(id) ? "Cancelling…" : "Cancel"}
                     </button>
                   </>
@@ -91,7 +91,7 @@ export function MateBox({ mate, onSend, onCancel }: MateBoxProps): ReactElement 
           send();
         }}
       >
-        <input ref={field} placeholder="Message the first mate" aria-label="Message the first mate" readOnly={busy} value={text} onChange={({ target }) => setText(target.value)} />
+        <input ref={field} placeholder="Message the Group Leader" aria-label="Message the Group Leader" readOnly={busy} value={text} onChange={({ target }) => setText(target.value)} />
         <Button look="primary" onPress={busy ? undefined : send}>
           Send
         </Button>

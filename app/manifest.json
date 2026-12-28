@@ -8,9 +8,9 @@
   "capabilities": ["project.read", "project.create", "files.read", "agentTabs.read", "agentTabs.write", "tabs.open"],
   "browsers": { "command": "pomade-crew-browser" },
   "strip": [{ "id": "crew", "title": "Crew", "action": "panel" }],
-  "screens": { "first-mate": { "title": "First mate" } },
+  "screens": { "first-mate": { "title": "Group Leader" } },
   "tabKinds": { "session": { "title": "Session" } },
-  "groupRow": { "title": "First mate", "screen": "first-mate" },
+  "groupRow": { "title": "Group Leader", "screen": "first-mate" },
   "startOnLaunch": true,
   "events": { "publish": ["cards.changed", "tasks.changed", "groups.changed", "directions.changed", "mates.changed", "account.changed", "runbooks.changed", "instructions.changed", "awake.changed", "limits.changed", "clock.changed", "session.changed", "work.changed", "engine.mergeAlone.changed", "firstMate.changed"], "subscribe": ["app.backend", "pomade.ready", "agentTab.changed", "agentTab.exited", "agentTab.promptDropped", "project.created", "project.updated", "project.renamed", "project.removed", "pomade-crew:cards.changed", "pomade-crew:tasks.changed", "pomade-crew:groups.changed", "pomade-crew:directions.changed", "pomade-crew:mates.changed", "pomade-crew:account.changed", "pomade-crew:runbooks.changed", "pomade-crew:instructions.changed", "pomade-crew:awake.changed", "pomade-crew:limits.changed", "pomade-crew:clock.changed", "pomade-crew:session.changed", "pomade-crew:work.changed", "pomade-crew:engine.mergeAlone.changed", "pomade-crew:firstMate.changed", "pomade-agents:roster.changed", "pomade-agents:limits.changed", "pomade-agents:models.changed", "pomade-agents:provider.ready", "browsers.changed", "browsers.returned", "browsers.slotFree", "browsers.unanswered"] },
   "backend": { "entry": "backend/main.mjs", "mode": "with-pomade", "update": "next-start", "stopGraceMs": 10000 },
@@ -20,6 +20,6 @@
     { "name": "pomade-crew-card", "entry": "command/card.mjs", "title": "Cards from an agent's terminal" },
     { "name": "pomade-crew", "entry": "command/crew.mjs", "title": "Crewmates from an agent's terminal" },
     { "name": "pomade-crew-task", "entry": "command/task.mjs", "title": "A crewmate's reports from its terminal" },
-    { "name": "pomade-crew-fold", "entry": "command/fold.mjs", "title": "What a first mate keeps when its conversation folds" }
+    { "name": "pomade-crew-fold", "entry": "command/fold.mjs", "title": "What a Group Leader keeps when its conversation folds" }
   ]
 }

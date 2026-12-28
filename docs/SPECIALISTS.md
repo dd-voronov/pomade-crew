@@ -36,7 +36,7 @@ folder anew each time a session opens, so a change holds from the next one.
 | Field | What it says | Without it |
 |---|---|---|
 | `format` | always `1` | a fault |
-| `for` | one line, at most 200 characters: what it is for. The first mate picks by it | a fault |
+| `for` | one line, at most 200 characters: what it is for. The Group Leader picks by it | a fault |
 | `groups` | the ids of the groups whose crew may start it | every group |
 | `projects` | paths from the workspace's folder; it can be started only for these | every project |
 | `tools` | what it looks things up with: `web`, `github` (reading only). `browser` is accepted and not given yet | `["web"]` |
@@ -61,7 +61,7 @@ stay in its place and reach no network, commits its files, and starts helpers an
 
 It asks you on a card before it sends anything out, deletes something in the project's folder, or changes a file outside its place. In its own
 working copy it may delete, and you see that on the result's card. The card shows the exact command. Your yes lets it run once; if
-the command or a file it names has changed since, it asks again. No first mate, team lead or setting can say this yes for you.
+the command or a file it names has changed since, it asks again. No Group Leader, team lead or setting can say this yes for you.
 
 What the gate does not hold:
 

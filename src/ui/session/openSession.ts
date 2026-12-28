@@ -1,4 +1,4 @@
-// A session's popup over a first mate's screen: its key, its texts, and the page that opens it in its project.
+// A session's popup over a Group Leader's screen: its key, its texts, and the page that opens it in its project.
 
 import { type PopupItem, type PopupMain, type PopupsState, type PopupView, WORKSPACE_PROJECT_ID } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
@@ -33,13 +33,13 @@ export const sessionTab = ({ groupId, lane, past }: SessionKey, title: string, p
 };
 
 /** The tab of the session that was found by its Claude id. */
-export const foundTab = ({ key, title, project }: Extract<SessionFound, { status: "ok" }>) => sessionTab(key, key.lane === MATE_LANE ? `${title} · First mate` : title || "Crewmate", project?.id);
+export const foundTab = ({ key, title, project }: Extract<SessionFound, { status: "ok" }>) => sessionTab(key, key.lane === MATE_LANE ? `${title} · Group Leader` : title || "Crewmate", project?.id);
 
 /** `group` is the name of the group. */
 export function sessionPopup({ title, project, ...key }: SessionMember, group: string): PopupView {
   const { groupId, lane, past } = key;
   const view = { kind: "view", key: sessionPopupKey({ groupId, lane, ...(past === undefined ? {} : { past }) }), label: "Session" } as const;
-  if (lane === MATE_LANE) return { ...view, title: `${group} · ${title ?? "First mate"}` };
+  if (lane === MATE_LANE) return { ...view, title: `${group} · ${title ?? "Group Leader"}` };
   const words = withoutCodeMarks(title || "Crewmate");
   return project ? { ...view, title: `${project.name} · ${words}`, page: { tab: sessionTab(key, words, project.id) } } : { ...view, title: `${group} · ${words}` };
 }
@@ -72,7 +72,7 @@ export const sessionOpener =
 /** The session's own tab, from a page that has no popups of its own or on the Owner's "Open in project". */
 export async function openSessionTab(host: HostClient, member: SessionMember): Promise<void> {
   const { title, project, ...key } = await named(host, member);
-  await host.tabs.openApp(sessionTab(key, key.lane === MATE_LANE ? (title ?? "First mate") : title || "Crewmate", project?.id));
+  await host.tabs.openApp(sessionTab(key, key.lane === MATE_LANE ? (title ?? "Group Leader") : title || "Crewmate", project?.id));
 }
 
 async function named(host: HostClient, member: SessionMember): Promise<SessionMember> {

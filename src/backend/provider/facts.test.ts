@@ -13,7 +13,7 @@ import { CREW_AGENT, sessionFacts } from "./facts.ts";
 import { memberSessions } from "./memberSessions.ts";
 
 const CREWMATE_ROLE = { id: "crewmate", label: "Crewmate", labelMany: "Crewmates" };
-const MATE_ROLE = { id: "first-mate", label: "First mate", labelMany: "First mates" };
+const MATE_ROLE = { id: "first-mate", label: "Group Leader", labelMany: "Group Leaders" };
 const STARTER = { tabId: "tab-1", sessionId: "s-1" };
 
 it("has an agent the Agents app takes, with Crew's own icon", () => {
@@ -109,8 +109,8 @@ describe("a crewmate", () => {
 
   it("names the agent that had a filed task started, the one before it no more", async () => {
     const at = await crewWorld();
-    await at.crew().firstMateCalls.create(CALLER, { title: "Store the scores", goal: "They stay.", start_policy: "on-request" });
-    const call = (params: object) => at.crew().firstMateCalls.update(CALLER, { task: "QUIZ-2", ...params });
+    await at.crew().groupLeaderCalls.create(CALLER, { title: "Store the scores", goal: "They stay.", start_policy: "on-request" });
+    const call = (params: object) => at.crew().groupLeaderCalls.update(CALLER, { task: "QUIZ-2", ...params });
     expect(await call({ start_policy: "when-ready", blocked_by: ["QUIZ-1"] })).toMatchObject({ status: "answered" });
     // The task waits; its asker goes on in another session, which then starts it itself.
     at.fake.updateAgentTab("tab-1", { sessionId: "s-2" }, "clear");
@@ -123,7 +123,7 @@ describe("a crewmate", () => {
 
   it("names the session that asked for a task that started by itself later", async () => {
     const at = await crewWorld();
-    await at.crew().firstMateCalls.create(CALLER, { title: "Store the scores", goal: "They stay.", start_policy: "when-ready", blocked_by: ["QUIZ-1"] });
+    await at.crew().groupLeaderCalls.create(CALLER, { title: "Store the scores", goal: "They stay.", start_policy: "when-ready", blocked_by: ["QUIZ-1"] });
     at.fake.updateAgentTab("tab-1", { sessionId: "s-2" }, "clear");
     at.edit({ status: "done" });
     at.crew().queued.sweep();
@@ -145,7 +145,7 @@ describe("a crewmate", () => {
   });
 });
 
-describe("a first mate", () => {
+describe("a Group Leader", () => {
   const mate = (id: string): ProviderSession => ({ id, member: `first-mate:${GROUP}`, role: MATE_ROLE, place: { group: GROUP }, page: { screen: { screen: "first-mate", key: GROUP } } });
   const factsOf = (at: Awaited<ReturnType<typeof mateWorld>>) => sessionFacts({ index: at.index, sessions: memberSessions({ state: at.state, say: () => {} }), mates: at.crew.mates });
 

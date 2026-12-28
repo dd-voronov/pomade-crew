@@ -17,7 +17,7 @@ import { sessionReports } from "./sessionReports.ts";
 
 type Listed = ReturnType<EngineSessions["all"]>;
 
-/** The group Shop with a running first mate that had a conversation before, a crewmate at work and one whose task is closed. */
+/** The group Shop with a running Group Leader that had a conversation before, a crewmate at work and one whose task is closed. */
 function world() {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "crew-reports-")));
   onTestFinished(() => rmSync(folder, { recursive: true, force: true }));

@@ -1,4 +1,4 @@
-// The `pomade-crew-fold` command: the hooks of a first mate's agent run it when the conversation folds
+// The `pomade-crew-fold` command: the hooks of a Group Leader's agent run it when the conversation folds
 // (`src/backend/mates/foldSettings.ts`). What it prints goes to the model. No agent and no person calls it, so it has
 // no help, and it never fails: a hook that does is an error in the agent's terminal.
 

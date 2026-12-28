@@ -20,12 +20,12 @@ it("puts the approved lines under whom they reach, and leaves out a heading with
     ["The whole Shop group", []],
     ["Project QuizLab", ["b", "e"]],
     ["Project Attic, not in this group", ["c"]],
-    ["First mate only", ["a"]],
+    ["Group Leader only", ["a"]],
   ]);
-  expect(approvedParts([line("a", { to: "first-mate" })], "Shop").map(({ heading }) => heading)).toEqual(["First mate only"]);
+  expect(approvedParts([line("a", { to: "first-mate" })], "Shop").map(({ heading }) => heading)).toEqual(["Group Leader only"]);
 });
 
-it("moves a line between the group and all groups, and none that is for a project or the first mate", () => {
+it("moves a line between the group and all groups, and none that is for a project or the Group Leader", () => {
   const [own, all] = [line("a", { to: "group" }), line("b", { to: "everywhere" }, { list: "everywhere" })];
   expect([own, all, line("c", QUIZ), line("d", { to: "first-mate" })].map(otherPlace)).toEqual(["everywhere", "group", undefined, undefined]);
   expect([takes("everywhere", own), takes("group", own), takes("group", { ...own, isNew: true }), takes("group", line("c", QUIZ, { isNew: true }))]).toEqual([true, false, true, false]);
@@ -50,8 +50,8 @@ it("says what another hand has made of a line, with the words the Owner wrote", 
 
 it("says who suggested a new line, and only whom it reaches when a person wrote it", () => {
   const said = (suggestedBy?: string) => originWords(line("a", { to: "group" }, { isNew: true, ...(suggestedBy === undefined ? {} : { suggestedBy }) }), "Shop");
-  expect(said("the first mate")).toBe("The whole Shop group · suggested by First mate");
-  expect(said("the crewmate of QUIZ-3")).toBe("The whole Shop group · suggested by QUIZ-3, through the first mate");
+  expect(said("the first mate")).toBe("The whole Shop group · suggested by Group Leader");
+  expect(said("the crewmate of QUIZ-3")).toBe("The whole Shop group · suggested by QUIZ-3, through the Group Leader");
   expect(said("Nora")).toBe("The whole Shop group · suggested by Nora");
   expect(said()).toBe("The whole Shop group");
 });

@@ -105,7 +105,7 @@ describe("a report", () => {
     expect(await toStarter()).toEqual([expect.stringContaining(`: ${DONE} It declared its work finished`)]);
   });
 
-  it("that asks the first mate to act is told at once, and not again at the turn's end", async () => {
+  it("that asks the Group Leader to act is told at once, and not again at the turn's end", async () => {
     const { report, tab, toStarter } = await world();
     await report({ needs_firstmate: "Merge the branch." });
     expect(await toStarter()).toEqual([expect.stringContaining("It asks the first mate to act: Merge the branch.")]);

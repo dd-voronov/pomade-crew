@@ -5,8 +5,8 @@ import { expect, test as base } from "@playwright/test";
 
 import { type StandInReports, standInReports } from "../src/backend/provider/agents.fixture";
 import { AGENTS_READY } from "../src/backend/provider/ready";
-import { CREWMATE_SESSION, FIRST_MATE_SESSION, SECOND_SESSION } from "./support/crew";
-import { does, firstMateIn, GROUP, taskIn } from "./support/firstMate";
+import { CREWMATE_SESSION, GROUP_LEADER_SESSION, SECOND_SESSION } from "./support/crew";
+import { does, groupLeaderIn, GROUP, taskIn } from "./support/groupLeader";
 import { type CrewWindow, withCrewWindow } from "./support/window";
 
 const test = base.extend<{ agents: StandInReports; crew: CrewWindow }>({
@@ -19,7 +19,7 @@ const SESSIONS = { quizlab: CREWMATE_SESSION, bakery: SECOND_SESSION };
 test("one request that starts two crewmates is three linked sessions for an Agents app that comes later, and a closed task is told", async ({ crew, agents }) => {
   test.slow();
   agents.down = "app-absent";
-  const mate = await firstMateIn(crew);
+  const mate = await groupLeaderIn(crew);
   for (const [project, sessionId] of Object.entries(SESSIONS)) {
     await does(crew.crew(["start", "--project", project, "--title", `Show prices in ${project}`, "--goal", "They show."], mate.env));
     crew.fake.updateAgentTab((await taskIn(crew, project)).crewmate.tabId, { sessionId, state: "working" }, "first");
@@ -36,10 +36,10 @@ test("one request that starts two crewmates is three linked sessions for an Agen
   crew.fake.emitEvent(AGENTS_READY, {});
   await expect.poll(() => agents.sessions.size).toBe(3);
   expect(agents.agents.at(-1)).toMatchObject({ id: "crew", name: "Crew" });
-  expect(agents.sessions.get(FIRST_MATE_SESSION)).toEqual({
-    id: FIRST_MATE_SESSION,
+  expect(agents.sessions.get(GROUP_LEADER_SESSION)).toEqual({
+    id: GROUP_LEADER_SESSION,
     member: `first-mate:${GROUP.id}`,
-    role: { id: "first-mate", label: "First mate", labelMany: "First mates" },
+    role: { id: "first-mate", label: "Group Leader", labelMany: "Group Leaders" },
     place: { group: GROUP.id },
     page: { screen: { screen: "first-mate", key: GROUP.id } },
   });
@@ -51,12 +51,12 @@ test("one request that starts two crewmates is three linked sessions for an Agen
       role: { id: "crewmate", label: "Crewmate", labelMany: "Crewmates" },
       task: { id, label: key, title: `Show prices in ${project}`, closed },
       place: { project },
-      startedBy: FIRST_MATE_SESSION,
+      startedBy: GROUP_LEADER_SESSION,
     };
   };
   for (const project of ["quizlab", "bakery"] as const) expect(agents.sessions.get(SESSIONS[project])).toEqual(await crewmateOf(project, false));
 
-  // The first mate's conversation is cleared: what it started stays started by the one before.
+  // The Group Leader's conversation is cleared: what it started stays started by the one before.
   crew.fake.updateAgentTab(mate.tabId, { sessionId: "m-2" }, "clear");
   await expect.poll(() => agents.sessions.get("m-2")?.member).toBe(`first-mate:${GROUP.id}`);
 

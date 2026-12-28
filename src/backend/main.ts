@@ -171,7 +171,7 @@ function start(root: string, state: string): void {
     say,
   });
   const { crewmates, steers, messages, news, mates, turns, states, steering, starts, landings, groups } = crew;
-  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, groupOfTask: crew.groupOfTask, crewmateCalls: crew.crewmateCalls, answered: crew.directions.answered, firstMateCalls: crew.firstMateCalls, callers: crew.callers, ownerActed: crew.ownerActed, matesSentOn: mates.sendOn, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
+  const crewmateService = taskService({ files: tasks, index: taskIndex, workspace, starts, groupOfTask: crew.groupOfTask, crewmateCalls: crew.crewmateCalls, answered: crew.directions.answered, groupLeaderCalls: crew.groupLeaderCalls, callers: crew.callers, ownerActed: crew.ownerActed, matesSentOn: mates.sendOn, messages, steering, timesOf: crew.timesOf, agentTabs: () => host?.agentTabs });
   const watchingTasks = watchTasks(tasks, taskIndex, (paths) => paths.map(folderOfPath).forEach(tasksChanged.note));
   /** An access that was given may be what a task in the queue waits for. */
   const accessChanged = (): void => {
@@ -179,7 +179,7 @@ function start(root: string, state: string): void {
     void starts.startQueued();
   };
   const groupMethods = groupService({ workspace, git, groups, documents: groupDocuments(workspace), changed: accessChanged });
-  /** What the first mate's side keeps beside the group's document. */
+  /** What the Group Leader's side keeps beside the group's document. */
   const isMatesOwn = (path: string): boolean => [DIRECTIONS_FILE, MESSAGES_FILE].includes(basename(path)) || path.split("/").some((part) => part === CONVERSATIONS_FOLDER || part === dirname(SETTINGS_FILE));
   // Both are synced, and a person edits a group's document in any editor.
   const watchingGroups = [groupsFolderOf(workspace), accessFolderOf(workspace)].map((folder) => watchFolder(folder, { heard: (path) => path === null || !isMatesOwn(path), read: accessChanged }));

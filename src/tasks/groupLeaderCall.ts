@@ -1,4 +1,4 @@
-// The calls a first mate makes on tasks, `create`, `update`, `link` and `settle`: Infinitary's `create_task`,
+// The calls a Group Leader makes on tasks, `create`, `update`, `link` and `settle`: Infinitary's `create_task`,
 // `update_task`, `link_tasks` and `settle_task`, each with the fields Crew has something behind. The ported texts
 // name them as verbs of `pomade-crew-task`; they are verbs of `pomade-crew` as well.
 

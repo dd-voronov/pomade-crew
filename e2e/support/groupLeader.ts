@@ -1,4 +1,4 @@
-// The first mate of a group in a running Crew, with a stand-in for its agent: what a spec runs in its terminal is what an
+// The leader of a group in a running Crew, with a stand-in for its agent: what a spec runs in its terminal is what an
 // agent would.
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, type FrameLocator } from "@playwright/test";
 
 import { aMoment } from "./pace";
-import { AS_CREW, CREWMATE_SESSION, type CrewWorld, FIRST_MATE_SESSION, type Finished } from "./crew";
+import { AS_CREW, CREWMATE_SESSION, type CrewWorld, GROUP_LEADER_SESSION, type Finished } from "./crew";
 import { screenPlace } from "./screenPlace";
 import type { CrewWindow } from "./window";
 
@@ -21,8 +21,8 @@ export async function does(ran: Promise<Finished>): Promise<string> {
 }
 
 /**
- * The tab of the group's first mate, another one than `before`, once Crew has it on record. Pomade has the tab a moment
- * earlier, and what its agent does then is no first mate's yet; a real one's turn takes longer.
+ * The tab of the group's leader, another one than `before`, once Crew has it on record. Pomade has the tab a moment
+ * earlier, and what its agent does then is no Group Leader's yet; a real one's turn takes longer.
  */
 export async function mateTabOf(crew: CrewWorld, groupId: string, before?: string): Promise<string> {
   let tabId: string | undefined;
@@ -33,7 +33,7 @@ export async function mateTabOf(crew: CrewWorld, groupId: string, before?: strin
   return tabId ?? "";
 }
 
-export type FirstMate = {
+export type GroupLeader = {
   screen: FrameLocator;
   tabId: string;
   /** Its terminal, which is in no project. */
@@ -44,16 +44,16 @@ export type FirstMate = {
   texts(): string[];
 };
 
-/** The first mate, started by the Owner's first message and at rest. */
-export async function firstMateIn(crew: CrewWindow): Promise<FirstMate> {
+/** The Group Leader, started by the Owner's first message and at rest. */
+export async function groupLeaderIn(crew: CrewWindow): Promise<GroupLeader> {
   const screen = await (await screenPlace(crew.page, crew.fake)).open(GROUP.id);
   const say = async (text: string): Promise<void> => {
-    await screen.getByRole("textbox", { name: "Message the first mate" }).fill(text);
+    await screen.getByRole("textbox", { name: "Message the Group Leader" }).fill(text);
     await screen.getByRole("button", { name: "Send" }).click();
   };
   await say("Hello");
   const tabId = await mateTabOf(crew, GROUP.id);
-  crew.fake.updateAgentTab(tabId, { sessionId: FIRST_MATE_SESSION, state: "working" }, "first");
+  crew.fake.updateAgentTab(tabId, { sessionId: GROUP_LEADER_SESSION, state: "working" }, "first");
   await expect(screen.getByText("Hello")).toBeVisible();
   crew.fake.updateAgentTab(tabId, { state: "idle" });
   const texts = (): string[] => crew.fake.sentAgentTexts.filter((sent) => sent.tabId === tabId).map(({ text }) => text);
@@ -81,7 +81,7 @@ export const taskIn = async (crew: CrewWorld, project: string): Promise<Task & {
 };
 
 /** A crewmate of its that has committed `file` in QuizLab, in the middle of its turn. */
-export async function crewmateWith(crew: CrewWorld, mate: FirstMate, file: string): Promise<Task> {
+export async function crewmateWith(crew: CrewWorld, mate: GroupLeader, file: string): Promise<Task> {
   await does(crew.crew(["start", "--project", "quizlab", "--title", "Say how long a question stays", "--goal", "The guide says it."], mate.env));
   const task = await taskIn(crew, "quizlab");
   crew.fake.updateAgentTab(task.crewmate.tabId, { sessionId: CREWMATE_SESSION, state: "working" }, "first");

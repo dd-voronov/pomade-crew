@@ -61,7 +61,7 @@ it("a signed-out Claude is a card in every list, first, until it is signed in", 
   expect((await list({ groupId: "g-shop" })).cards[0]).toMatchObject({ owner: { kind: "group", id: "g-shop" }, own: { byCrew: true, order: 0 } });
   await vi.waitFor(() => expect(counts).toHaveBeenLastCalledWith({ groupId: "g-shop", count: 2 }));
   const read = await ask<Extract<ReadAnswer, { status: "ok" }>>("cards.read", { projectId: "p-shop", cardId: "card-crew-signed-out" });
-  expect(read.saved.card.body).toContain("The first mate and 1 crewmate stopped.");
+  expect(read.saved.card.body).toContain("The Group Leader and 1 crewmate stopped.");
   expect(read.own).toMatchObject({ replies: false, lane: null });
   expect(await ask("cards.answer", { projectId: "p-shop", cardId: "card-crew-signed-out", revision: 1, button: "sign-in" })).toMatchObject({ status: "answered", opens: "settings" });
   expect(await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).toMatchObject({ doing: "signed out" });
@@ -89,7 +89,7 @@ it("a used-up allowance waits for its reset or a second look; one model's own li
   await vi.waitFor(async () => expect((await list({ groupId: "g-shop" })).cards).toEqual([]));
 });
 
-it("tells what the first mate does and the last exchange, and sends it the Owner's words", async () => {
+it("tells what the Group Leader does and the last exchange, and sends it the Owner's words", async () => {
   const { engine, ask } = await crew();
   const read = () => ask<MateAnswer>("mates.read", { groupId: "g-shop" });
   engine.answers["inf:conversation:last-turn"] = () => null;
@@ -107,7 +107,7 @@ it("tells what the first mate does and the last exchange, and sends it the Owner
   expect(await ask("mates.send", { groupId: "g-shop", text: "Again" })).toEqual({ status: "refused", reason: "No room." });
 });
 
-it("shows the Owner's answer on a card and what the first mate said to it, in the order they came", async () => {
+it("shows the Owner's answer on a card and what the Group Leader said to it, in the order they came", async () => {
   let endedAt = 0;
   const { engine, ask } = await crew(undefined, () => endedAt);
   const { sessions } = engine.running.engine;
@@ -136,7 +136,7 @@ it("shows each message that waits once, after what was said", async () => {
   expect((await ask<MateAnswer>("mates.read", { groupId: "g-shop" })).exchange).toEqual([{ who: "you", text: "Hello" }, { who: "you", text: "Codes first.", queued: true, cancel: "a-2" }, { who: "you", text: "On the card", queued: true }]);
 });
 
-it("refuses what only a first mate in a terminal asks", async () => {
+it("refuses what only a Group Leader in a terminal asks", async () => {
   const { ask } = await crew();
   const caller = { projectId: "quizlab", tabId: "tab-1", sessionId: "s-1", cwd: "/Users/me/ws" };
   for (const [method, params] of [["directions.change", { op: "add", scope: "group", text: "Ask first." }], ["directions.read", {}], ["projects.prepare", {}]] as const) expect(await ask(method, { caller, params })).toMatchObject({ status: "refused" });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { whenWords } from "../../tasks/modelTexts";
-import { candidatesOf, firstMateCandidates, type ModelTable, STARTING_TABLE } from "../../tasks/models";
+import { candidatesOf, groupLeaderCandidates, type ModelTable, STARTING_TABLE } from "../../tasks/models";
 import type { ProjectRoster, Refused, RosterAgentOption } from "../../tasks/projectRoster";
 import { setMacHours } from "../core/macClock";
 import { type CrewLogin, crewStartNow, startNow } from "./startNow";
@@ -109,10 +109,10 @@ describe("a start right now in the crew's own sessions", () => {
     expect(crewStartNow(candidatesOf("premium", STARTING_TABLE), roster, LOGIN, NOW)).toEqual({ text: "No start until Thu 09:00", why: "Fable is used up", bad: true });
   });
 
-  it("has the first mate on Normal's model while its own is used up", () => {
-    const mate = firstMateCandidates({ model: "fable", effort: "high" }, STARTING_TABLE);
+  it("has the Group Leader on Normal's model while its own is used up", () => {
+    const mate = groupLeaderCandidates({ model: "fable", effort: "high" }, STARTING_TABLE);
     expect(crewStartNow(mate, roster, LOGIN, NOW)).toEqual({ text: "Opus", why: "Fable is used up until Thu 09:00", bad: false });
-    expect(firstMateCandidates({ model: "opus", effort: "high" }, STARTING_TABLE)).toEqual([{ model: "opus", effort: "high" }]);
+    expect(groupLeaderCandidates({ model: "opus", effort: "high" }, STARTING_TABLE)).toEqual([{ model: "opus", effort: "high" }]);
   });
 
   it("does not know the limits of an account the Agents app does not have, and starts nothing without a login", () => {

@@ -1,4 +1,4 @@
-// The first mates' conversations that ended, until each is put away: its tab closed when it still has one, itself
+// The Group Leaders' conversations that ended, until each is put away: its tab closed when it still has one, itself
 // written down among the group's past conversations (`conversations.ts`), and its summary added there. A conversation
 // ends on Start fresh, when it is cleared in its terminal, and when the crew's way of working is switched. The next one
 // begins meanwhile and is told of none of this.
@@ -64,7 +64,7 @@ export type Shelf = {
   /** Takes conversations in, for good once it returns; one it has is not taken twice. */
   put: (ended: readonly EndedConversation[]) => void;
   has: (conversation: { sessionId?: string | undefined; tabId?: string | undefined }) => boolean;
-  /** The group whose first mate was in this tab. */
+  /** The group whose Group Leader was in this tab. */
   ofTab: (tab: AgentTabInfo) => string | undefined;
   /** The sessions of a group's that are here. */
   sessions: (groupId: string) => string[];
@@ -131,7 +131,7 @@ export function shelf({ state, workspace, host, nameOf, summarize, changed, left
   const close = async (pomade: ShelfHost, tab: AgentTabInfo): Promise<boolean> => {
     if (tab.state === "working" || tab.state === "needs-you") await pomade.agentTabs.interrupt(tab.tabId);
     const answer = await pomade.agentTabs.close(tab.tabId, { endBackgroundWork: true });
-    if (!answer.closed && answer.reason !== "unknown-tab" && answer.reason !== "not-yours") say(`the tab of an ended first mate is not closed yet: ${answer.reason}`);
+    if (!answer.closed && answer.reason !== "unknown-tab" && answer.reason !== "not-yours") say(`the tab of an ended Group Leader is not closed yet: ${answer.reason}`);
     return answer.closed || answer.reason === "unknown-tab" || answer.reason === "not-yours";
   };
 
@@ -188,7 +188,7 @@ export function shelf({ state, workspace, host, nameOf, summarize, changed, left
       try {
         await putAway(pomade, each, await pomade.agentTabs.list());
       } catch (error) {
-        say(`a conversation of the first mate of ${each.groupId} is not put away yet: ${wordsOf(error)}`);
+        say(`a conversation of the Group Leader of ${each.groupId} is not put away yet: ${wordsOf(error)}`);
       }
     }
     if (kept.some(({ written }) => !written)) later("tidy", retryMs, go);
@@ -207,7 +207,7 @@ export function shelf({ state, workspace, host, nameOf, summarize, changed, left
         return;
       }
       const { groupId, sessionId = "", tries = 0, written: { transcript } } = next;
-      const which = `the conversation ${sessionId} of the first mate of ${groupId}`;
+      const which = `the conversation ${sessionId} of the Group Leader of ${groupId}`;
       if (isSummed(next)) {
         edit(next, undefined);
         continue;

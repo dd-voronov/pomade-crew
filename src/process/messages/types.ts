@@ -5,14 +5,14 @@ import type { HoldWay } from "../ported/core/orchestrator/holds.ts";
 import type { WakeFacts } from "../ported/core/orchestrator/wakes.ts";
 
 /**
- * Who reads a message: the first mate's session, a crewmate's, or either, by the lane it goes to; or
+ * Who reads a message: the Group Leader's session, a crewmate's, or either, by the lane it goes to; or
  * the decision model, which judges a question the app puts to it outside any session.
  */
 export type Receiver = "first mate" | "crewmate" | "first mate or crewmate" | "decision model";
 
 /**
  * The step of plan pomade:P-038 that will send a message: 2, cards (the card command); 4, the Crew command (start a worker, its
- * report, refusals of incomplete work); 5, first mates (their commands on tasks); 8, own agent sessions (the queue, delivery into a running
+ * report, refusals of incomplete work); 5, Group Leaders (their commands on tasks); 8, own agent sessions (the queue, delivery into a running
  * turn, waits and wakes, steering); 9, strict steps (rigor, Careful review, merge cards and checks,
  * idle handling); `none` when no step of the plan sends it.
  */

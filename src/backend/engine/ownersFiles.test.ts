@@ -52,7 +52,7 @@ describe("the Owner's hand on what the agents read", () => {
     expect(publish).toHaveBeenCalledWith("directions.changed", {});
   });
 
-  it("serves no method of a terminal's first mate", () => {
+  it("serves no method of a terminal's Group Leader", () => {
     expect(Object.keys(files?.handlers ?? {}).filter((name) => name.startsWith("directions."))).toEqual(["directions.list", "directions.keep", "directions.dismiss", "directions.delete", "directions.edit", "directions.move"]);
   });
 

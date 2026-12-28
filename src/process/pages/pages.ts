@@ -8,8 +8,8 @@ import { generatedNote, header, type Page, table, wordCount } from "./markdown.t
 export const PAGES_DIR = "docs/process";
 
 const SUMMARIES: Readonly<Record<string, string>> = {
-  "firstmate.md": "What a first mate is told: its system prompt. Start here.",
-  "firstmate-guides.md": "What a first mate reads beside its prompt: its guides, its sequences and its summary words.",
+  "firstmate.md": "What a Group Leader is told: its system prompt. Start here.",
+  "firstmate-guides.md": "What a Group Leader reads beside its prompt: its guides, its sequences and its summary words.",
   "crewmate-quick-fix.md": "What a crewmate on a Quick fix is told: its system prompt and its brief.",
   "crewmate-careful-build.md": "What a crewmate on a Careful build is told: its system prompt and its brief.",
   "reviewer.md": "The brief a reviewer starts from.",
@@ -30,7 +30,7 @@ function indexPage(pages: readonly Page[]): Page {
   });
   const parts = [
     "# The ported process, assembled",
-    `What Crew's agents are told, assembled from the text Crew ports from Infinitary, and what of Infinitary's process Crew holds. ${generatedNote()}`,
+    `What Crew's agents are told, assembled from the text Crew ports from Infinitary, and what of Infinitary's process Crew holds. In these texts the Group Leader is called the first mate. ${generatedNote()}`,
     table(["Page", "What it holds", "Words"], rows),
   ];
   return { path, text: `${header(path, "the index of the generated pages on the ported process")}\n${parts.join("\n\n")}\n` };

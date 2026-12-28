@@ -110,7 +110,7 @@ test("a workspace in which Crew was never used starts on Crew's own sessions, an
   );
 });
 
-test("the first mate's screen has its own work alone, and says that a task of the terminals is kept", async ({ page }, info) => {
+test("the Group Leader's screen has its own work alone, and says that a task of the terminals is kept", async ({ page }, info) => {
   const task = taskRecord({ id: SHIPPING.id, key: "SHOP-1", projectId: "p-shop", groupId: GROUP, title: "Gift cards" });
   const cardId = `card-${SHIPPING.id}-colour`;
   await withOwnCrew(

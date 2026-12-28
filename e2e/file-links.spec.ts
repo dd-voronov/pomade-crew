@@ -1,5 +1,5 @@
 // The files a card names: found by Pomade when the card goes up, opened from the card in Crew's tab, and beside the
-// card on the first mate's screen.
+// card on the Group Leader's screen.
 
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -79,7 +79,7 @@ test("a reply under a card links its files", async ({ crew }) => {
 /** A file's popup, which Pomade draws over the screen. */
 const beside = (page: Page, name: string): Locator => page.getByRole("region", { name: `File ${name}`, exact: true });
 
-test("on the first mate's screen a file opens beside its card, and with Cmd in its project", async ({ stage }) => {
+test("on the Group Leader's screen a file opens beside its card, and with Cmd in its project", async ({ stage }) => {
   const { page, screen, fake } = stage;
   await screen.getByRole("complementary", { name: "Waiting on you" }).getByRole("button", { name: /roster page/ }).click();
   const card = screen.getByRole("article", { name: /roster page/ });

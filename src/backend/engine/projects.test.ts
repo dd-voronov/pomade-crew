@@ -120,11 +120,11 @@ describe("the engine's projects", () => {
     const list = at.start();
     await list.settle();
     expect(at.settings("r1")).toMatchObject({ delivery: "local-only", rigor: "quick" });
-    // In the engine, by the first mate or in its settings.
+    // In the engine, by the Group Leader or in its settings.
     Object.assign(at.settings("r1") ?? {}, { rigor: "reviewed" });
     await list.settle();
     expect(inFile()).toEqual({ delivery: "local-only", rigor: "reviewed", worktreeSetup: "npm ci" });
-    // In the file, by hand or by a first mate in a terminal while this way was off.
+    // In the file, by hand or by a Group Leader in a terminal while this way was off.
     writeFileSync(file, '{"delivery":"direct-pr","rigor":"reviewed","worktreeSetup":"npm ci"}');
     await vi.waitFor(() => expect(at.settings("r1")).toMatchObject({ delivery: "direct-pr", rigor: "reviewed" }));
     list.stop();

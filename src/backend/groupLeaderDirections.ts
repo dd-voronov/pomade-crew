@@ -1,4 +1,4 @@
-// The first mate's calls on standing directions: add, replace, remove, and reading them. Checks and words are
+// The Group Leader's calls on standing directions: add, replace, remove, and reading them. Checks and words are
 // Infinitary's where it has them. A change that names where the Owner said or chose it is saved as approved once that
 // is found to be so; one that names nothing is saved as new; one whose source fails is not saved at all.
 
@@ -13,17 +13,17 @@ import { DIRECTION_ID_START_MIN, PORTED_WORDS as WORDS } from "../process/ported
 import { PORTED_WORDS as ANSWERS } from "../process/ported/shared/actions.ts";
 import type { CrewmateAnswer, TaskRow } from "../tasks/api.ts";
 import type { WhoMayDirect } from "./directionCallers.ts";
-import { directionChanges, DirectionRefused, FIRST_MATE, type Place, placeNow, refuse } from "./directionChanges.ts";
+import { directionChanges, DirectionRefused, GROUP_LEADER, type Place, placeNow, refuse } from "./directionChanges.ts";
 import type { DirectionLists, ListedLine } from "./directionLists.ts";
 import type { DirectionSources } from "./directionSources.ts";
 import type { TaskIndex } from "./taskIndex.ts";
 
-export type FirstMateDirections = {
+export type GroupLeaderDirections = {
   change(caller: Caller, params: DirectionChange, tabs: readonly AgentTabInfo[]): Promise<CrewmateAnswer>;
   read(caller: Caller, tabs: readonly AgentTabInfo[]): Promise<ServedAnswer>;
 };
 
-export type FirstMateDirectionsOptions = {
+export type GroupLeaderDirectionsOptions = {
   lists: DirectionLists;
   /** The group with this id as Pomade has it now; undefined when there is none. */
   group: (groupId: string) => Promise<Group | undefined>;
@@ -58,7 +58,7 @@ function placeOf(scope: string, { id: groupId, projects }: Group): Place {
 
 const scopeNameOf = ({ list, mateOnly, project }: Place): string => (mateOnly ? SCOPE_NAMES.mate : (project?.name ?? (list === null ? SCOPE_NAMES.everywhere : SCOPE_NAMES.group)));
 
-export function firstMateDirections({ lists, group, whoMay, sources, index, groupOfTask, changed }: FirstMateDirectionsOptions): FirstMateDirections {
+export function groupLeaderDirections({ lists, group, whoMay, sources, index, groupOfTask, changed }: GroupLeaderDirectionsOptions): GroupLeaderDirections {
   const changes = directionChanges(lists);
   const heardIn = (groupId: string, from: string | undefined): Heard | undefined => {
     if (from === undefined) return undefined;
@@ -66,7 +66,7 @@ export function firstMateDirections({ lists, group, whoMay, sources, index, grou
     return cited.ok ? cited.heard : refuse(cited.refusal);
   };
   const suggesterOf = (groupId: string, by: string | undefined): string => {
-    if (by === undefined) return FIRST_MATE;
+    if (by === undefined) return GROUP_LEADER;
     const row = index.named(by.trim()).find((each) => groupOfTask(each) === groupId);
     return row?.status === "ok" ? `the crewmate of ${row.key}` : refuse(REFUSALS.noTask(by.trim()));
   };

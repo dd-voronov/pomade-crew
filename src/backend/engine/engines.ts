@@ -305,13 +305,13 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, passed
       await started?.(id, engine);
       list?.attach(engine);
       const listed = list?.settle();
-      // A first mate that is written to before its engine knows the group's projects would start nothing.
+      // A Group Leader that is written to before its engine knows the group's projects would start nothing.
       if (listed && !list?.isListed()) await Promise.race([listed, new Promise((resolve) => setTimeout(resolve, listedMs).unref())]);
       each.engine = engine;
       engine.onNews((channel, payload) => {
         news?.(id, channel, payload);
         links.changed();
-        // The Owner or the first mate changed a project's settings, which its `.crew/` has too.
+        // The Owner or the Group Leader changed a project's settings, which its `.crew/` has too.
         if (channel === "inf:event" && (payload as { type?: unknown } | null)?.type === "repo_configured") void each.projects?.list.settle();
       });
       each.hold = hold;

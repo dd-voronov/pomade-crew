@@ -1,4 +1,4 @@
-// What the first mate is told, as the ported text builds it: its system prompt on every backend, with
+// What the Group Leader is told, as the ported text builds it: its system prompt on every backend, with
 // and without its commands, Crew's host sentence in the slot kept for it, each guide it reads by
 // name, its fold summary words and its sequences; and the questions the app puts to decision
 // models, each rendered and free of the source app's name.
@@ -49,7 +49,7 @@ const MODES: Record<string, <T>(work: () => T) => T> = {
   commands: (work) => withAppToolWords("commands", work),
 };
 
-describe("the first mate's system prompt", () => {
+describe("the Group Leader's system prompt", () => {
   for (const backend of BACKENDS) {
     for (const commandsNote of [undefined, COMMANDS_NOTE]) {
       for (const [mode, inMode] of Object.entries(MODES)) {
@@ -108,7 +108,7 @@ function upstreamGuideNames(): string[] {
   throw new Error("FIRSTMATE_GUIDES not found upstream");
 }
 
-describe("the first mate's guides", () => {
+describe("the Group Leader's guides", () => {
   it("serves the guide names Infinitary serves at the pin, in its order", () => {
     expect(Object.keys(FIRSTMATE_GUIDES)).toEqual(upstreamGuideNames());
     expect(Object.keys(FIRSTMATE_GUIDES)).toEqual([
@@ -145,7 +145,7 @@ describe("the first mate's guides", () => {
   });
 });
 
-describe("the first mate's other words", () => {
+describe("the Group Leader's other words", () => {
   it("keeps five headings when its conversation folds", () => {
     expect(FIRSTMATE_SUMMARY_INSTRUCTIONS).toContain("1. The captain's live asks");
     expect(FIRSTMATE_SUMMARY_INSTRUCTIONS).toContain("5. Next step");

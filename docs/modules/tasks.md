@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/tasks.md
 audience: engineers, product
-holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, pausing a crewmate and sending it on, what a restart of Pomade does, its times, the first mate's edits: filing, changing, linking and closing a task, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
+holds: tasks and crewmates — the task record and its files, the index, how a crewmate is started, undone and recovered, the agent, model and effort it runs on, its brief, the project's .crew folder, messages to a crewmate, its reports and who hears them, its merge card, the private files kept out of it, how its work lands, is dropped or ends, pull requests on GitHub, check-backs and turns with no report, pausing a crewmate and sending it on, what a restart of Pomade does, its times, the Group Leader's edits: filing, changing, linking and closing a task, the commands pomade-crew and pomade-crew-task, the backend's API, tests and known limits
 kind: reference
 ---
 
@@ -186,8 +186,8 @@ started it: its first session, one after
 ([agents reports](agents-reports.md)).
 
 **The tab's title.** The Agents app takes a session's name for its tab's title and marks the tab of a session without a name
-unnamed: a new session, and the one after `/clear`. When a tab of a crewmate or of a first mate is marked so,
-`src/backend/tabNames.ts` names the session through `sessions.rename`, `<key> <title>` or `First mate · <group>`, and the Agents
+unnamed: a new session, and the one after `/clear`. When a tab of a crewmate or of a Group Leader is marked so,
+`src/backend/tabNames.ts` names the session through `sessions.rename`, `<key> <title>` or `Group Leader · <group>`, and the Agents
 app titles the tab. When that fails, Crew titles the tab itself. Each session is named once: a name the Owner gives it or
 takes away stays, and the session after `/clear` is named only when the tab's title before was Crew's own or none. A new title
 of a task names its crewmate's session anew.
@@ -217,10 +217,10 @@ keyword it does not read is refused.
 
 ## Filing, changing and closing a task
 
-What the first mate does to tasks, and the Owner's own agents from their terminals ([first mate](first-mate.md), "Who may
-call what"): `src/backend/firstMateCalls.ts` over `taskEdits.ts` (the
+What the Group Leader does to tasks, and the Owner's own agents from their terminals ([Group Leader](group-leader.md), "Who may
+call what"): `src/backend/groupLeaderCalls.ts` over `taskEdits.ts` (the
 links and the record), `queuedStarts.ts` and `settleTask.ts`. The fields, refusals and answers are Infinitary's;
-`src/tasks/firstMateCall.ts` picks the fields Crew has something behind.
+`src/tasks/groupLeaderCall.ts` picks the fields Crew has something behind.
 
 - **File** (`create`): a task with status `open` and a brief, with no worktree, branch or crewmate. It waits for
   `--start-now` (`on-request`), or starts by itself (`when-ready`).
@@ -240,8 +240,8 @@ links and the record), `queuedStarts.ts` and `settleTask.ts`. The fields, refusa
 - **Done** (`settle --mode done`) needs a `--why`, or the captain's own words. Refused without those words: a task whose
   card asks the captain, that waits on an open task, whose crewmate works or has not reported, or whose work is
   nowhere on main. A branch with work that is not on main stays, and so does an open pull request.
-- **A merge** (`settle --mode land`) is the captain's press on the merge card, and refused here. The one exception is a first
-  mate that names an approved standing direction ([directions](directions.md), "Merging under a direction").
+- **A merge** (`settle --mode land`) is the captain's press on the merge card, and refused here. The one exception is a Group
+  Leader that names an approved standing direction ([directions](directions.md), "Merging under a direction").
 - **After any close** the tasks that waited hear of it as after a landing ("Landing"). A settle, a press on the task's
   card and a new version of that card exclude one another; an edit is refused while the task's start is on its way.
 
@@ -253,7 +253,7 @@ ends (`src/tasks/reportSort.ts`, the first row that fits); the last report of a 
 
 | The report | The starting session |
 |---|---|
-| asks the first mate to act | is told, once for the same words |
+| asks the Group Leader to act | is told, once for the same words |
 | is of a task that work underway waits on | is told |
 | is finished, the crewmate's note up | is told, once |
 | comes while a card that asks the Owner to decide is up, a merge card too; or waits on the Owner or is finished with any card up | is not |
@@ -366,7 +366,7 @@ a time, whichever of its cards is pressed.
   ([cards](cards.md), "Creating a card"). The branch goes when it holds no commit that main lacks and nothing
   uncommitted, else it stays.
 - **The Owner's words with a press that closes the task** ("Anything to add?") go to the agent that started the
-  crewmate, its first mate: the crewmate is ended. The text (`closedWithWordsText`, `src/tasks/landingTexts.ts`) is
+  crewmate, its Group Leader: the crewmate is ended. The text (`closedWithWordsText`, `src/tasks/landingTexts.ts`) is
   Infinitary's news of a settled card. It says which button was pressed on which card, what became of it (the commit,
   the pull request by its number, a branch that stays) and that the reader decides whether the words need anything
   done. A Merge after which the task goes on gives them to the crewmate. The Owner's answers to the questions in the
@@ -380,7 +380,7 @@ a time, whichever of its cards is pressed.
   the cards that were put off until then. Nothing more is asked of its crewmate.
 
 **A merge under a direction** takes the same steps with no card. An open merge card of the work is taken back once it is in.
-One that cannot be carried out brings the crewmate back with the reason. The first mate's call waits up to 20 seconds and then says that the
+One that cannot be carried out brings the crewmate back with the reason. The Group Leader's call waits up to 20 seconds and then says that the
 merge is on its way; how it ended comes with its news.
 
 **What it waits for** is tried again when any agent's tab changes, when Pomade is ready and every 10 seconds, and
@@ -510,9 +510,9 @@ the machine-local `holds.json`):
 - **In the project's folder itself** a session is opened again only while nobody else has the folder; the refusal says who
   has it ([groups](groups.md)).
 - **Continue all** sends on those that are `cut-off`, and no other: in every project, in a top-level group's work
-  wherever its projects are now, or in the projects of a sub-group. Pressed on the screen it sends on the first mate that was cut
-  off too ([first mate](first-mate.md)); the command does not.
-- The Owner has all four on the task card and on the bar of the [first mate's screen](first-mate-screen.md).
+  wherever its projects are now, or in the projects of a sub-group. Pressed on the screen it sends on the Group Leader that was cut
+  off too ([Group Leader](group-leader.md)); the command does not.
+- The Owner has all four on the task card and on the bar of the [Group Leader's screen](group-leader-screen.md).
 - **A restart** is a new `startId` of Pomade's: one of Crew alone holds nobody. Nobody goes on unasked after it. What was
   `pausing` is `paused`; a crewmate that was neither on a turn nor waiting for a check-back is as it was.
 
@@ -576,8 +576,8 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 
 | Verb | Does, and its flags |
 |---|---|
-| `start` | starts a crewmate in the project the caller's tab is in, or for a first mate in the one `--project` names. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--intelligence low\|medium\|high\|premium` and `--premium-ask` ("What a crewmate runs on"), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
-| `list` | this project's tasks, or for a first mate its group's, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
+| `start` | starts a crewmate in the project the caller's tab is in, or for a Group Leader in the one `--project` names. `--title`, `--goal`, `--user-words`, `--constraints`, `--delivery-note`, `--delivery local-only\|direct-pr`, `--main pull\|as-is` (the captain's answer when main is behind GitHub's), `--intelligence low\|medium\|high\|premium` and `--premium-ask` ("What a crewmate runs on"), `--rigor`, `--ticket`, `--agent`, `--result-schema`; `--input` takes the whole call as JSON |
+| `list` | this project's tasks, or for a Group Leader its group's, open and active first, with what each crewmate does now; `--state open\|active\|done\|dropped`, `--all`, `--limit <n>` (30) |
 | `show <task>` | one task by its key or id: what was asked, its level, its crewmate with the agent, model and effort, its worktree, its times, its history, and where the last message is |
 | `send <task> <text>` | a message to its crewmate |
 | `pause <task>` | has its crewmate finish the step it is on and wait |
@@ -587,10 +587,10 @@ A state this version does not know counts as `unrecorded`, so a later one may ad
 | `create` | files a task and starts nothing: the flags of `start` but `--agent` and `--main`, with `--short-title`, `--blocked-by <task>` (once for each), `--start-policy when-ready\|on-request` |
 | `update --task <task>` | `--start-now` with `--agent` and `--main`; `--drop` with `--reason` and `--replaced-by`; or new `--title`, `--goal`, `--blocked-by`, `--start-policy`, `--intelligence`, `--rigor`, `--delivery`, `--result-schema` |
 | `link` | `--from`, `--to`, `--type blocks\|related\|discovered-from\|replaced-by`, `--remove` |
-| `settle --task-id <task>` | `--mode done\|discard`, or for a first mate `--mode land --direction d:<id>`; `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm`; a first mate names with `--from` where the captain said so |
-| `settings [project\|models]` | a first mate's: the settings, or a change the captain asked for ([first mate](first-mate.md), "Settings") |
-| `project create\|add` | a first mate's: `--name`, `--folder`, `--why`, and `--no-git` or `--git`; a new project, which Crew asks the captain for ([first mate](first-mate.md), "A new project") |
-| `status [<task>]` | the crew's tasks as the first mate's texts read them, or one |
+| `settle --task-id <task>` | `--mode done\|discard`, or for a Group Leader `--mode land --direction d:<id>`; `--closing-sentence`, `--why answered\|finished\|released\|carried_on\|merged`, `--evidence`, `--carried-by`, `--delivered-in <commit>`, `--captain-words`, `--confirm`; a Group Leader names with `--from` where the captain said so |
+| `settings [project\|models]` | a Group Leader's: the settings, or a change the captain asked for ([Group Leader](group-leader.md), "Settings") |
+| `project create\|add` | a Group Leader's: `--name`, `--folder`, `--why`, and `--no-git` or `--git`; a new project, which Crew asks the captain for ([Group Leader](group-leader.md), "A new project") |
+| `status [<task>]` | the crew's tasks as the Group Leader's texts read them, or one |
 
 With no verb it lists the project's active tasks. A key is looked for in the caller's project first, then
 everywhere. `start` waits up to 60 seconds; past that it says to look at `list` before starting again.
@@ -605,7 +605,7 @@ verb it lists its verbs.
 | `followup` | `--title`, `--short-title`, `--goal`, `--why`, `--blocks-me`, `--test-failure`, `--test-path` |
 | `tasks` | `--key` with `--field` and `--offset`; or a list by `--project`, `--status`, `--text`, `--limit` (100 at most) |
 
-It also has `create`, `update`, `link` and `settle`, the names the first mate's texts call them by.
+It also has `create`, `update`, `link` and `settle`, the names the Group Leader's texts call them by.
 
 A verb the ported texts name and Crew does not have (`interrupt`, `log`, `flag-missed`; `move`, `open-work`, `program`)
 answers that it is not built.
@@ -639,9 +639,9 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
   stand-in for `pomade-git` on real git (`e2e/support/pomade-git.mjs`) whose output the kit's own check reads.
   `CREW_E2E_POMADE_GIT=<path of a built pomade-git>` runs the same specs with Pomade's.
 
-- Unit, over real task files: each refusal of the first mate's calls and that it changes nothing, starts of filed tasks,
+- Unit, over real task files: each refusal of the Group Leader's calls and that it changes nothing, starts of filed tasks,
   queued starts, links and waits, both closes.
-- `e2e/first-mate.spec.ts`: tasks filed, linked, started and closed from a terminal, a follow-up that held a merge card, a
+- `e2e/group-leader.spec.ts`: tasks filed, linked, started and closed from a terminal, a follow-up that held a merge card, a
   filed task's start cut short, Discard, and a verb that is not built.
 - `e2e/models.spec.ts`: over the same parts and a stand-in for the Agents app (`e2e/support/agentsApp.ts`): the model and
   effort of each level, a model used up, all of them used up, no Agents app, and a crewmate that comes back.
@@ -671,8 +671,8 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
   ended by then, so only another hand makes one.
 - An open task that one at work waits on keeps it from a merge card that would close it, until it is closed or the link
   is taken away. A merge after which the work goes on is not held.
-- Any agent in a Pomade terminal can change and close any project's tasks, but for crewmates and first mates
-  ([first mate](first-mate.md)).
+- Any agent in a Pomade terminal can change and close any project's tasks, but for crewmates and Group Leaders
+  ([Group Leader](group-leader.md)).
 - `settle --delivered-in` takes a commit: Crew does not read a pull request by its number.
 - `settle --mode discard` cannot remove files that are not committed.
 - A landing is kept on one Mac. A press made there does not go on from another.
@@ -683,5 +683,5 @@ beside `crewmate`, what holds it and since when, and `queued` for a task that wa
 - A crewmate stopped before its session id is known cannot be continued.
 - A hold is kept on one Mac: another shows the crewmate as `closed`, and cannot send it on.
 - A tab closed while Crew does not run leaves its crewmate with no hold: `closed`, and Continue opens it again.
-- The screen of a group's first mate ([first mate's screen](first-mate-screen.md)) shows the tasks at work and those that
+- The screen of a group's leader ([Group Leader's screen](group-leader-screen.md)) shows the tasks at work and those that
   start by themselves. A task that waits for somebody to start it, and one of a project in no group, are on no screen.

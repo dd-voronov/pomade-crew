@@ -1,4 +1,4 @@
-// The middle of the screen: the first mate with its crewmates around it. A crewmate has no button: resting the pointer
+// The middle of the screen: the Group Leader with its crewmates around it. A crewmate has no button: resting the pointer
 // or the keyboard on it shows a summary, a press opens its task.
 
 import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import { ringOf } from "./ring";
 import styles from "./Stage.module.css";
 import type { Crewmate } from "./useCrew";
 
-/** A narrow screen has narrower faces, nearer the first mate. */
+/** A narrow screen has narrower faces, nearer the Group Leader. */
 const NARROW = 1060;
 const FACES = { wide: { width: 236, reach: 0.35 }, narrow: { width: 178, reach: 0.33 } };
 
@@ -27,13 +27,13 @@ const SUMMARY = { id: "crewmate-summary", width: 280, gap: 12, edge: 8 };
 
 export type StageProps = {
   crewmates: readonly Crewmate[];
-  /** What the first mate does now, in a few words. */
+  /** What the Group Leader does now, in a few words. */
   doing: string;
   /** The width of the whole screen. */
   screen: number;
   /** Popups stand over it. */
   covered: boolean;
-  /** Shows the first mate's terminal; undefined while it has none open. */
+  /** Shows the Group Leader's terminal; undefined while it has none open. */
   onOpenMate: (() => void) | undefined;
   onOpen: (crewmate: Crewmate) => void;
   onOpenPast: () => void;
@@ -65,15 +65,15 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, o
           <ellipse cx="50%" cy="50%" rx="36%" ry="37%" />
         </svg>
         <div className={styles.mate}>
-          <button type="button" className={styles.wheel} disabled={!onOpenMate} aria-label="Open the first mate’s conversation" title={onOpenMate && "Open the conversation"} onClick={onOpenMate}>
+          <button type="button" className={styles.wheel} disabled={!onOpenMate} aria-label="Open the Group Leader’s conversation" title={onOpenMate && "Open the conversation"} onClick={onOpenMate}>
             <WheelIcon size={44} />
           </button>
           <span className={styles.name}>
-            <strong>First mate</strong>
+            <strong>Group Leader</strong>
             <button
               type="button"
               className={styles.more}
-              aria-label="First mate actions"
+              aria-label="Group Leader actions"
               aria-haspopup="menu"
               aria-expanded={menu !== undefined}
               onClick={({ currentTarget }) => {
@@ -123,7 +123,7 @@ export function Stage({ crewmates, doing, screen, covered, onOpenMate, onOpen, o
       {menu && (
         <Menu
           at={menu}
-          label="First mate actions"
+          label="Group Leader actions"
           items={[
             { label: "Past conversations", run: onOpenPast },
             { label: "Start fresh", note: "A new, clean conversation. The crew keeps working.", run: onStartFresh },

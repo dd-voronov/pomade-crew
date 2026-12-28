@@ -19,7 +19,7 @@ describe("what a line of a transcript says", () => {
     ]);
   });
 
-  it("takes what was typed into the terminal, and the first mate's words, of Claude Code and of Codex", () => {
+  it("takes what was typed into the terminal, and the Group Leader's words, of Claude Code and of Codex", () => {
     expect(texts(claude({ message: { role: "user", content: "Hello" } }))).toEqual([{ by: "owner", text: "Hello" }]);
     const codex = (role: string, type: string, text: string) => JSON.stringify({ type: "response_item", payload: { type: "message", role, content: [{ type, text }] } });
     expect(texts(codex("user", "input_text", "Hello"))).toEqual([{ by: "owner", text: "Hello" }]);
@@ -36,7 +36,7 @@ describe("what a line of a transcript says", () => {
     ["another record", JSON.stringify({ type: "system" })],
   ])("leaves out %s", (_what, line) => expect(saidIn(line)).toEqual([]));
 
-  it("leaves out Claude Code's filler for a cut turn, and neither its failures nor the first mate's own such words", () => {
+  it("leaves out Claude Code's filler for a cut turn, and neither its failures nor the Group Leader's own such words", () => {
     const says = (model: string, text: string) => claude({ type: "assistant", message: { role: "assistant", model, content: [{ type: "text", text }] } });
     expect(saidIn(says("<synthetic>", "No response requested."))).toEqual([]);
     expect(texts(says("<synthetic>", "API Error: 429"))).toEqual([{ by: "mate", text: "API Error: 429" }]);

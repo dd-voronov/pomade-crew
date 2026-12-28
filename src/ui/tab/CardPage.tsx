@@ -1,4 +1,4 @@
-// One card, in the tab or in a popup of the first mate's screen: what it shows comes from Crew's backend, what it does goes there or to Pomade.
+// One card, in the tab or in a popup of the Group Leader's screen: what it shows comes from Crew's backend, what it does goes there or to Pomade.
 
 import type { AgentTabChangedPayload, PopupItem } from "pomade-kit/protocol";
 import type { HostClient, ProjectRef } from "pomade-kit/sdk";

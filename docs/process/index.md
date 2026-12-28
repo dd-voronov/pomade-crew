@@ -7,12 +7,12 @@ kind: reference
 
 # The ported process, assembled
 
-What Crew's agents are told, assembled from the text Crew ports from Infinitary, and what of Infinitary's process Crew holds. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
+What Crew's agents are told, assembled from the text Crew ports from Infinitary, and what of Infinitary's process Crew holds. In these texts the Group Leader is called the first mate. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
 
 | Page | What it holds | Words |
 |---|---|---|
-| [firstmate.md](firstmate.md) | What a first mate is told: its system prompt. Start here. | 4,004 |
-| [firstmate-guides.md](firstmate-guides.md) | What a first mate reads beside its prompt: its guides, its sequences and its summary words. | 6,393 |
+| [firstmate.md](firstmate.md) | What a Group Leader is told: its system prompt. Start here. | 4,019 |
+| [firstmate-guides.md](firstmate-guides.md) | What a Group Leader reads beside its prompt: its guides, its sequences and its summary words. | 6,393 |
 | [crewmate-quick-fix.md](crewmate-quick-fix.md) | What a crewmate on a Quick fix is told: its system prompt and its brief. | 7,589 |
 | [crewmate-careful-build.md](crewmate-careful-build.md) | What a crewmate on a Careful build is told: its system prompt and its brief. | 8,250 |
 | [reviewer.md](reviewer.md) | The brief a reviewer starts from. | 2,938 |

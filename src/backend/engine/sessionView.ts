@@ -34,9 +34,9 @@ export type SessionViewOptions = {
   engineOf: (groupId: string) => RunningEngine | undefined;
   /** The groups whose engines run, and whether others are still to come. */
   engines: () => { running: string[]; starting: boolean };
-  /** The conversations with first mates that are written down, of both ways of working. */
+  /** The conversations with Group Leaders that are written down, of both ways of working. */
   written: Pick<Conversations, "list" | "sessions">;
-  /** The Owner started the first mate of the group fresh, and pressed for it then. */
+  /** The Owner started the leader of the group fresh, and pressed for it then. */
   ended: (groupId: string, at: number) => void;
   say: (words: string) => void;
 };
@@ -135,7 +135,7 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
     say(`a session was not read: ${String(error)}`);
     return "unread";
   };
-  /** A first mate has no task: its session stands for itself, and one that ended is read alone. */
+  /** A Group Leader has no task: its session stands for itself, and one that ended is read alone. */
   const readMate = (key: SessionKey, held: string | undefined): SessionAnswer => {
     const { mate } = running(key).engine.sessions;
     const live = key.past === undefined ? mate.live() : { busy: false, text: "", since: null };
@@ -182,7 +182,7 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
     seen.telling.unref();
   };
 
-  const matesChanged = (): void => void pomade?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`a first mate's change was not told: ${String(error)}`));
+  const matesChanged = (): void => void pomade?.events.publish(MATES_CHANGED, {}).catch((error: unknown) => say(`a Group Leader's change was not told: ${String(error)}`));
 
   const find = async (session: string): Promise<SessionFound> => {
     const { running: groups, starting } = engines();
@@ -240,7 +240,7 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
   };
 
   const cancel = async (key: SessionKey, id: string): Promise<SessionCancel> => {
-    // Only a first mate's present conversation has lines that can be cancelled.
+    // Only a Group Leader's present conversation has lines that can be cancelled.
     if (key.lane !== MATE_LANE || key.past !== undefined) throw invalid();
     const { mate } = running(key).engine.sessions;
     const text = mate.waiting().find((message) => message.id === id)?.text ?? "";
@@ -297,7 +297,7 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
       [SESSION_METHODS.send]: serve(send),
       [SESSION_METHODS.cancel]: serve((key, params) => cancel(key, textIn(params, "id"))),
       [SESSION_METHODS.interrupt]: serve((key) => {
-        // The first mate's turn is not the Owner's to end here.
+        // The Group Leader's turn is not the Owner's to end here.
         if (key.lane === MATE_LANE) throw invalid();
         return told(key, "inf:task:interrupt");
       }),
@@ -307,7 +307,7 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
     },
     heard(groupId, channel, payload) {
       if (channel !== DOINGS || typeof payload !== "object" || payload === null) return;
-      // What names no task is of the conversation with the first mate.
+      // What names no task is of the conversation with the Group Leader.
       const { taskId = MATE_LANE } = payload as { taskId?: unknown };
       if (typeof taskId === "string") tell(nameOf(groupId, taskId), { groupId, lane: taskId });
     },

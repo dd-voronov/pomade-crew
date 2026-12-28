@@ -18,7 +18,7 @@ describe("the files that go with the Owner's words", () => {
     expect(() => files.of(chosen)).toThrow("shelf.txt did not arrive whole");
   });
 
-  it("reach a first mate as words where they are text, four at most, and a crewmate as files", () => {
+  it("reach a Group Leader as words where they are text, four at most, and a crewmate as files", () => {
     const files = sessionFiles();
     const texts = ["me.md", "b.md", "c.md", "d.md", "e.md"].map((name) => ({ id: name, name }));
     for (const { id } of texts) files.part({ id, at: 0, data: base64("# Où?") });

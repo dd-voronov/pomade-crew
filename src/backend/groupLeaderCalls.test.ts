@@ -1,4 +1,4 @@
-// The first mate's calls on tasks: what each writes and answers, that a refused one changes nothing, and how a
+// The Group Leader's calls on tasks: what each writes and answers, that a refused one changes nothing, and how a
 // filed task starts, by an agent or by itself.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,13 +12,13 @@ import { NOW, taskRecord } from "../tasks/record.fixture.ts";
 import type { TaskRecord } from "../tasks/record.ts";
 import { savedCard } from "./cards.fixture.ts";
 import type { CrewPartsOptions } from "./crewParts.ts";
-import type { FirstMateCalls } from "./firstMateCalls.ts";
+import type { GroupLeaderCalls } from "./groupLeaderCalls.ts";
 import type { PullRequests } from "./pullRequests.ts";
 import { CALLER, type Crew, crewOf, putTask, type TaskWorld, taskWorld } from "./tasks.fixture.ts";
 
 type World = TaskWorld & {
   crew: Crew;
-  call: (verb: keyof FirstMateCalls, params: object, caller?: typeof CALLER) => Promise<CrewmateAnswer>;
+  call: (verb: keyof GroupLeaderCalls, params: object, caller?: typeof CALLER) => Promise<CrewmateAnswer>;
   task: (key: string) => TaskRecord;
   history: (key: string) => TaskEvent[];
   file: (title: string, more?: object) => Promise<string>;
@@ -31,7 +31,7 @@ async function world(over: Partial<CrewPartsOptions> = {}, before: (made: TaskWo
   await before(made);
   const crew = crewOf(made, () => NOW, over);
   const folderOf = (key: string): string => made.index.named(key)[0]?.path.replace("/task.json", "") ?? "";
-  const call: World["call"] = (verb, params, caller = CALLER) => crew.firstMateCalls[verb](caller, params);
+  const call: World["call"] = (verb, params, caller = CALLER) => crew.groupLeaderCalls[verb](caller, params);
   return {
     ...made,
     crew,
@@ -303,7 +303,7 @@ describe("settle", () => {
   it.each<[string, string, string]>([
     ["finished", "a result", "its working copy holds work that is not merged"],
     ["merged", "1111111", "does not read merged on the main branch."],
-  ])("takes the first mate's word for %s only with what shows it", async (why, named, refusal) => {
+  ])("takes the Group Leader's word for %s only with what shows it", async (why, named, refusal) => {
     const { call } = await world({}, async (made) => {
       await atWork(made);
       reported(made);

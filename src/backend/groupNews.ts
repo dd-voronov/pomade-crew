@@ -1,5 +1,5 @@
 // Tells the agents a move of projects between groups concerns. What is at work in a moved project stays with the agent
-// that started it, which is told so; the first mates of the two groups are told where new work there goes.
+// that started it, which is told so; the Group Leaders of the two groups are told where new work there goes.
 
 import { folderTexts } from "../tasks/folderTexts.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
@@ -13,12 +13,12 @@ export type GroupNewsOptions = {
   index: TaskIndex;
   /** The texts to the agents that started tasks, by the task's folder. */
   news: Pick<KeptTexts, "deliver">;
-  /** The groups' first mates; `tell` tells of one thing once. */
+  /** The groups' leaders; `tell` tells of one thing once. */
   mates: { has: (groupId: string) => boolean; tell: (groupId: string, text: string, once: string) => void };
 };
 
-/** A first mate among the agents that started tasks, whatever session it was in. */
-const mateKey = (groupId: string): string => `first mate of ${groupId}`;
+/** A Group Leader among the agents that started tasks, whatever session it was in. */
+const mateKey = (groupId: string): string => `leader of ${groupId}`;
 
 /** Tells of one move; asked again for the same one, it tells nothing twice. */
 export function groupNews({ files, index, news, mates }: GroupNewsOptions): (move: Move) => void {

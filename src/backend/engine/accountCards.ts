@@ -18,7 +18,7 @@ export type AccountCardsOptions = {
   read: () => Promise<AccountState>;
   /** Forgets what the account's limits were, so that the crew tries again. */
   tryAgain: () => void;
-  /** How many first mates there are, and crewmates at work or waiting. */
+  /** How many Group Leaders there are, and crewmates at work or waiting. */
   crew: () => Promise<{ mates: number; crewmates: number }>;
   /** Another card stands than before, or none. */
   changed: () => void;
@@ -73,7 +73,7 @@ export function accountCards({ read, tryAgain, crew, changed, say, now = Date.no
     }
     if (stopped) return;
     const { mates, crewmates } = count;
-    const who = `The first ${mates === 1 ? "mate" : "mates"}${crewmates === 0 ? "" : ` and ${plural(crewmates, "crewmate")}`}`;
+    const who = `The ${mates === 1 ? "Group Leader" : "Group Leaders"}${crewmates === 0 ? "" : ` and ${plural(crewmates, "crewmate")}`}`;
     const one = mates === 1 && crewmates === 0;
     const kept = `${one ? "Its" : "Their"} work and your messages are kept.`;
     const goOn = `${one ? "it goes" : "they go"} on by ${one ? "itself" : "themselves"}`;

@@ -97,7 +97,7 @@ const has = (path: string): boolean => existsSync(at(path));
 await ask("Write bread.md");
 await must(until("a crewmate works in the opened folder", 60, () => heard.has("Write bread.md")));
 await ask("Write cake.md");
-await until("the first mate filed the second task there", 30, () => started.has("Write cake.md"));
+await until("the Group Leader filed the second task there", 30, () => started.has("Write cake.md"));
 expect("the second one waits for the first", !heard.has("Write cake.md") && !has("Bakery/bread.md"));
 await must(until("the first wrote its file into the folder", 60, () => has("Bakery/bread.md")));
 await must(until("the second starts once the first is done, and finds its file", 150, () => has("Bakery/cake.md")));
@@ -108,7 +108,7 @@ await ask("Read the shelf");
 await must(until("the folder nobody opened is read", 60, () => heard.get("Read the shelf")?.includes("# Shelf") === true));
 expect("a file tool is refused there", heard.get("Read the shelf")?.includes("Shelf") === true && heard.get("Read the shelf")?.includes("is read-only for the crew") === true && !has("Shelf/tool.md"));
 await ask("Sort the shelf");
-await until("the first mate filed work there", 30, () => started.has("Sort the shelf"));
+await until("the Group Leader filed work there", 30, () => started.has("Sort the shelf"));
 
 await ask("Test the quiz");
 await must(until("a command without the lock changed the shelf", 60, () => has("Shelf/left.md")));

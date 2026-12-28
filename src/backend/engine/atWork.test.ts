@@ -49,7 +49,7 @@ it("names who is in mid-turn, each where it works, and holds the Mac until nobod
   work.heard(() => SHOP, { turns: [{ lane: "t-2", project: "/work/elsewhere" }], background: false });
   await vi.waitFor(() =>
     expect(fake.workingAgents).toEqual([
-      { place: { group: "g-quiz" }, label: "first mate", labelMany: "first mates" },
+      { place: { group: "g-quiz" }, label: "Group Leader", labelMany: "Group Leaders" },
       { place: { project: "p-quizlab" }, label: "crewmate", labelMany: "crewmates" },
       { place: { group: "g-shop" }, label: "crewmate", labelMany: "crewmates" },
     ]),
@@ -114,7 +114,7 @@ it("lets the Mac go at once when the Owner turns that off, and holds it at once 
   await vi.waitFor(() => expect(fake.powerHold).toBeNull());
 });
 
-it("counts the crewmates in mid-turn, and no first mate", async () => {
+it("counts the crewmates in mid-turn, and no Group Leader", async () => {
   const { work } = await connected();
   work.heard(() => QUIZ, { turns: [crewmate, { lane: "firstmate" }], background: false });
   work.heard(() => SHOP, { turns: [crewmate], background: true });

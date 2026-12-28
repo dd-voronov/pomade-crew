@@ -1,4 +1,4 @@
-// The Directions button and popup of a first mate's screen, over Crew's real backend and its files.
+// The Directions button and popup of a Group Leader's screen, over Crew's real backend and its files.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -59,10 +59,10 @@ test("new lines are counted apart from what waits; one is kept, one dismissed an
   await expect(screen.getByRole("button", { name: /^Waiting on you/ })).toHaveText("Waiting on you");
   const fresh = part(popup, "New, already in use");
   await expect(fresh.getByRole("listitem")).toHaveCount(2);
-  await expect(fresh.getByRole("listitem").first()).toContainText("Two merges were sent back because the look had changed.Project QuizLab · suggested by First mate");
-  await expect(fresh.getByRole("listitem").nth(1)).toContainText("The whole Shop group · suggested by QUIZ-3, through the first mate");
-  await expect(popup.getByRole("heading")).toHaveText(["New, already in use", "Every group", "The whole Shop group", "Project QuizLab", "First mate only"]);
-  await expect(popup.getByText("Double-click one to change it. To add one, tell the first mate.")).toBeVisible();
+  await expect(fresh.getByRole("listitem").first()).toContainText("Two merges were sent back because the look had changed.Project QuizLab · suggested by Group Leader");
+  await expect(fresh.getByRole("listitem").nth(1)).toContainText("The whole Shop group · suggested by QUIZ-3, through the Group Leader");
+  await expect(popup.getByRole("heading")).toHaveText(["New, already in use", "Every group", "The whole Shop group", "Project QuizLab", "Group Leader only"]);
+  await expect(popup.getByText("Double-click one to change it. To add one, tell the Group Leader.")).toBeVisible();
   await crew.page.screenshot({ path: info.outputPath("new-lines.png") });
 
   await fresh.getByRole("button", { name: /^Keep: Ask before/ }).click();
@@ -71,19 +71,19 @@ test("new lines are counted apart from what waits; one is kept, one dismissed an
   expect(await readFile(groupFile(crew), "utf8")).toContain("- Ask before you change how a screen looks. [project: QuizLab (quizlab)]\n");
 
   await fresh.getByRole("button", { name: /^Dismiss: Give every task/ }).click();
-  await expect(screen.getByRole("status")).toHaveText("Removed. The first mate will not suggest it again.");
+  await expect(screen.getByRole("status")).toHaveText("Removed. The Group Leader will not suggest it again.");
   await expect(fresh).toHaveCount(0);
   await expect(button).toHaveText("Directions");
 
   // Shown to the pointer on its line, and to the keyboard.
   const line = part(popup, "Every group").getByRole("listitem").nth(1);
   const remove = line.getByRole("button", { name: /^Delete: Never start/ });
-  await popup.getByText("Double-click one to change it. To add one, tell the first mate.").hover();
+  await popup.getByText("Double-click one to change it. To add one, tell the Group Leader.").hover();
   await expect(remove).toHaveCSS("opacity", "0");
   await line.hover();
   await expect(remove).toHaveCSS("opacity", "1");
   await crew.page.screenshot({ path: info.outputPath("reviewed.png") });
-  await popup.getByText("Double-click one to change it. To add one, tell the first mate.").hover();
+  await popup.getByText("Double-click one to change it. To add one, tell the Group Leader.").hover();
   await part(popup, "Every group").getByRole("button", { name: /^Delete: Write cards/ }).focus();
   for (const name of [/^Edit: Never start/, /^Move to Shop: Never start/, /^Delete: Never start/]) {
     await crew.page.keyboard.press("Tab");
@@ -96,7 +96,7 @@ test("new lines are counted apart from what waits; one is kept, one dismissed an
   expect(await readFile(groupFile(crew), "utf8")).not.toContain("Give every task");
   await expect(popup.getByRole("alert")).toHaveCount(0);
 
-  // The first mate reads what was turned down, and cannot suggest it again.
+  // The Group Leader reads what was turned down, and cannot suggest it again.
   const again = await crew.crew(["direction", "add", "--scope", "everywhere", "--text", "Never start more than five crewmates at once", "--why", "Too many."]);
   expect(again).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("The captain deleted this direction before") });
 });
@@ -244,7 +244,7 @@ for (const width of [1280, 374]) {
       await page.keyboard.press("Escape");
       await expect(own).not.toHaveAttribute("data-takes");
     });
-    await drag(crew, row(all, /^Before/), part(popup, "First mate only"));
+    await drag(crew, row(all, /^Before/), part(popup, "Group Leader only"));
     await expect(all.getByRole("listitem")).toHaveCount(1);
     await expect(popup).toBeVisible();
 
@@ -262,7 +262,7 @@ for (const width of [1280, 374]) {
   });
 }
 
-test("a line is moved both ways by the keyboard, and one for a project or the first mate has no such button", async ({ crew }) => {
+test("a line is moved both ways by the keyboard, and one for a project or the Group Leader has no such button", async ({ crew }) => {
   const { page } = crew;
   await write(groupFile(crew), ["Be brief.", "Run few tests. [project: QuizLab (quizlab)]", "Send me one summary. [first mate only]"]);
   const { popup } = await openPopup(crew);

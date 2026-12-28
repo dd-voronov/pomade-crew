@@ -1,4 +1,4 @@
-// The list Crew puts on a first mate's result card: what merged without asking the Owner, and the words of the standing
+// The list Crew puts on a Group Leader's result card: what merged without asking the Owner, and the words of the standing
 // direction each merge was under. It is Crew's, so that no such merge goes unsaid.
 
 import { escapeCardText } from "../process/ported/core/orchestrator/cardText.ts";

@@ -1,4 +1,4 @@
-// The models the crew runs on: Crew's table from Settings, the first mates' own row, and what the Agents app says of the
+// The models the crew runs on: Crew's table from Settings, the Group Leaders' own row, and what the Agents app says of the
 // limits before a start. That app does not list `Agents/Crew-agent` among its agents, so Crew finds the account by its
 // e-mail and asks for the agents of the workspace on that same account.
 
@@ -6,7 +6,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 
 import type { EngineModels, EngineRoom } from "../../engine/contract.ts";
-import { FALLBACK, FIRST_MATE_MODEL_KEY, firstMatePickOf, LEVELS, MODEL_TABLE_KEY, modelTableOf } from "../../tasks/models.ts";
+import { FALLBACK, GROUP_LEADER_MODEL_KEY, groupLeaderPickOf, LEVELS, MODEL_TABLE_KEY, modelTableOf } from "../../tasks/models.ts";
 import { AGENTS_APP, agentsOnAccount, isChoice, LIMITS_LIST, MODELS_CHOOSE } from "../../tasks/projectRoster.ts";
 
 /** One answer serves the starts of all groups for this long. */
@@ -30,9 +30,9 @@ export type CrewModels = EngineModels & {
 };
 
 export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptions): CrewModels {
-  const tableOf = (levels: JsonValue | null, firstMate: JsonValue | null): ReturnType<EngineModels["table"]> => {
+  const tableOf = (levels: JsonValue | null, groupLeader: JsonValue | null): ReturnType<EngineModels["table"]> => {
     const { low, medium, high, premium } = modelTableOf(levels);
-    return { levels: { low: low[0], medium: medium[0], high: high[0], premium: premium[0] }, firstmate: firstMatePickOf(firstMate, { low, medium, high, premium }), fallback: FALLBACK };
+    return { levels: { low: low[0], medium: medium[0], high: high[0], premium: premium[0] }, firstmate: groupLeaderPickOf(groupLeader, { low, medium, high, premium }), fallback: FALLBACK };
   };
   let table = tableOf(null, null);
   const hearers: (() => void)[] = [];
@@ -51,8 +51,8 @@ export function crewModels({ host, email, say, now = Date.now }: CrewModelsOptio
   const look = async (): Promise<void> => {
     const pomade = host();
     if (!pomade) return;
-    const [levels, firstMate] = await Promise.all([pomade.state.get(MODEL_TABLE_KEY), pomade.state.get(FIRST_MATE_MODEL_KEY)]);
-    const read = tableOf(levels, firstMate);
+    const [levels, groupLeader] = await Promise.all([pomade.state.get(MODEL_TABLE_KEY), pomade.state.get(GROUP_LEADER_MODEL_KEY)]);
+    const read = tableOf(levels, groupLeader);
     if (JSON.stringify(read) === JSON.stringify(table)) return;
     table = read;
     forget();

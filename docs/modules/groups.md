@@ -22,11 +22,11 @@ What it saw last is in the app's machine-local state, `groups.json`, so a move m
 noticed too.
 
 **A project moved to another group.** What is at work there stays with the agent that started it, and so do its cards;
-new work, and what is filed there and not started, is the new group's. That agent is told, in one text for all its tasks there; so are the first mates of the two
+new work, and what is filed there and not started, is the new group's. That agent is told, in one text for all its tasks there; so are the Group Leaders of the two
 groups, with their next turn, where there are any (`groupNews.ts`). A move inside one top-level group, and a rename, change nothing.
 
-**A new project** comes from the Owner in Pomade, or from Crew: the group's first mate prepares it and the Owner presses
-([first mate](first-mate.md), "A new project"). Crew creates no groups, and moves, renames and removes no project.
+**A new project** comes from the Owner in Pomade, or from Crew: the group's leader prepares it and the Owner presses
+([Group Leader](group-leader.md), "A new project"). Crew creates no groups, and moves, renames and removes no project.
 
 ## What the crew may do in a project
 
@@ -35,8 +35,8 @@ groups, with their next turn, where there are any (`groupNews.ts`). A move insid
 | has a git repository of its own | open | a worktree |
 | has none, is a folder inside another repository, or is itself a worktree | read-only | the project's folder itself, once it is open |
 
-The Owner opens a project, once, or sets any project to read-only, on Crew's screen ([first mate's screen](first-mate-screen.md), "The Group popup"), or asks the group's first mate, which
-does it by `pomade-crew settings project` and names where they asked ([first mate](first-mate.md), "Settings"). No other agent's command does it, and
+The Owner opens a project, once, or sets any project to read-only, on Crew's screen ([Group Leader's screen](group-leader-screen.md), "The Group popup"), or asks the group's leader, which
+does it by `pomade-crew settings project` and names where they asked ([Group Leader](group-leader.md), "Settings"). No other agent's command does it, and
 `groups.setAccess` answers Crew alone. A start in a read-only project is refused, whatever the task is, and the refusal
 says what to ask the Owner. A crewmate at work goes on when its project is set to read-only.
 
@@ -120,7 +120,7 @@ The event `groups.changed` says that any of this may have changed.
 - Pomade does not tell Crew's screen from Crew's commands. An agent that calls Pomade's broker itself, past the commands, could open a
   project.
 - A crewmate on another Mac is not seen in the folder.
-- A first mate at work in the folder has it, so it cannot send on a stopped crewmate there. The Owner can, in a terminal
+- A Group Leader at work in the folder has it, so it cannot send on a stopped crewmate there. The Owner can, in a terminal
   with no agent, once that turn is over; or an agent elsewhere.
 - "Open agent" on a stopped crewmate's card brings it back beside whoever has the folder by then.
 - An agent at work in a plain terminal, not in an agent tab, is not seen.

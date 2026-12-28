@@ -58,7 +58,7 @@
       "file": "src/shared/actions.ts",
       "upstream": "in every project or none, for how work is done)",
       "crew": "in every group, for how work is done), group (you and every crewmate of your group)",
-      "reason": "Crew has a first mate per group of projects, and a list per group beside the one for all."
+      "reason": "Crew has a Group Leader per group of projects, and a list per group beside the one for all."
     },
     {
       "file": "src/shared/actions.ts",
@@ -82,7 +82,7 @@
       "file": "src/shared/actions.ts",
       "upstream": "Leave from out to save on your judgment alone: the revision is not heard, even when an earlier one was, guides work as an instruction, and is no yes.",
       "crew": "Leave from out to save it as new, on your judgment alone: it guides work at once as an instruction, and is no yes. The captain keeps or dismisses it. Never add again what they dismissed or deleted: list shows it.",
-      "reason": "A line of the first mate's own is new until the captain keeps it, and Crew remembers those that were turned down."
+      "reason": "A line of the Group Leader's own is new until the captain keeps it, and Crew remembers those that were turned down."
     },
     {
       "file": "src/shared/actions.ts",

@@ -190,7 +190,7 @@ describe("a project's file for a role", () => {
     expect(lead()).toEqual(["ws/CLAUDE.md", "ws/quizlab/CLAUDE.md"]);
   });
 
-  it("is in nothing the first mate reads, and neither is the project's own", () => {
+  it("is in nothing the Group Leader reads, and neither is the project's own", () => {
     file(ROLE, "run npm test");
     for (const general of [true, false]) expect(givenText(parts(general).common()) ?? "").not.toMatch(/quizlab|as on main|run npm test/);
   });

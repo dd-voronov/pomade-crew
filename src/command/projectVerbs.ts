@@ -1,4 +1,4 @@
-// `pomade-crew project`: a group's first mate prepares a new project, which Crew then asks the captain for on a card.
+// `pomade-crew project`: a group's leader prepares a new project, which Crew then asks the captain for on a card.
 
 import type { JsonValue } from "pomade-kit/protocol";
 

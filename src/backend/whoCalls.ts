@@ -1,6 +1,6 @@
-// Who makes a call on tasks: a crewmate, a group's first mate, or anyone else in a terminal of Pomade's, which is the
+// Who makes a call on tasks: a crewmate, a group's leader, or anyone else in a terminal of Pomade's, which is the
 // Owner and the agents they work with. Told by the session in the caller's tab as Pomade has it, never by what the call
-// says. A crewmate works on its one task, so it changes no task here; a first mate has its own group's tasks and no
+// says. A crewmate works on its one task, so it changes no task here; a Group Leader has its own group's tasks and no
 // other; the rest are held to no group.
 
 import { WORKSPACE_OWNER_ID } from "pomade-kit/cards";
@@ -9,7 +9,7 @@ import type { AgentTabInfo } from "pomade-kit/protocol";
 import type { Caller } from "../cards/api.ts";
 import type { Group } from "../groups/api.ts";
 import type { TaskRow } from "../tasks/api.ts";
-import type { SettleParams } from "../tasks/firstMateCall.ts";
+import type { SettleParams } from "../tasks/groupLeaderCall.ts";
 import type { TaskAgent } from "../tasks/record.ts";
 import { projectOf } from "./caller.ts";
 import type { OwnersWords } from "./directionSources.ts";
@@ -32,7 +32,7 @@ export type WhoCalls = {
 
 export type WhoCallsOptions = {
   ownTask: (caller: Caller, tabs: readonly AgentTabInfo[]) => OwnTask | { broken: string } | undefined;
-  /** The group whose first mate is in the caller's tab. */
+  /** The group whose Group Leader is in the caller's tab. */
   mateOf: (caller: Caller, tabs: readonly AgentTabInfo[]) => string | undefined;
   index: Pick<TaskIndex, "named">;
   groupOfTask: (row: TaskRow) => string | null;

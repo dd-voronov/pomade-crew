@@ -17,11 +17,11 @@ import { Picks, SentFiles } from "./SentFiles";
 /** This near its foot the list follows what is new. */
 const FOOT = 24;
 
-export const whoSaid = (who: CardMessageWho, isMates: boolean): string => ({ captain: "you", crewmate: isMates ? "mate" : "crew", firstmate: "mate", host: "app" })[who];
+export const whoSaid = (who: CardMessageWho, isMates: boolean): string => ({ captain: "you", crewmate: isMates ? "leader" : "crew", firstmate: "leader", host: "app" })[who];
 
 export type ConversationProps = Omit<UnsentNoteProps, "note"> & {
   lines: readonly CardLine[];
-  /** The card is a first mate's own. */
+  /** The card is a Group Leader's own. */
   isMates: boolean;
   now: number;
   links: readonly CardFileLink[];

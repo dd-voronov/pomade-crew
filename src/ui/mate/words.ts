@@ -1,4 +1,4 @@
-// Small texts of the first mate's screen: times, tokens, models and a project's letters.
+// Small texts of the Group Leader's screen: times, tokens, models and a project's letters.
 
 const MINUTE = 60_000;
 

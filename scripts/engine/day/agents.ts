@@ -13,7 +13,7 @@ export type Work = {
   /** At the head of the brief alone. */
   goal: string;
   project: string;
-  /** What the Owner says; the first mate starts the work on these words. */
+  /** What the Owner says; the Group Leader starts the work on these words. */
   words: string;
   /** Only answers a question. */
   reads?: true;
@@ -31,7 +31,7 @@ const textOf = (value: unknown): string => {
   const { type, text, content } = (value ?? {}) as { type?: string; text?: string; content?: unknown };
   return type === "tool_use" ? "" : (text ?? textOf(content ?? ""));
 };
-/** The Owner's messages nothing came of yet, as the first mate's context lists them, the newest first: blocks, or the rows of a table. */
+/** The Owner's messages nothing came of yet, as the Group Leader's context lists them, the newest first: blocks, or the rows of a table. */
 const openAsks = (told: string): string[] => [...told.matchAll(/([0-9a-f]{8})"?(?:\n\s*sent: "[^"]*"\n\s*state: "?|,"20[^"]*","?)open: in a turn/g)].map(([, id = ""]) => id);
 /** The result Claude Code gives a call that a stop of the process cut. */
 const CUT = /\[?Request interrupted|Tool (use|execution) was interrupted|tool use was rejected|\[Tool result missing/i;
@@ -70,14 +70,14 @@ const verdict = (head: string, revision: string, finding: string | undefined) =>
   },
 });
 
-/** What a first mate tells the crewmate whose work did not fit main. */
+/** What a Group Leader tells the crewmate whose work did not fit main. */
 export const TAKE_MAIN_IN = "Your work and main changed the same lines. Take main in, mend it and show the merge card again.";
 
 const CHOSEN = /Card "[^"]*": the user chose/;
 
 /** `finding`: what a reviewer finds in the first version of a work it reads; the next is clear. */
 export function dayScript(works: readonly Work[], finding: string): (request: StubRequest) => Answer {
-  const firstMate = (told: string, calls: readonly Call[], tools: readonly string[]): Answer => {
+  const groupLeader = (told: string, calls: readonly Call[], tools: readonly string[]): Answer => {
     const role = "first mate";
     const tool = (name: string): string => tools.find((each) => each.endsWith(name)) ?? name;
     for (const work of works) {
@@ -117,7 +117,7 @@ export function dayScript(works: readonly Work[], finding: string): (request: St
     const blocks = blocksOf(body.messages);
     const said = textOf(body.messages);
     const calls = callsOf(blocks);
-    if (tools.some((name) => name.endsWith("spawn_crewmate"))) return firstMate(said, calls, tools);
+    if (tools.some((name) => name.endsWith("spawn_crewmate"))) return groupLeader(said, calls, tools);
     if (!tools.includes("Bash")) return { role: "other", say: "implement" };
     if (said.includes(REVIEWER)) return reviewer(said, calls);
     const work = works.find(({ goal }) => said.includes(goal));

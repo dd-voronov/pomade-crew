@@ -56,7 +56,7 @@ it("leaves the session after /clear without Crew's name when the Owner had named
 });
 
 it("knows a title of its own that the task or the group has changed since", async () => {
-  let title = "First mate · Study";
+  let title = "Group Leader · Study";
   const { host } = await taskWorld({});
   const set: string[] = [];
   const names = tabNames({ host: () => ({ ...host, agentTabs: { setTitle: (_tab, to) => Promise.resolve(void set.push(String(to))) } }), titleOf: () => title, say: () => {} });
@@ -64,9 +64,26 @@ it("knows a title of its own that the task or the group has changed since", asyn
   if (!tab) throw new Error("no tab");
   names.seen({ ...tab, title, titleSource: "app", unnamed: false });
   await quiet();
-  title = "First mate · School";
+  title = "Group Leader · School";
   names.seen({ ...tab, sessionId: "s-2", titleSource: "default", unnamed: true });
-  await expect.poll(() => set).toEqual(["First mate · School"]);
+  await expect.poll(() => set).toEqual(["Group Leader · School"]);
+});
+
+it("knows as its own the title that a tab may have kept, which calls the Group Leader the first mate", async () => {
+  const { host } = await taskWorld({});
+  const [tab] = await host.agentTabs.list();
+  if (!tab) throw new Error("no tab");
+  const after = async (title: string): Promise<string[]> => {
+    const set: string[] = [];
+    const names = tabNames({ host: () => ({ ...host, agentTabs: { setTitle: (_tab, to) => Promise.resolve(void set.push(String(to))) } }), titleOf: () => "Group Leader · Study", say: () => {} });
+    names.seen({ ...tab, title, titleSource: "app", unnamed: false });
+    await quiet();
+    names.seen({ ...tab, sessionId: "s-2", titleSource: "default", unnamed: true });
+    await quiet();
+    return set;
+  };
+  expect(await after("First mate · Study")).toEqual(["Group Leader · Study"]);
+  expect(await after("My first mate")).toEqual([]);
 });
 
 it("puts the title on the tab once when the session cannot be named", async () => {
@@ -78,7 +95,7 @@ it("puts the title on the tab once when the session cannot be named", async () =
   expect([tab()?.unnamed, asked.length, said]).toEqual([true, 1, [expect.stringContaining("It has no record.")]]);
 });
 
-it("knows the tabs of its crewmates and first mates by their sessions, and leaves every other tab alone", async () => {
+it("knows the tabs of its crewmates and Group Leaders by their sessions, and leaves every other tab alone", async () => {
   const at = await mateWorld();
   const { fake, host, files, index } = at;
   await at.begin();
@@ -86,7 +103,7 @@ it("knows the tabs of its crewmates and first mates by their sessions, and leave
   const mate = () => fake.agentTabs.find(({ tabId }) => tabId === at.mateTab());
   await host.agentTabs.setTitle(at.mateTab(), null);
   names.seen(mate() as NonNullable<ReturnType<typeof mate>>);
-  await expect.poll(() => mate()?.title).toBe("First mate · Study");
+  await expect.poll(() => mate()?.title).toBe("Group Leader · Study");
   expect(at.crew.mates.agentOf(GROUP)?.sessionId).toBe("m-1");
 
   const other = () => fake.agentTabs.find(({ tabId }) => tabId === "tab-1");

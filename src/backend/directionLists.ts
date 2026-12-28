@@ -58,7 +58,7 @@ function approvedIn(events: readonly RecordEvent[]): Map<string, { text: string;
   return approved;
 }
 
-/** What the first mate takes back itself, `withdrawn`, may be suggested again. */
+/** What the Group Leader takes back itself, `withdrawn`, may be suggested again. */
 const HOW: Partial<Record<Became, TurnedDown["how"]>> = { dismissed: "dismissed", deleted: "deleted", removed: "removed" };
 
 export type DirectionLists = ReturnType<typeof directionLists>;

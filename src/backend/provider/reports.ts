@@ -14,7 +14,7 @@ import { CREW_AGENT, type SessionFacts } from "./facts.ts";
 export type Reports = {
   /** Reports the agent and every session, past ones too. */
   all(): void;
-  /** A task or a first mate changed: reports what is not as it was reported last. */
+  /** A task or a Group Leader changed: reports what is not as it was reported last. */
   look(): void;
   stop(): void;
 };

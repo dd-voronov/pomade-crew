@@ -1,6 +1,6 @@
-// A team lead in the box, with one place for all agents. The first mate starts it on the Owner's words, it starts two
+// A team lead in the box, with one place for all agents. The Group Leader starts it on the Owner's words, it starts two
 // crewmates and ends its turn, which gives them the place; Crew quits while the second is at work; after the start both
-// reports have reached the lead and none the first mate, the lead closes its crew and reports, and the first mate hears it.
+// reports have reached the lead and none the Group Leader, the lead closes its crew and reports, and the Group Leader hears it.
 // Then a lead whose task is a change starts two crewmates on one line. It merges the first, meets a conflict with the second,
 // has it settled, merges it too, and shows the whole on its own merge card, whose Merge the Owner presses. It stays: the Owner
 // finds a fault in words under its test card, it repairs that and asks again, the press starts its closing work, whose
@@ -271,7 +271,7 @@ await until("the engine has its group's project again", 20, isInStep);
 await until("the lead has heard its whole crew", 120, () => pieces.every((piece) => (heard.get("lead") ?? "").includes(FOUND[piece])));
 await until("the lead has closed its crew", 60, async () => (await Promise.all(pieces.map(async (piece) => statusOf(titleOf(piece))))).every((status) => status === undefined || status === "done" || status === "dropped"));
 expect("each by its own call", closed.size === pieces.length);
-await until("the first mate hears the lead's report", 60, () => (heard.get("first mate") ?? "").includes("The fees and the taxes are looked over."));
+await until("the Group Leader hears the lead's report", 60, () => (heard.get("first mate") ?? "").includes("The fees and the taxes are looked over."));
 const mate = heard.get("first mate") ?? "";
 expect("and no report of the lead's crew", pieces.every((piece) => !mate.includes(FOUND[piece])));
 expect("no crewmate is served a lead's tool", pieces.every((piece) => !(served.get(piece) ?? []).some((name) => /start_crewmate|my_crew|tell_first_mate|show_test_card|finish_work/.test(name))));
@@ -286,7 +286,7 @@ expect("the Owner has neither card on the desk", !(await cardsOf(engine())).some
 await until("it has merged the other once its crewmate settled it, and shows its own card", 240, async () => did.includes("merge pounds again") && (await readyCard(engine(), /merge/i)) !== undefined);
 expect("no branch brings the copy of a private file, in no commit", git("log", "--branches", "--format=%h", "--", "docs/notes.md") === "");
 expect("main has moved by nothing", git("rev-parse", "main") === before);
-expect("the first mate heard of neither change", !(heard.get("first mate") ?? "").includes("has a change ready"));
+expect("the Group Leader heard of neither change", !(heard.get("first mate") ?? "").includes("has a change ready"));
 const merge = await readyCard(engine(), /merge/i);
 if (merge) await engine().ask("inf:cards:act", [merge.card.id, merge.action, "chrome"]);
 await until("the Owner's Merge brings the whole to main", 120, () => git("rev-parse", "main") !== before);
@@ -312,7 +312,7 @@ const closing = await readyCard(engine(), /merge/i);
 if (closing) await engine().ask("inf:cards:act", [closing.card.id, closing.action, "chrome"]);
 await until("then the lead ends its task", 180, () => !["active", "open"].includes(mover()));
 expect("as done", mover() === "done" || mover() === "gone");
-await until("and the first mate hears what came of it", 60, () => (heard.get("first mate") ?? "").includes(ENDS));
+await until("and the Group Leader hears what came of it", 60, () => (heard.get("first mate") ?? "").includes(ENDS));
 
 await engine().ask("inf:converse", [WANTS_ROUNDING]);
 const asked = (): string => heard.get("asked lead") ?? "";
@@ -332,7 +332,7 @@ expect("with the lead's note under it", thread.includes(`From the team lead: ${N
 if (seen) await engine().ask("inf:cards:act", [seen.card.id, seen.action, "chrome"]);
 await until("the Owner's answer reaches the crewmate, which reports to the lead", 120, () => asked().includes("Halves go up, and clients see it."));
 expect("and the lead has a copy of it", /The captain chose \\+"Clients see it/.test(asked()));
-expect("the first mate was not told of either", !Object.values<string>(ASKS).some((each) => (heard.get("first mate") ?? "").includes(`I need an answer: ${each}`)));
+expect("the Group Leader was not told of either", !Object.values<string>(ASKS).some((each) => (heard.get("first mate") ?? "").includes(`I need an answer: ${each}`)));
 
 expect("nor of the file for team leads, as if it were none of the project's", !(heard.get("first mate") ?? "").includes(".crew/roles/team-lead.md"));
 

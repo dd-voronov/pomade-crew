@@ -7,7 +7,7 @@ import { answerText } from "../../cards/answerText.ts";
 import { savedCard } from "../cards.fixture.ts";
 import { AT, GATHER_MS, GROUP, mateWorld, quiet } from "./mates.fixture.ts";
 
-describe("a group's first mate", () => {
+describe("a group's leader", () => {
   it("has no session before the Owner's first message, which starts one in the group, not marked as a crewmate", async () => {
     const at = await mateWorld();
     expect(await at.crew.mates.read(GROUP)).toEqual({ doing: "starts with your first message", exchange: [] });
@@ -103,7 +103,7 @@ describe("a group's first mate", () => {
     await at.begin();
     at.fake.setAgentDraft(at.mateTab(), true);
     await at.crew.mates.send(GROUP, "And a sound.");
-    await expect.poll(async () => (await at.crew.mates.read(GROUP)).exchange.at(-1)).toEqual({ who: "you", text: "And a sound.", waits: "The first mate's input box holds text you have not sent." });
+    await expect.poll(async () => (await at.crew.mates.read(GROUP)).exchange.at(-1)).toEqual({ who: "you", text: "And a sound.", waits: "The Group Leader's input box holds text you have not sent." });
     at.fake.setAgentDraft(at.mateTab(), false);
     at.idle();
     await expect.poll(at.sent).toHaveLength(1);
@@ -178,7 +178,7 @@ describe("a group's first mate", () => {
     const crew = await at.open("run-2");
     await quiet();
     expect(at.sent()).toEqual([]);
-    expect((await crew.mates.read(GROUP)).exchange.at(-1)?.waits).toBe("Pomade was closed before the first mate got it. It goes with your next message.");
+    expect((await crew.mates.read(GROUP)).exchange.at(-1)?.waits).toBe("Pomade was closed before the Group Leader got it. It goes with your next message.");
     crew.ownerActed(GROUP);
     await expect.poll(at.sent).toHaveLength(1);
   });

@@ -1,4 +1,4 @@
-// The first mate's verbs as each of the two commands serves them, and the verbs Crew has not built.
+// The Group Leader's verbs as each of the two commands serves them, and the verbs Crew has not built.
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { describe, expect, it } from "vitest";

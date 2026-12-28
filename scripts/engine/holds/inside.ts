@@ -1,4 +1,4 @@
-// The script of `npm run engine:holds`, in the box. One group with one project; its first mate starts as many
+// The script of `npm run engine:holds`, in the box. One group with one project; its Group Leader starts as many
 // crewmates as the Owner asks for, and each one's turn runs a command that lasts.
 
 import { execFileSync } from "node:child_process";
@@ -37,11 +37,11 @@ const { api, program: standIn } = await standInClaude(home, client);
 const MOST_CREWMATES = Math.max(...crewmates.split(",").map(Number));
 /** What the crewmates do when asked: run the long command, or end their turn. */
 let crewmatesWork = true;
-/** How many the first mate has still to start. */
+/** How many the Group Leader has still to start. */
 let toStart = 0;
 let started = 0;
 /** Requests by who sent them. */
-const asked = { crewmate: 0, firstMate: 0 };
+const asked = { crewmate: 0, groupLeader: 0 };
 api.answer((request, res) => {
   const { tools = [], messages = [] } = request.body;
   const names = tools.map(({ name }) => name);
@@ -52,7 +52,7 @@ api.answer((request, res) => {
   };
   const start = names.find((name) => name.endsWith("spawn_crewmate"));
   if (start) {
-    asked.firstMate++;
+    asked.groupLeader++;
     if (toStart === 0) return answerText(request, res, "Noted.");
     toStart--;
     started++;
@@ -129,7 +129,7 @@ class World {
     return this.backend.ask<T>({ request, args });
   }
 
-  /** Has the first mate start `count` crewmates, and waits until each runs its command. */
+  /** Has the Group Leader start `count` crewmates, and waits until each runs its command. */
   async work(count: number): Promise<void> {
     const { repo } = await this.ask<{ repo: { id: string } }>("inf:repos:setup", { kind: "adopt", path: join(this.workspace, "Projects/QuizLab") });
     await this.ask("inf:repos:configure", repo.id, { delivery: "local-only", rigor: "standard" });
@@ -171,12 +171,12 @@ async function killedInMidTurn(): Promise<void> {
   const left = new Set([...claudes(), ...commands()].map(({ pid }) => pid));
 
   await world.pomade("run-2");
-  Object.assign(asked, { crewmate: 0, firstMate: 0 });
+  Object.assign(asked, { crewmate: 0, groupLeader: 0 });
   await world.start();
   // By process id: the engine that starts has a `claude` of its own list the models.
   expect("what the killed backend left is ended at the next start", left.size > 0 && !processes().some(({ pid }) => left.has(pid)));
   await wait(STILL_MS);
-  expect(`Pomade was closed: nothing moved in ${STILL_MS / 1000} s (${JSON.stringify(asked)})`, asked.crewmate + asked.firstMate === 0 && claudes().length === 0);
+  expect(`Pomade was closed: nothing moved in ${STILL_MS / 1000} s (${JSON.stringify(asked)})`, asked.crewmate + asked.groupLeader === 0 && claudes().length === 0);
   const waiting = (await world.state()).waiting ?? [];
   say(`   waits: ${JSON.stringify(waiting)}`);
   const lane = waiting.find((each) => each.lane !== "firstmate")?.lane ?? "";
@@ -208,7 +208,7 @@ async function killedInMidTurn(): Promise<void> {
   await world.ask("inf:task:steer", lane, "Count it again.");
   await until("it is in mid-turn", 30, () => commands().length === 1);
   await world.end("SIGKILL");
-  Object.assign(asked, { crewmate: 0, firstMate: 0 });
+  Object.assign(asked, { crewmate: 0, groupLeader: 0 });
   await world.start();
   // The engine tries a cut turn again 90 s after its last attempt, at its next look, one a minute.
   const again = Date.now();

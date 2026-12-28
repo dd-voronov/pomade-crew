@@ -78,7 +78,7 @@ describe("the list", () => {
     expect(all.cards.map((row) => (row.status === "ok" ? row.own?.order : null))).toEqual([0, 1, 2, 3, 4, undefined]);
   });
 
-  it("gives a card to its task's project, and to the group what is the first mate's or of a project that is gone", async () => {
+  it("gives a card to its task's project, and to the group what is the Group Leader's or of a project that is gone", async () => {
     shop.open = [FEE, PLAN];
     expect(idsOf(await list({ projectId: "p-shop" }))).toEqual([FEE.id]);
     expect(idsOf(await list({ projectId: "group:g-shop" }))).toEqual([PLAN.id]);
@@ -124,10 +124,10 @@ describe("one card", () => {
     expect((await read(FEE.id)).thread.map(({ number }) => number)).toEqual([41, 42]);
   });
 
-  it("names Crew on a card of Crew's own, and the first mate on its", async () => {
+  it("names Crew on a card of Crew's own, and the Group Leader on its", async () => {
     shop.open = [STUCK, PLAN];
     expect(await read(STUCK.id)).toMatchObject({ saved: { card: { meta: "Crew · SHOP-9" } }, own: { byCrew: true, lane: { lane: "9f2c1a7b" } } });
-    expect(await read(PLAN.id)).toMatchObject({ saved: { card: { meta: "First mate" } }, own: { byCrew: false, lane: { lane: "firstmate" } } });
+    expect(await read(PLAN.id)).toMatchObject({ saved: { card: { meta: "Group Leader" } }, own: { byCrew: false, lane: { lane: "firstmate" } } });
   });
 
   it("says what changed since the Owner looked, and that they looked", async () => {
@@ -364,7 +364,7 @@ describe("files under a card", () => {
     await expect(comment({ words: "Like this", files, answers: [{ ...PICKS[0], values: ["weight"] }] })).resolves.toMatchObject({ status: "refused", reason: "shop.png did not arrive whole. Send it again." });
   });
 
-  it("go without words, and to a first mate with a text's own words", async () => {
+  it("go without words, and to a Group Leader with a text's own words", async () => {
     shop.open = [PLAN];
     await call(CARD_METHODS.comment, { cardId: PLAN.id, revision: revisionOf(PLAN.offerId), files: handed() });
     expect(repliesOf()).toEqual([{ text: "", images: IMAGES, files: [{ name: "codes.csv", text: "SPRING,10\n" }] }]);
@@ -524,7 +524,7 @@ describe("what is told", () => {
     expect(told[1]?.cards.map(({ cardId }) => cardId)).toEqual([FEE.id]);
   });
 
-  it("has no card that the first mate waits for the account while Crew's own says it", async () => {
+  it("has no card that the Group Leader waits for the account while Crew's own says it", async () => {
     let speaks = true;
     const both = groupCards({ running: () => [shop.running], changed: () => {}, say, accountSpeaks: () => speaks });
     shop.open = [{ ...PLAN, id: "card-fm-no-headroom", author: "host" } as typeof PLAN, FEE];

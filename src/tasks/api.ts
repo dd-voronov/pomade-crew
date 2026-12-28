@@ -35,7 +35,7 @@ export const TASK_METHODS = {
   followup: "tasks.followup",
   /** `CrewmateRequest` → `CrewmateAnswer`: one task by key, or a list by filters, as text for an agent. */
   query: "tasks.query",
-  /** `CrewmateRequest` → `CrewmateAnswer`, the first mate's calls (`src/tasks/firstMateCall.ts`): files a task. */
+  /** `CrewmateRequest` → `CrewmateAnswer`, the Group Leader's calls (`src/tasks/groupLeaderCall.ts`): files a task. */
   create: "tasks.create",
   /** Changes a task, starts one that is filed, or drops it. */
   update: "tasks.update",
@@ -145,7 +145,7 @@ export type TaskEvent =
   | { at: number; kind: "filed"; origin: string; why: string }
   | CardEvent
   | DirectionEvent
-  | FirstMateEvent
+  | GroupLeaderEvent
   /** The crewmate's session was ended, by Stop or by hand; the task and its worktree stay. */
   | { at: number; kind: "stopped"; from?: string; by?: "captain" }
   /** The crewmate was told to pause, or was sent on: by the agent in the tab `from`, or by the Owner. */
@@ -153,8 +153,8 @@ export type TaskEvent =
   /** Its session ended by an error, or while it was at work as Pomade quit. */
   | { at: number; kind: "broken" | "cut-off"; from?: string };
 
-/** What an agent did to a task with the first mate's commands; `by` is its tab. */
-export type FirstMateEvent = { at: number; by?: string } & (
+/** What an agent did to a task with the Group Leader's commands; `by` is its tab. */
+export type GroupLeaderEvent = { at: number; by?: string } & (
   | { kind: "created" }
   /** Each change in a few words. */
   | { kind: "changed"; changes: string[] }
@@ -185,7 +185,7 @@ export type CardEvent = { at: number; cardId: string; revision: number; words?: 
   | { kind: "closed"; branch?: string }
 );
 
-/** The group's first mate merged the branch, with no card, under a standing direction the Owner had approved in these words. */
+/** The group's leader merged the branch, with no card, under a standing direction the Owner had approved in these words. */
 export type DirectionEvent = Landed & { at: number; under: { id: string; text: string }; cardId?: undefined; revision?: undefined; words?: undefined; pullRequest?: number };
 
 /**
@@ -278,7 +278,7 @@ export type ContinueAnswer =
 /** `group`: a group's id or name, for the projects in it and in its sub-groups; every project's without it. */
 export type ContinueAllRequest = { group?: string; caller?: Caller };
 export type ContinueAllAnswer =
-  /** The keys of those that were sent on, and why the others were not; the screen's own call sends the first mates on too, `first mate` in `left`. */
+  /** The keys of those that were sent on, and why the others were not; the screen's own call sends the Group Leaders on too, as `first mate` in `left`. */
   | { status: "done"; sentOn: string[]; left: { key: string; reason: string }[] }
   | { status: "refused"; refusal: string };
 
@@ -287,7 +287,7 @@ export const TASKS_CHANGED = "tasks.changed";
 /** `path` and `id` as in `TaskRow`. */
 export type TasksChanged = { tasks: { path: string; id: string; projectId: string | null }[] };
 
-/** `params` are the fields of the verb's call (`src/tasks/crewmateCall.ts`, `src/tasks/firstMateCall.ts`). */
+/** `params` are the fields of the verb's call (`src/tasks/crewmateCall.ts`, `src/tasks/groupLeaderCall.ts`). */
 export type CrewmateRequest = { caller: Caller; params: Record<string, unknown> };
 export type CrewmateAnswer =
   /** The words are for the agent. */

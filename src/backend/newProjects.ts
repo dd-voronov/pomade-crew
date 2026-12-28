@@ -1,4 +1,4 @@
-// A project that a group's first mate asks for and the Owner confirms. `prepare` checks what was asked for and puts up a
+// A project that a group's leader asks for and the Owner confirms. `prepare` checks what was asked for and puts up a
 // card of Crew's own words; `press` creates what that card showed, with `project.create` of Pomade, in that group and
 // nowhere else.
 //
@@ -12,7 +12,7 @@
 //   pressed   the press is noted, and the card is about to take it
 //   calling   Pomade is asked, or is about to be
 //   made      the project is there
-//   done      the first mate knows of it
+//   done      the Group Leader knows of it
 //   refused   Pomade said no; the card is about to ask again
 //
 // Whether Pomade did what nobody heard the answer to is told by looking: it has one project of a name and of a folder.
@@ -57,7 +57,7 @@ type Kept = {
   shown: string;
   project: NewProject;
   step: Step;
-  /** The Owner's answer in the words the first mate gets. */
+  /** The Owner's answer in the words the Group Leader gets. */
   answer?: string;
   /** The project there is now. */
   made?: { id: string; name: string };
@@ -70,7 +70,7 @@ type Waits = { waits: true };
 
 /** `press` creates in the background what the card showed. */
 export type NewProjects = CrewsOwnCards & {
-  /** The API of the first mate's command. */
+  /** The API of the Group Leader's command. */
   methods: Record<string, ApiHandler>;
   /** Goes on with what was cut short. */
   tryAll(): void;
@@ -277,7 +277,7 @@ export function newProjects({ state, workspace, store, git, who, tabs, groups, h
     if (!stopped && [...kept.values()].some((each) => isUnderWay(each) && !running.has(each.cardId))) retry = setTimeout(tryAll, retryMs);
   };
 
-  // What the first mate asks for.
+  // What the Group Leader asks for.
 
   const checked = async ({ kind, name, folder: named, git: wantsGit, why }: PrepareProject, { id: groupId }: Group, all: GroupList): Promise<NewProject> => {
     const problems = [

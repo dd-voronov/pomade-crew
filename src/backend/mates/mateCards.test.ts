@@ -40,8 +40,8 @@ function made() {
   };
 }
 
-describe("a first mate's card that changes the group's document", () => {
-  it("writes what it showed on the press of its button, and tells the first mate so", () => {
+describe("a Group Leader's card that changes the group's document", () => {
+  it("writes what it showed on the press of its button, and tells the Group Leader so", () => {
     const at = made();
     expect(at.cards.refusalOf(GROUP, PROPOSAL)).toBeUndefined();
     at.press(GROUP_DOCUMENT_BUTTON);

@@ -9,7 +9,8 @@ import { DECLINE_ACTION_ID } from "../../process/ported/shared/cardLeave.ts";
 import type { EngineCardTask, EngineClosedCard, EngineCardMerge, WaitingLane } from "../../engine/contract.ts";
 import type { RunningGroup } from "./engines.ts";
 
-export const FIRST_MATE = "firstmate";
+/** The engine's name of the Group Leader's lane. */
+export const GROUP_LEADER = "firstmate";
 
 /** The answer that holds the words of the card's field. */
 export const FIELD_ANSWER = "anything_else";
@@ -48,7 +49,7 @@ export type OwnShown = {
   /** Higher stands first. */
   priority: number;
   own: OwnCard;
-  /** The first mate reads what the Owner writes under it, whoever wrote the card. */
+  /** The Group Leader reads what the Owner writes under it, whoever wrote the card. */
   mateReads: boolean;
   /** On a card with a Merge that waits for the Owner. */
   leftOut: CardLeftOut[];
@@ -64,11 +65,11 @@ export const isOnStage = ({ awaiting, sentBackAt }: EngineCard): boolean => awai
 /** The number by which the screens tell one version of a card from another. An offer's id is random, so a later one may have a lower number. */
 export const revisionOf = (offerId: string | undefined): number => (offerId === undefined ? 1 : Number.parseInt(offerId.replace(/[^\da-f]/gi, "").slice(0, 12) || "0", 16) + 1);
 
-const isFirstmates = ({ id, author }: Pick<EngineCard, "id" | "author">): boolean => author === "firstmate" || id.startsWith("card-fm-");
+const isLeadersCard = ({ id, author }: Pick<EngineCard, "id" | "author">): boolean => author === "firstmate" || id.startsWith("card-fm-");
 
-/** Whose session the card is about: its task's crewmate, else the first mate that wrote it. */
+/** Whose session the card is about: its task's crewmate, else the Group Leader that wrote it. */
 function laneOf(groupId: string, card: EngineCard): CardLane | null {
-  if (isFirstmates(card)) return { groupId, lane: FIRST_MATE };
+  if (isLeadersCard(card)) return { groupId, lane: GROUP_LEADER };
   return card.taskId === undefined ? null : { groupId, lane: card.taskId };
 }
 
@@ -77,7 +78,7 @@ const canReply = ({ author, replies, answeredBy, taskId }: EngineCard): boolean 
 /** The writer's name as every card of Crew's gives it. */
 function metaOf(card: EngineCard, task: EngineCardTask | undefined): string {
   if (card.author === "host") return task ? `Crew · ${task.key}` : "Crew";
-  if (isFirstmates(card)) return "First mate";
+  if (isLeadersCard(card)) return "Group Leader";
   return task ? `${task.key} ${task.title}` : card.meta;
 }
 
@@ -117,13 +118,13 @@ const SETTLED = "Settled by your reply:";
 
 function endedWords({ by, reason, line }: NonNullable<EngineCard["ended"]>): string {
   if (line.startsWith(SETTLED)) return `You answered this in words: ${sentence(line.slice(SETTLED.length).replace(/\.? Nothing on it waits on you\.$/, ""))}`;
-  const who = by === "firstmate" ? "The first mate" : "The crewmate";
+  const who = by === "firstmate" ? "The Group Leader" : "The crewmate";
   return reason === undefined || reason.trim() === "" ? `${who} withdrew it.` : `${who} withdrew it: ${sentence(reason)}`;
 }
 
 /** Why the session of a lane that waits for the Owner has not read their answer. */
 function heldWords({ held }: WaitingLane, isMate: boolean): string {
-  const who = isMate ? "the first mate" : "the crewmate";
+  const who = isMate ? "the Group Leader" : "the crewmate";
   if (held === "paused") return `You paused ${who} before it read it.`;
   if (held === "stopped") return `You stopped ${who} before it read it.`;
   return `Pomade was closed before ${who} read it.`;
@@ -179,7 +180,7 @@ function openNews({ ended, changes }: EngineCard): CardNews | null {
 function closedNews(card: EngineCard, closed: EngineClosedCard, groupId: string, waiting: readonly WaitingLane[]): CardNews | null {
   const lane = laneOf(groupId, card)?.lane;
   const held = waiting.find((each) => each.lane === lane);
-  if (closed.unheard && held) return { is: "waits", for: "continue", what: "answer", reason: heldWords(held, lane === FIRST_MATE) };
+  if (closed.unheard && held) return { is: "waits", for: "continue", what: "answer", reason: heldWords(held, lane === GROUP_LEADER) };
   return closed.merge?.is === "waiting" ? mergeNews(closed.merge) : null;
 }
 
@@ -199,7 +200,7 @@ function endOf({ ending, answers }: EnginePast, card: EngineCard, revision: numb
     const given = answers.filter(({ name }) => name !== FIELD_ANSWER);
     return { state: "answered", answered: { button: { id: actionId ?? "close", label: label ?? (how === "chose" ? "Got it" : "Close") }, at, revision, ...(words === undefined ? {} : { words }), ...(given.length > 0 ? { answers: given } : {}) } };
   }
-  const reason = how === "chose" && label !== undefined ? `${by === "firstmate" ? "the first mate" : "Crew"} chose ${label}` : WITHDRAWN[how];
+  const reason = how === "chose" && label !== undefined ? `${by === "firstmate" ? "the Group Leader" : "Crew"} chose ${label}` : WITHDRAWN[how];
   return { state: "withdrawn", withdrawn: { at, ...(reason === undefined ? {} : { reason }) } };
 }
 
@@ -222,8 +223,8 @@ type Of = Pick<RunningGroup, "group" | "engine" | "projectOf" | "leftOut"> & { w
 
 function shown({ group, engine, projectOf, leftOut }: Of, card: EngineCard, revision: number, end: Pick<SavedCard, "state">, news: CardNews | null): OwnShown {
   const task = card.taskId === undefined ? undefined : engine.cards.taskOf(card.taskId);
-  // A first mate's own card is the group's, whichever task it speaks of.
-  const projectId = task?.project === undefined || isFirstmates(card) ? undefined : projectOf(task.project);
+  // A Group Leader's own card is the group's, whichever task it speaks of.
+  const projectId = task?.project === undefined || isLeadersCard(card) ? undefined : projectOf(task.project);
   const owner: CardOwner = projectId === undefined ? { kind: "group", id: group.id } : { kind: "project", id: projectId };
   const plain = plainCard(card, task);
   const changedAt = card.ended?.at ?? card.changes?.at ?? card.createdAt;
@@ -256,7 +257,7 @@ function shown({ group, engine, projectOf, leftOut }: Of, card: EngineCard, revi
     },
     saved,
     priority: card.priority,
-    mateReads: isFirstmates(card) || card.answeredBy === "firstmate",
+    mateReads: isLeadersCard(card) || card.answeredBy === "firstmate",
     leftOut: saved.state === "open" && card.taskId !== undefined && plain.actions.some((action) => mergeEffectOf(action) !== undefined) ? leftOut(card.taskId) : [],
     own: { byCrew, news, lane: laneOf(group.id, card), replies: canReply(card), marks: news?.is === "changed" && !news.rewritten ? (card.changes?.marks ?? []) : [] },
   };

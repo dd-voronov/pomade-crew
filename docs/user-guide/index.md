@@ -13,7 +13,7 @@ answer one.
 - [Your cards](cards.md) — the list and its notices; a card and its questions; answering, and whether the agent
   has the answer; a crewmate's merge card, a careful review, its pull request and the private files left out of a merge; a card's
   agent and pictures; a file Crew cannot read; models and the card's width.
-- [The first mate](first-mate.md) — write to a group's first mate: what it does alone, what it asks on a card, what wakes it,
+- [The Group Leader](group-leader.md) — write to a group's leader: what it does alone, what it asks on a card, what wakes it,
   what the crew may do in a project, discarded work and how to bring it back or delete it, what happens when Pomade restarts, and the two ways your crew can run.
 - [Crewmates](crewmates.md) — ask for a crewmate for a piece of work: what the project needs, which
   model it runs on, where the work goes, what you see, and how to follow, message, pause and stop it;

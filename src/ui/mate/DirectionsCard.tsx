@@ -59,7 +59,7 @@ export function DirectionsCard({ host, groupId, group, loaded, tools, width, tel
     void act(id, async () => {
       const said = await review(host, how, { groupId, id });
       if (said !== undefined) setRefusal([said]);
-      else if (how !== "keep") tell("Removed. The first mate will not suggest it again.");
+      else if (how !== "keep") tell("Removed. The Group Leader will not suggest it again.");
       onChanged();
     });
   };
@@ -111,7 +111,7 @@ export function DirectionsCard({ host, groupId, group, loaded, tools, width, tel
     onMove: (to) => move(line, to, true),
     onReview: (how) => press(how, line),
   });
-  const foot = held.some((each) => !("until" in each)) ? "Enter saves, Esc leaves it as it was." : "Double-click one to change it. To add one, tell the first mate.";
+  const foot = held.some((each) => !("until" in each)) ? "Enter saves, Esc leaves it as it was." : "Double-click one to change it. To add one, tell the Group Leader.";
   return (
     <PopupFrame tag="Directions" name={`${group} and every group`} tools={tools} width={width} foot={foot}>
       {refusal !== undefined && (

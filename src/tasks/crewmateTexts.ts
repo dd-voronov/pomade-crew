@@ -63,7 +63,7 @@ const PULL_REQUEST_CARD = [
   "- After any later commit the card has no Merge until you show it again under the same id, which adds that version to the pull request. To bring in what is new on GitHub's main branch, run `git fetch` and merge it from the remote into your branch.",
 ].join("\n");
 
-/** For the crewmate of a group's first mate: that one may merge where the Owner has said that no card is needed. */
+/** For the crewmate of a group's leader: that one may merge where the Owner has said that no card is needed. */
 const UNDER_DIRECTION = `- When a standing direction the captain approved lets this very change merge without asking, show no merge card: commit, and report with \`--finished\` and \`--risk\`, your honest rating of each dimension you can judge, naming the direction. The first mate then merges it, or asks you for the merge card. A direction with \`heard: false\` lets nothing merge. In doubt, show the card.`;
 
 /** The passage on where a crewmate with a worktree works, and what Crew does with its branch. */
@@ -136,7 +136,7 @@ export function messageText({ key }: Pick<TaskRecord, "key">, text: string): str
   return `This is the first mate's message on your task ${key}. Crew sends it to you.\n\n${text.trim()}`;
 }
 
-/** The same for words of the Owner's own, which they said past the first mate. */
+/** The same for words of the Owner's own, which they said past the Group Leader. */
 export function ownersMessageText({ key }: Pick<TaskRecord, "key">, text: string): string {
   return `This is the captain's own message on your task ${key}, past the first mate. Crew sends it to you.\n\n${text.trim()}`;
 }

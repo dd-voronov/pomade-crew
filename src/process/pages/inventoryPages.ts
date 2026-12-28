@@ -61,7 +61,7 @@ const KIND_TITLE: Readonly<Record<Kind, string>> = {
 };
 
 const KIND_WHAT: Readonly<Record<Kind, string>> = {
-  "prompts and briefs": "the system prompts, the first mate's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read",
+  "prompts and briefs": "the system prompts, the Group Leader's guides, the briefs a crewmate starts from, the questions to decision models, and the modules they read",
   runbooks: "the 18 built-in runbooks: guidance, skills and card parts, with their message files",
   tools: "the tools' names, descriptions and parameters, as an agent is served them",
   messages: "what the app tells an agent between its actions: wakes, notes, refusals and report intake",
@@ -120,7 +120,7 @@ function countBy<T, K extends string | number>(items: readonly T[], key: (item: 
 const STEP_WORDS: Readonly<Record<string, string>> = {
   "2": "cards",
   "4": "the Crew command",
-  "5": "first mates",
+  "5": "Group Leaders",
   "6": "limits and model choice",
   "8": "own agent sessions",
   "9": "strict steps",
@@ -155,10 +155,10 @@ type NamedText = { readonly name: string; readonly group: string; readonly text:
 /** Every text the pages and the message index render, to find the tools each names. */
 function agentTexts(): NamedText[] {
   const texts: NamedText[] = [
-    { name: "the first mate's prompt", group: "prompts", text: (mode) => withAppToolWords(mode, firstmatePrompt) },
+    { name: "the Group Leader's prompt", group: "prompts", text: (mode) => withAppToolWords(mode, firstmatePrompt) },
     ...guidesInPromptOrder().map((name) => ({ name: `the ${name} guide`, group: "prompts", text: (mode: AppToolWordsMode) => withAppToolWords(mode, () => firstmateGuide(name)) })),
     { name: "the sequences", group: "prompts", text: () => FIRSTMATE_SEQUENCES },
-    { name: "the first mate's summary words", group: "prompts", text: () => FIRSTMATE_SUMMARY },
+    { name: "the Group Leader's summary words", group: "prompts", text: () => FIRSTMATE_SUMMARY },
     { name: "the crewmate's prompt", group: "prompts", text: (mode) => withAppToolWords(mode, () => crewmatePrompt("reviewed", mode)) },
     { name: "a build's brief", group: "prompts", text: (mode) => withAppToolWords(mode, () => buildBrief("reviewed", mode)) },
     { name: "the review brief", group: "prompts", text: (mode) => withAppToolWords(mode, () => reviewerBrief(mode)) },
@@ -303,7 +303,7 @@ function inventoryPage(records: ProcessRecords): Page {
       RUNBOOK_CATALOG.map((entry) => [entry.name, entry.state === "waiting" || entry.state === "not-ported" ? `${entry.state}: ${entry.locked}` : entry.state, entry.description]),
     ),
     "## Tools",
-    `The inventory holds ${TOOL_INVENTORY.length} tools of Infinitary's, each with the step of the plan that brings it. Crew serves none of them as a tool yet: an agent calls those of steps 2 and 4, and those of step 5 whose note names a verb, as verbs of Crew's commands. \`app_command\` waits for a session whose shell cannot carry the commands. A call of a tool Crew has not built gets one common answer: "${notBuiltAnswer("<tool>")}" Not ported: ${TOOL_INVENTORY.filter((entry) => entry.replacedBy !== undefined).map((entry) => `\`${entry.name}\``).join(", ")}; no text names them, and an agent uses what their note says. Of the ${SERVED_TOOLS.length} tools Infinitary serves a first mate or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of ${SERVED_TOOLS.filter((tool) => tool.words).length}. Left out: ${SERVED_TOOLS.filter((tool) => !tool.words).map((tool) => `\`${tool.name}\` (${tool.seat}): ${tool.note ?? ""}`).join(" ")}`,
+    `The inventory holds ${TOOL_INVENTORY.length} tools of Infinitary's, each with the step of the plan that brings it. Crew serves none of them as a tool yet: an agent calls those of steps 2 and 4, and those of step 5 whose note names a verb, as verbs of Crew's commands. \`app_command\` waits for a session whose shell cannot carry the commands. A call of a tool Crew has not built gets one common answer: "${notBuiltAnswer("<tool>")}" Not ported: ${TOOL_INVENTORY.filter((entry) => entry.replacedBy !== undefined).map((entry) => `\`${entry.name}\``).join(", ")}; no text names them, and an agent uses what their note says. Of the ${SERVED_TOOLS.length} tools Infinitary serves a Group Leader or a crewmate (a tool served to both counts twice), Crew holds the words (name, description, parameters) of ${SERVED_TOOLS.filter((tool) => tool.words).length}. Left out: ${SERVED_TOOLS.filter((tool) => !tool.words).map((tool) => `\`${tool.name}\` (${tool.seat}): ${tool.note ?? ""}`).join(" ")}`,
     table(
       ["Plan step", "Tools"],
       [...toolSteps.map(([step, count]) => [stepName(step), count]), ["**All**", TOOL_INVENTORY.length]],
@@ -344,7 +344,7 @@ function inventoryPage(records: ProcessRecords): Page {
       ["Text", "Waits for", "Files", "What it is"],
       WAITING_TEXTS.map((text) => [text.name, text.waitsFor, text.files.length, text.what]),
     ),
-    "The first mate's per-turn context block is built by Crew (`src/backend/mates/mateFacts.ts`) from the words of `src/core/orchestrator/firstmateContext.ts`, for what Crew has.",
+    "The Group Leader's per-turn context block is built by Crew (`src/backend/mates/mateFacts.ts`) from the words of `src/core/orchestrator/firstmateContext.ts`, for what Crew has.",
     "## Exceptions",
     `Crew holds text differently from Infinitary in ${exceptions.length} places, beyond the names its word map changes. [The exceptions page](exceptions.md) lists each, with its reason.`,
   ];

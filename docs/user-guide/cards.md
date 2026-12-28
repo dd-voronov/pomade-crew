@@ -14,7 +14,7 @@ once the card is answered or withdrawn.
 ## Waiting on you
 
 The side panel lists the open cards: the newest first while your crew works in Pomade's terminals, the most important first in
-[Crew's own sessions](first-mate.md#terminals-or-crews-own-sessions). Each row shows what the card is (**Decision**,
+[Crew's own sessions](group-leader.md#terminals-or-crews-own-sessions). Each row shows what the card is (**Decision**,
 **Note** or **Merge**), its title, the agent that wrote it (for a crewmate, its task) and the time.
 
 - A blue dot marks a card you have not opened, or one the agent has changed since.
@@ -42,7 +42,7 @@ Click a row to open its card in Crew's tab. The next card opens in the same tab.
 
 When the agent changes a card it can also say something about it, such as what it changed. Its lines and yours are the
 card's **Conversation**, at the right of the card, the oldest first, each with its time. **crew** is the agent that wrote
-the card and **mate** the first mate. The conversation stays there after you answer. Crew writes there too, as **app**,
+the card and **leader** the Group Leader. The conversation stays there after you answer. Crew writes there too, as **app**,
 when it could not carry out your press. **working** at its end means the agent is busy since you wrote.
 
 Where there is no room beside the card, the conversation is under its text. **›** hides it: one line above the field then
@@ -108,7 +108,7 @@ A [crewmate's](crewmates.md) card names its task, such as `QUIZ-1 Add a timer`. 
   the crewmate back.
 - **Discard** ends the crewmate and drops the task; nothing of the work gets on main. It asks once more: press it
   again to do it. A card whose work goes on has **Not now** in its place, which only answers the crewmate.
-  - In Crew's own sessions the work is kept under **Group**, at the top of the first mate's screen, where you can [bring it back or delete it](first-mate.md#discarded-work-that-is-kept).
+  - In Crew's own sessions the work is kept under **Group**, at the top of the Group Leader's screen, where you can [bring it back or delete it](group-leader.md#discarded-work-that-is-kept).
   - In Pomade's terminals the branch and its worktree are deleted, with every commit that is not on main. While there are changes
     that are not committed, nothing is discarded.
 - **Review carefully** (own sessions) has a second crewmate read the change before you merge. If it finds something only you can decide, you get a card; clear
@@ -144,7 +144,7 @@ the card links to the pull request.
 - **The card is open again** (Pomade's terminals) when a check failed, a review is missing, the work conflicts with GitHub's main or has
   to be brought up to date with it, or the pull request was closed there. The reason is in the conversation.
 - **Discard** (Pomade's terminals) also closes the pull request and deletes its branch on GitHub. If GitHub does not let Crew close it, the
-  card says that it is still open. In Crew's own sessions such a card has **Not now** in its place; to drop the work, tell the first mate.
+  card says that it is still open. In Crew's own sessions such a card has **Not now** in its place; to drop the work, tell the Group Leader.
 - **A note in place of the merge card** means your GitHub account may not merge there. The maintainer decides on
   GitHub. **Done** closes the task and leaves the pull request open. A note on work that goes on has **Got it**.
 
@@ -272,21 +272,21 @@ leaves the file as it is. If a newer Crew wrote it, update Crew.
 
 ## Settings
 
-The gear at the top of the panel (**Crew settings**) opens the settings, and so does the one in the top row of a first mate's screen. They are for every project, and a change
-is saved at once. At the right of their title is the version of Crew you have. Two of them have pages of their own: [how the crew runs](first-mate.md#terminals-or-crews-own-sessions), and
+The gear at the top of the panel (**Crew settings**) opens the settings, and so does the one in the top row of a Group Leader's screen. They are for every project, and a change
+is saved at once. At the right of their title is the version of Crew you have. Two of them have pages of their own: [how the crew runs](group-leader.md#terminals-or-crews-own-sessions), and
 [what is there only in Crew's own sessions](own-sessions.md): the crew's sign-in, runbooks, limits, your general instructions and keeping the Mac awake.
 
 ### Models by difficulty
 
 A task is **Simple**, **Normal**, **Hard** or **On demand**. For each, choose the model and how much it reasons.
-Who says how hard it is depends on [how the crew runs](first-mate.md#terminals-or-crews-own-sessions):
+Who says how hard it is depends on [how the crew runs](group-leader.md#terminals-or-crews-own-sessions):
 
 - **In Pomade's terminals,** the agent that starts the crewmate says it. A task with no word on it is Normal.
-- **In Crew's own sessions,** the first mate says it. If it does not, a change is Normal, a plan, research or a review
+- **In Crew's own sessions,** the Group Leader says it. If it does not, a change is Normal, a plan, research or a review
   is Hard, and a quick look or a chore is Simple. A task that is hard to place is Normal. The section is called
-  **Models** there, and the first mates have a row of their own.
+  **Models** there, and the Group Leaders have a row of their own.
 
-In Crew's own sessions, first mates run on Normal's model when their own is used up.
+In Crew's own sessions, Group Leaders run on Normal's model when their own is used up.
 
 At the right, **A start right now** shows what a crewmate would get at this moment:
 

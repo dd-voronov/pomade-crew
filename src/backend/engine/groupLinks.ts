@@ -1,6 +1,6 @@
 // The links between tasks of different groups: which task waits for which task of another group. No engine knows another's
 // tasks, so Crew keeps the waits, each in a file with the data of the group that waits, and closes one when the task it
-// is for is done. When that task was dropped, or its group is gone, the wait stands and the first mate is told: whether
+// is for is done. When that task was dropped, or its group is gone, the wait stands and the Group Leader is told: whether
 // to go on without it is theirs to say. What an engine was not told yet it is told after the next start.
 
 import { mkdirSync, readFileSync } from "node:fs";

@@ -30,7 +30,7 @@ import { writeWhole } from "./taskFiles.ts";
 export type LandingKind = "merge" | "discard" | "close";
 export type LandingStep = "asked" | "ended" | "prepared" | "merged" | "removed" | "renewed" | "settled" | "refused" | "raised";
 
-/** The standing direction a first mate merges under, and the group it is the first mate of. */
+/** The standing direction a Group Leader merges under, and the group it is the Group Leader of. */
 export type UnderDirection = { id: string; text: string; groupId: string };
 
 /** What set the operation going. */

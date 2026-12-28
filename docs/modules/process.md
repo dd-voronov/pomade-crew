@@ -20,7 +20,7 @@ How a file is ported, the manifest's fields, the word map, tool data and lifted 
 
 The [inventory](../process/inventory.md) counts it, generated from the code:
 
-- **Prompts and briefs** — the first mate's and the crewmate's system prompts, the first mate's eleven
+- **Prompts and briefs** — the Group Leader's and the crewmate's system prompts, the Group Leader's eleven
   guides, the briefs a crewmate starts from, the questions to decision models.
 - **Runbooks** — all 18 of Infinitary's built-in runbooks in a catalog, each on, off, waiting for a
   feature or not ported (`src/process/runbooks/catalog.ts`).
@@ -37,7 +37,7 @@ The [inventory](../process/inventory.md) counts it, generated from the code:
 ## The pages
 
 `docs/process/` shows what each agent is told, assembled by the ported code from made-up inputs, and
-what Crew holds: start at its [index](../process/index.md). The first mate's page is its system prompt;
+what Crew holds: start at its [index](../process/index.md). The Group Leader's page is its system prompt;
 its guides, sequences and summary words are on a page of their own. The pages are generated
 (`npm run process:pages`) and a unit test fails when one differs from what the code builds, so a change
 to the ported text shows up as a diff of the page.

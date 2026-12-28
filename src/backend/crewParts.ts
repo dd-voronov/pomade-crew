@@ -33,9 +33,9 @@ import { readSettings } from "./crewFolder.ts";
 import { directionLists } from "./directionLists.ts";
 import { directionService } from "./directionService.ts";
 import { directionSources, ownersWordsIn } from "./directionSources.ts";
-import { firstMateDirections } from "./firstMateDirections.ts";
+import { groupLeaderDirections } from "./groupLeaderDirections.ts";
 import { crewmateEnds } from "./endCrewmate.ts";
-import { type FirstMateCalls, firstMateCalls } from "./firstMateCalls.ts";
+import { type GroupLeaderCalls, groupLeaderCalls } from "./groupLeaderCalls.ts";
 import type { Git } from "./git.ts";
 import { type KeptTexts, keptTexts, type KeptTextsOptions } from "./keptTexts.ts";
 import { type BeforeMergeCard, branchOf, mergeAfter, type MergeCards, mergeCards } from "./mergeCards.ts";
@@ -65,7 +65,7 @@ import { whoCalls, type WhoCalls } from "./whoCalls.ts";
 import { groupNews } from "./groupNews.ts";
 import { type Groups, groupsOf } from "./groups.ts";
 import { sessionFacts } from "./provider/facts.ts";
-import { crewmateOf, firstMateOf, memberSessions } from "./provider/memberSessions.ts";
+import { crewmateOf, groupLeaderOf, memberSessions } from "./provider/memberSessions.ts";
 import { agentsReports, type Reports, type ReportsPace } from "./provider/reports.ts";
 
 export type CrewPartsOptions = {
@@ -84,13 +84,13 @@ export type CrewPartsOptions = {
   closed: () => void;
   /** A project went to another group, or the groups are not what they were. */
   groupsChanged?: () => void;
-  /** What the screen shows of a group's first mate is not what it was. */
+  /** What the screen shows of a group's leader is not what it was. */
   matesChanged?: () => void;
-  /** How long news for a first mate waits for more of it. */
+  /** How long news for a Group Leader waits for more of it. */
   gatherMs?: number;
   /** How long a merge under a direction is waited for before its call is answered. */
   landWaitMs?: number;
-  /** Makes the summaries of first mates' conversations that ended; without it there are none. */
+  /** Makes the summaries of Group Leaders' conversations that ended; without it there are none. */
   summarize?: RunSummary;
   /** How long an agent that was held or cut off works before it counts as going on (`lastingWork.ts`). */
   workLastsMs?: number;
@@ -115,7 +115,7 @@ export type CrewParts = {
   steers: KeptTexts;
   messages: KeptTexts;
   news: KeptTexts;
-  /** The groups' first mates: their sessions, and all that goes to them. */
+  /** The groups' leaders: their sessions, and all that goes to them. */
   mates: Mates;
   /** Their conversations that ended. */
   shelf: Shelf;
@@ -140,15 +140,15 @@ export type CrewParts = {
   holds: CrewmateHolds;
   starts: Starts;
   crewmateCalls: CrewmateCalls;
-  firstMateCalls: FirstMateCalls;
+  groupLeaderCalls: GroupLeaderCalls;
   queued: QueuedStarts;
   /** Gives the crewmates their standing directions. */
   directions: DirectionDelivery;
   /** The API of the standing directions. */
   directionMethods: Record<string, ApiHandler>;
-  /** The API of the settings a first mate changes. */
+  /** The API of the settings a Group Leader changes. */
   settingMethods: Record<string, ApiHandler>;
-  /** The projects first mates ask for, and the Owner's presses that create them. */
+  /** The projects Group Leaders ask for, and the Owner's presses that create them. */
   newProjects: NewProjects;
   /** What the cards' API asks of tasks. */
   cardTasks: CardTasks;
@@ -176,7 +176,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   });
   const messages = kept("messages", "The message", crewmates.agentOf, { carry, held: (folder) => holds.of(folder) !== undefined || isSteered(folder) || steering.isStopping(folder) });
   const news = kept("news", "The news", crewmates.starterOf);
-  /** News of a task goes to the agent that started it; a first mate's goes with its next turn, and `wakes` it for one or not. */
+  /** News of a task goes to the agent that started it; a Group Leader's goes with its next turn, and `wakes` it for one or not. */
   const newsTo = (wakes: boolean): Pick<KeptTexts, "deliver"> => ({
     deliver(folder, text, once) {
       const read = files.read(folder);
@@ -324,7 +324,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     matesChanged();
     reports.look();
   };
-  const ended = shelf({ state, workspace, host, nameOf, summarize, changed: crewShown, left: (groupId, sessionId) => sessions.left(firstMateOf(groupId), sessionId), say, now });
+  const ended = shelf({ state, workspace, host, nameOf, summarize, changed: crewShown, left: (groupId, sessionId) => sessions.left(groupLeaderOf(groupId), sessionId), say, now });
   const mates: Mates = groupMates({
     state,
     shelf: ended,
@@ -342,11 +342,11 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
       groupOfTask,
       groupOfCard: cardGroup,
       crewmateNow: (folder, { crewmate }, there) => holds.of(folder)?.state ?? (crewmate && tabOfAgent({ tabId: crewmate.tabId, sessionId: crewmate.sessionId ?? null }, there)?.state) ?? "closed",
-      directions: directions.forFirstMate,
+      directions: directions.forGroupLeader,
       documents,
       now,
     }),
-    left: (groupId, sessionId) => sessions.left(firstMateOf(groupId), sessionId),
+    left: (groupId, sessionId) => sessions.left(groupLeaderOf(groupId), sessionId),
     changed: crewShown,
     ...(gatherMs !== undefined ? { gatherMs } : {}),
     ...(workLastsMs !== undefined ? { workLastsMs } : {}),
@@ -377,7 +377,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
   const directionMethods = directionService({
     lists,
     group,
-    firstMate: firstMateDirections({
+    groupLeader: groupLeaderDirections({
       lists,
       group,
       whoMay: directionCallers({ who: callers.of, groupOf: groups.of }),
@@ -456,7 +456,7 @@ export function crewParts(options: CrewPartsOptions): CrewParts {
     steering,
     holds,
     starts,
-    firstMateCalls: firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit: callers.admit, workspace, git, host, say, now }),
+    groupLeaderCalls: groupLeaderCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit: callers.admit, workspace, git, host, say, now }),
     queued,
     directions,
     directionMethods,

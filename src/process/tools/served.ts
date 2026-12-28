@@ -1,8 +1,8 @@
-// The tools Infinitary serves a first mate and a crewmate at the pin, each with its words read from
+// The tools Infinitary serves a Group Leader and a crewmate at the pin, each with its words read from
 // the ported source: the tool data of the file that declares it (`PORTED_TOOLS`), and for emit_card
 // the ported card contract. Nothing here writes a word an agent reads.
 //
-// The first mate's set is upstream's own list (`FIRSTMATE_TOOLS`, ported). The crewmate's set is
+// The Group Leader's set is upstream's own list (`FIRSTMATE_TOOLS`, ported). The crewmate's set is
 // upstream's `buildCrewmateTools` (`src/core/pi/crewmateTaskTools.ts`), which calls the code that
 // binds each tool and so is not ported: its names are listed here, and a test holds them to the
 // ported command registry, whose bridged tools are all of them but `web_search` and
@@ -145,7 +145,7 @@ export const CREWMATE_TOOL_SET: readonly { name: string; upstream: string; occur
 ];
 
 /**
- * Every ported tool a first mate or a crewmate is served at the pin, in upstream's order per seat: the
+ * Every ported tool a Group Leader or a crewmate is served at the pin, in upstream's order per seat: the
  * typed tool set, then what a session adds to it.
  */
 export const SERVED_TOOLS: readonly ServedTool[] = [

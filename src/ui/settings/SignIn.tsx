@@ -15,7 +15,7 @@ export function SignIn({ account }: { account: Account }): ReactElement {
   return (
     <section className={page.setting} aria-labelledby={heading}>
       <h2 id={heading}>The crew’s sign-in</h2>
-      <p className={crew.hint}>The first mates and crewmates of all groups run on this Claude account.</p>
+      <p className={crew.hint}>The Group Leaders and crewmates of all groups run on this Claude account.</p>
       <div className={crew.block}>{account.state ? <State account={account} state={account.state} /> : <Line words="Asking Claude Code who is signed in…" />}</div>
     </section>
   );

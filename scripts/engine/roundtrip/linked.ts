@@ -1,5 +1,5 @@
 // Two groups with a link between them, in the box: the Owner wants something in one group once a task of the other is
-// done. The first mate plans it so, Crew stops and starts in between, and the merge in the one group starts the
+// done. The Group Leader plans it so, Crew stops and starts in between, and the merge in the one group starts the
 // crewmate in the other. Meanwhile a third group works too, and never two crewmates at once: that is the limit set here.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -50,7 +50,7 @@ expect(`one crewmate worked at a time: ${turns.join(", ")}`, turns.length === 2)
 
 const key = (await taskOf("g-one"))?.key ?? "";
 await engineOf("g-two").ask("inf:converse", [askedAfter(GROUPS["g-two"], `${key} of g-one`)]);
-await until("the first mate of the other group planned its task", 25, async () => (await taskOf("g-two")) !== undefined);
+await until("the Group Leader of the other group planned its task", 25, async () => (await taskOf("g-two")) !== undefined);
 await until(`it waits for ${key} of g-one, and says so`, 70, async () => JSON.stringify(await engineOf("g-two").ask("inf:tasks:detail", [(await taskOf("g-two"))?.id])).includes(`waits for ${key} of g-one`));
 expect("no crewmate began there", !turns.includes("g-two") && engineOf("g-two").task((await taskOf("g-two"))?.id ?? "")?.status === "open");
 
@@ -66,7 +66,7 @@ expect("the merge card is still up", merge !== undefined);
 if (merge) await engineOf("g-one").ask("inf:cards:act", [merge.card.id, merge.action, "chrome"]);
 say("the Owner pressed merge in g-one");
 await until("its task is done", 40, () => engineOf("g-one").task(key)?.status === "done");
-await until("the first mate that waited hears so", 60, () => told.has("g-two"));
+await until("the Group Leader that waited hears so", 60, () => told.has("g-two"));
 await until("and its crewmate puts up its merge card", 120, async () => (await readyCard(engineOf("g-two"), /merge/i)) !== undefined);
 expect(`every crewmate worked in its turn: ${turns.join(", ")}`, turns.join() === "g-one,g-three,g-two" || turns.join() === "g-three,g-one,g-two");
 

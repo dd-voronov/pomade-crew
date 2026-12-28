@@ -263,7 +263,7 @@ why is the reason for one of your own, which the captain reads beside it.
 
 ## 16. In `src/shared/actions.ts`
 
-Crew has a first mate per group of projects, and a list per group beside the one for all.
+Crew has a Group Leader per group of projects, and a list per group beside the one for all.
 
 Infinitary:
 
@@ -327,7 +327,7 @@ a card's id for their reply or click there, or message:<id> for a message of the
 
 ## 20. In `src/shared/actions.ts`
 
-A line of the first mate's own is new until the captain keeps it, and Crew remembers those that were turned down.
+A line of the Group Leader's own is new until the captain keeps it, and Crew remembers those that were turned down.
 
 Infinitary:
 
@@ -441,7 +441,7 @@ Crew:
 
 ## 27. In `src/core/pi/piResources.ts`
 
-Crew's one sentence of its own (CREW_HOST_NOTE in src/process/hostNote.ts), served to the first mate on every backend in the slot Infinitary keeps for host notes: its own part right after the texts it shares with the crewmate, before the commands note and the backend's tool-name rule.
+Crew's one sentence of its own (CREW_HOST_NOTE in src/process/hostNote.ts), served to the Group Leader on every backend in the slot Infinitary keeps for host notes: its own part right after the texts it shares with the crewmate, before the commands note and the backend's tool-name rule.
 
 Infinitary:
 
@@ -533,7 +533,7 @@ Crew:
 
 ## 32. In `src/core/pi/piResources.ts`
 
-A first mate has the projects of its group; the passage of Crew's own (src/mates/texts.ts) says what it does when asked for another.
+A Group Leader has the projects of its group; the passage of Crew's own (src/mates/texts.ts) says what it does when asked for another.
 
 Infinitary:
 
@@ -1312,7 +1312,7 @@ Crew:
 
 ## 75. In `src/core/pi/taskTools.ts`
 
-Crew has neither guide: a first mate's guides come with its prompt.
+Crew has neither guide: a Group Leader's guides come with its prompt.
 
 Infinitary:
 

@@ -31,7 +31,7 @@ export async function runWorld(sessions: Sessions | "used" | "new") {
   for (const folder of [join(workspace, "quizlab"), ...(sessions === "new" ? [] : [join(workspace, "Apps/pomade-crew")]), ...(sessions === "used" ? ["cards", "tasks"].map((name) => join(workspace, "Apps/pomade-crew", name)) : []), bin, transcripts]) mkdirSync(folder, { recursive: true });
   const settings = join(workspace, "Apps/pomade-crew/settings.json");
   if (sessions === "own" || sessions === "terminals") writeFileSync(settings, `{ "crewmates": 2,\n  "sessions": "${sessions}" }\n`);
-  // The first mate of a group in another workspace, which this Mac's state has as well.
+  // The leader of a group in another workspace, which this Mac's state has as well.
   const elsewhere = join(root, "ud/app-state/pomade-crew/first-mates/g-elsewhere.json");
   mkdirSync(dirname(elsewhere), { recursive: true });
   writeFileSync(elsewhere, ELSEWHERE);
@@ -105,7 +105,7 @@ echo '{"type":"result","result":"","total_cost_usd":0.5}'`);
     past: async () => (await call<PastConversations>("mates.past", { groupId: GROUP })).conversations,
     /** The way that answers now. */
     on: (way: Sessions) => settled(world.look, (look) => (look as SwitchLook | undefined)?.sessions === way && (look.problem === undefined)),
-    /** The Owner's words to the first mate, and the conversation they are in. */
+    /** The Owner's words to the Group Leader, and the conversation they are in. */
     async tell(text: string, session = MATE_SESSION): Promise<void> {
       await call("mates.send", { groupId: GROUP, text });
       if (world.sessions() === "own") return void (await settled(world.look, (look) => look.mates.length === 1));

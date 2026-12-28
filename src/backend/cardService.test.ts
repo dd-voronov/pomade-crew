@@ -281,7 +281,7 @@ describe("writing under a card", () => {
     expect(handed.map(({ text }) => text)).toEqual([...(taskId === "" ? [] : ["The pause is over."]), expect.stringMatching(/\nGo on\.$/)]);
   });
 
-  it("gives the first mate what is written under a card of its own, as the Owner's act", async () => {
+  it("gives the Group Leader what is written under a card of its own, as the Owner's act", async () => {
     const owner = { kind: "group", id: "g-study" } as const;
     const own = savedCard("flour", { actions: CHOICES }, { owner });
     const answered: unknown[] = [];

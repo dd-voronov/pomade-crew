@@ -71,7 +71,7 @@ it("writes nothing after a refusal, and says so", async () => {
   expect(existsSync(written())).toBe(false);
 });
 
-it("gives the first mate the common instructions, and a crewmate those of its folder", async () => {
+it("gives the Group Leader the common instructions, and a crewmate those of its folder", async () => {
   const { agent } = await world();
   mkdirSync(join(workspace, "Projects/quizlab"), { recursive: true });
   writeFileSync(join(workspace, "CLAUDE.md"), "Write plainly.");
@@ -84,7 +84,7 @@ it("gives the first mate the common instructions, and a crewmate those of its fo
   expect(givenText(agent.start.instructions(join(workspace, "Projects/quizlab"), "crewmate"))).toMatch(/Write plainly\.[\s\S]*Run the quiz\./);
 });
 
-it("tells a first mate whose workspace's instructions were turned off that an earlier copy holds no more, and gives them back", async () => {
+it("tells a Group Leader whose workspace's instructions were turned off that an earlier copy holds no more, and gives them back", async () => {
   let isOn = true;
   const { agent } = await world(() => isOn);
   mkdirSync(join(workspace, "Agents/Crew-agent"), { recursive: true });

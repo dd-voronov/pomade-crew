@@ -1,6 +1,6 @@
-// What the backend answers about the groups' first mates, a method each of the manifest's `api` (`src/mates/api.ts`).
-// They are the Owner's way to a first mate, so they answer Crew's own screen alone, and no command has a verb for them;
-// but for `mates.fold`, which the hooks of a first mate's own agent ask.
+// What the backend answers about the groups' leaders, a method each of the manifest's `api` (`src/mates/api.ts`).
+// They are the Owner's way to a Group Leader, so they answer Crew's own screen alone, and no command has a verb for them;
+// but for `mates.fold`, which the hooks of a Group Leader's own agent ask.
 
 import type { AgentTabInfo } from "pomade-kit/protocol";
 import type { ApiHandler } from "pomade-kit/sdk";

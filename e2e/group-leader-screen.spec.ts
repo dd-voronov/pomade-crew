@@ -1,5 +1,5 @@
-// The first mate's screen: over Crew's real backend for what it reads, answers and does, and over a scripted one
-// (`support/mateStage.ts`) for every state a crewmate can be in and for the first mate, which this backend may not have.
+// The Group Leader's screen: over Crew's real backend for what it reads, answers and does, and over a scripted one
+// (`support/mateStage.ts`) for every state a crewmate can be in and for the Group Leader, which this backend may not have.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -152,7 +152,7 @@ test("a crewmate is paused and sent on from its task card, and after a restart C
 test("a project without git takes work once it is opened in the Group popup, and the next task waits for its folder", async ({ crew }) => {
   const screen = await openScreen(crew);
   expect(await startInBakery(crew, "Draw the menu")).toMatchObject({ exitCode: 1, stdout: expect.stringContaining("Bakery is read-only for the crew.") });
-  await screen.getByRole("button", { name: "Group" }).click();
+  await screen.getByRole("button", { name: "Group", exact: true }).click();
   const choice = popup(screen, /^Group: /).getByRole("combobox", { name: "Bakery" });
   await expect(choice).toHaveValue("read-only");
   await expect(popup(screen, /^Group: /).getByRole("combobox", { name: "QuizLab" })).toHaveValue("open");
@@ -183,7 +183,7 @@ test("a project without git takes work once it is opened in the Group popup, and
 test("GROUP.md is made, changed and saved in the Group popup; a change made meanwhile is shown beside the Owner's text, and neither is lost", async ({ crew }) => {
   const screen = await openScreen(crew);
   const file = join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "GROUP.md");
-  await screen.getByRole("button", { name: "Group" }).click();
+  await screen.getByRole("button", { name: "Group", exact: true }).click();
   const group = popup(screen, /^Group: /);
   await expect(group.getByText("There is no GROUP.md yet.")).toBeVisible();
   await group.getByRole("button", { name: "Write it" }).click();
@@ -573,7 +573,7 @@ test("a popup's foot begins and ends where its text does, and its selects keep t
 });
 
 test("GROUP.md is drawn with its words in backticks as code", async ({ stage: { screen, page } }) => {
-  await screen.getByRole("button", { name: "Group" }).click();
+  await screen.getByRole("button", { name: "Group", exact: true }).click();
   const group = popup(screen, /^Group: /);
   await expect(group.locator("code")).toHaveText("pomade-kit");
   await expect(group.getByText("Every app is built on pomade-kit. Crew also needs")).toBeVisible();
@@ -629,13 +629,13 @@ test.describe(() => {
 });
 
 for (const [mateCutOff, words] of [
-  ["too", "2 crewmates and the first mate were cut off when Pomade quit."],
-  ["alone", "The first mate was cut off when Pomade quit."],
+  ["too", "2 crewmates and the Group Leader were cut off when Pomade quit."],
+  ["alone", "The Group Leader was cut off when Pomade quit."],
 ] as const) {
   test.describe(() => {
     test.use({ options: { restarted: true, mateCutOff } });
 
-    test(`the bar counts the first mate that was cut off, ${mateCutOff}, and one press sends all on`, async ({ stage: { screen, page, asked } }, info) => {
+    test(`the bar counts the Group Leader that was cut off, ${mateCutOff}, and one press sends all on`, async ({ stage: { screen, page, asked } }, info) => {
       const bar = screen.getByRole("region", { name: "Cut off" });
       await expect(bar).toContainText(words);
       await expect(screen.getByText("cut off when Pomade quit", { exact: true })).toBeVisible();
@@ -648,7 +648,7 @@ for (const [mateCutOff, words] of [
 }
 
 test("the Group popup sets a project's access and changes GROUP.md, and keeps what was typed", async ({ stage: { screen, asked } }) => {
-  await screen.getByRole("button", { name: "Group" }).click();
+  await screen.getByRole("button", { name: "Group", exact: true }).click();
   const group = popup(screen, /^Group: /);
   await group.getByRole("combobox", { name: "Pm-Planner" }).selectOption("Open for work, in the folder");
   await expect.poll(() => asked).toEqual([{ method: "groups.setAccess", params: { projectId: "planner", access: "open" } }]);
@@ -656,18 +656,18 @@ test("the Group popup sets a project's access and changes GROUP.md, and keeps wh
   await group.getByRole("button", { name: "Edit" }).click();
   await group.getByRole("textbox", { name: "GROUP.md" }).fill("## Agreed\n\n- Ship on Fridays.");
   await screen.getByRole("button", { name: "Clear" }).click();
-  await screen.getByRole("button", { name: "Group" }).click();
+  await screen.getByRole("button", { name: "Group", exact: true }).click();
   await expect(group.getByRole("textbox", { name: "GROUP.md" })).toHaveValue("## Agreed\n\n- Ship on Fridays.");
   await group.getByRole("button", { name: "Save" }).click();
   await expect(group.getByRole("listitem").filter({ hasText: "Ship on Fridays." })).toBeVisible();
   await expect(group.getByRole("textbox")).toHaveCount(0);
 });
 
-test("a message goes to the first mate and joins the exchange", async ({ stage: { screen, asked } }) => {
-  await screen.getByRole("textbox", { name: "Message the first mate" }).fill("start on the docs");
-  await screen.getByRole("textbox", { name: "Message the first mate" }).press("Enter");
+test("a message goes to the Group Leader and joins the exchange", async ({ stage: { screen, asked } }) => {
+  await screen.getByRole("textbox", { name: "Message the Group Leader" }).fill("start on the docs");
+  await screen.getByRole("textbox", { name: "Message the Group Leader" }).press("Enter");
   await expect(screen.getByText("start on the docs")).toBeVisible();
-  await expect(screen.getByRole("textbox", { name: "Message the first mate" })).toHaveValue("");
+  await expect(screen.getByRole("textbox", { name: "Message the Group Leader" })).toHaveValue("");
   expect(asked).toEqual([{ method: "mates.send", params: { groupId: "g-pomade", text: "start on the docs" } }]);
 });
 
@@ -675,10 +675,10 @@ test.describe(() => {
   test.use({ options: { prompted: true } });
 
   test("a message that cannot be delivered yet is there and says why", async ({ stage: { screen } }) => {
-    await screen.getByRole("textbox", { name: "Message the first mate" }).fill("start on the docs");
+    await screen.getByRole("textbox", { name: "Message the Group Leader" }).fill("start on the docs");
     await screen.getByRole("button", { name: "Send" }).click();
     await expect(screen.getByText("start on the docs")).toBeVisible();
-    await expect(screen.getByText("Not delivered yet. The first mate waits for you in its terminal.")).toBeVisible();
+    await expect(screen.getByText("Not delivered yet. The Group Leader waits for you in its terminal.")).toBeVisible();
   });
 });
 
@@ -722,12 +722,12 @@ test.describe("messages that wait", () => {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await expect.poll(() => looked.length).toBeGreaterThan(opened);
     const left = looked.length;
-    await screen.getByRole("textbox", { name: "Message the first mate" }).click();
+    await screen.getByRole("textbox", { name: "Message the Group Leader" }).click();
     await expect.poll(() => looked.length).toBeGreaterThan(left);
   });
 
   test("stand at the box as queued, two and a count, and are cancelled there", async ({ stage: { screen, page } }, info) => {
-    const box = screen.getByRole("textbox", { name: "Message the first mate" });
+    const box = screen.getByRole("textbox", { name: "Message the Group Leader" });
     await expect(screen.getByText("1 more queued")).toBeVisible();
     await expect(row(screen, "Then stop")).toContainText("queued · Cancel");
     await page.screenshot({ path: info.outputPath("box.png") });
@@ -747,9 +747,9 @@ test.describe("messages that wait", () => {
   test("one that was heard in that moment stays", async ({ stage: { screen } }) => {
     heard = true;
     await row(screen, "Then stop").getByRole("button", { name: "Cancel" }).click();
-    await expect(screen.getByRole("alert")).toHaveText("The first mate has heard this message already.");
+    await expect(screen.getByRole("alert")).toHaveText("The Group Leader has heard this message already.");
     await expect(row(screen, "Then stop")).not.toContainText("queued");
-    await expect(screen.getByRole("textbox", { name: "Message the first mate" })).toHaveValue("");
+    await expect(screen.getByRole("textbox", { name: "Message the Group Leader" })).toHaveValue("");
   });
 });
 

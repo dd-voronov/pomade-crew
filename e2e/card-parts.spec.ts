@@ -1,4 +1,4 @@
-// What a card of the crew's own sessions has for a person beside its text and its buttons, in the first mate's popup and in a
+// What a card of the crew's own sessions has for a person beside its text and its buttons, in the Group Leader's popup and in a
 // narrow tab, light and dark.
 
 import { expect, type FrameLocator, type Locator, test } from "@playwright/test";

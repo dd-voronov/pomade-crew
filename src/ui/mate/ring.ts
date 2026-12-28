@@ -1,5 +1,5 @@
-// Where the crewmates stand around the first mate: evenly on an ellipse. A crew no ellipse holds in the room stands in
-// two columns beside the first mate, in the same order around it, and the stage scrolls when they are taller than it.
+// Where the crewmates stand around the Group Leader: evenly on an ellipse. A crew no ellipse holds in the room stands in
+// two columns beside the Group Leader, in the same order around it, and the stage scrolls when they are taller than it.
 
 export const FACE_HEIGHT = 52;
 /** The least room between two faces. */

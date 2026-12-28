@@ -90,7 +90,7 @@ Crew's and before the page hears of it:
 
 - **A press that goes on from the one before:** a click within half a second at the same place, or one the system counts to a
   double-click, which then selects no text of what came up either; Enter or Space on a button while it is held, or within half a second of the last. So a double-click on Discard
-  shows its warning and does not confirm it. The two steps `‹ ›` through a first mate's cards are meant to be pressed in a row.
+  shows its warning and does not confirm it. The two steps `‹ ›` through a Group Leader's cards are meant to be pressed in a row.
 - **A press on a card that came by itself,** for 0.7 seconds after it is drawn, and until the presses before it have been over
   for half a second. By itself came the card that opens after an answer, and a new version of the card on the screen.
 
@@ -170,7 +170,7 @@ The strip icon (`action: "panel"`) opens a side panel, loaded with Pomade (`star
 | a card in the tab | `src/ui/tab/CardPage.tsx` | reads the card its route `card/<id>` names; a card opens in the project's Crew tab, or in a new one when there is none. A file Crew cannot read shows its path, the reason and "Show in files" |
 | the settings | `src/ui/settings/SettingsPage.tsx` | the route `settings`, in a tab of its own (`SETTINGS_TAB`), so that it never takes a card's place: "Models by difficulty" and "Agents for crewmates" (below), the card's width, and "Skill for agents": the skill's name, its folder and how to give it to an agent |
 | the skill's notice | `src/ui/SkillNotice.tsx` | on the tab with no card: the words of the settings' "Skill for agents" (`src/ui/SkillWords.tsx`), until dismissed |
-| the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route. The [first mate's screen](first-mate-screen.md) shows the same two, the card in a popup |
+| the list and the card | `src/ui/cards/CardList.tsx`, `CardView.tsx` | take data and callbacks as props, and know no panel, tab or route. The [Group Leader's screen](group-leader-screen.md) shows the same two, the card in a popup |
 
 - **Fresh data.** Panel and tab read again at `cards.changed`, and a card also when an agent's tab opens, closes
   or takes another session (`agentTab.changed`), so "Open agent" follows the tabs. While the backend is not up they ask each
@@ -320,8 +320,8 @@ The Owner can write to the card's agent without a choice; the card stays open. T
   agent, kept and sent as an answer's is ("The answer's way to the agent"). The same again within a minute, with no
   line between, is one send. With nothing written it puts the caret in the field. While comments wait it reads "Send 2
   comments" and is the one primary button.
-- **On a first mate's own card** the text goes to its session as an answer does, and counts as the Owner acting
-  ([first mate](first-mate.md)).
+- **On a Group Leader's own card** the text goes to its session as an answer does, and counts as the Owner acting
+  ([Group Leader](group-leader.md)).
 - **A button** takes the comments along: they are a line in the thread at the answer's own time, and follow the answer's
   text. For a press Crew carries out they go where its words go.
 - **Whose words.** What the frame reports of a part is untrusted. It is bounded, loses unseen characters
@@ -331,7 +331,7 @@ The Owner can write to the card's agent without a choice; the card stays open. T
 
 ### Files and picks sent with a message
 
-Only a card of Crew's own sessions offers a file, while it is open and an agent or the first mate reads its replies (`own.replies` and
+Only a card of Crew's own sessions offers a file, while it is open and an agent or the Group Leader reads its replies (`own.replies` and
 `own.lane`). An answer to an agent in a terminal is typed text, and its thread is a file that travels with the workspace, so there is no
 place for a file there.
 
@@ -342,7 +342,7 @@ place for a file there.
   sentence under the field. The engine takes a PNG, JPEG, GIF or WebP of up to 5 MB as a picture and everything else as a file.
 - **The way there** is the session view's: parts of 3 MB (`sessions.file`), then their ids with `cards.answer` or `cards.comment`
   (`src/backend/engine/sessionFiles.ts`). The engine keeps its copies in its data folder, which no git of a project sees, and hands a crewmate
-  its own in the crewmate's `temp`, outside the worktree. So no file gets into a branch. The first mate opens no file: it gets a picture, and
+  its own in the crewmate's `temp`, outside the worktree. So no file gets into a branch. The Group Leader opens no file: it gets a picture, and
   the words of up to four text files.
 - **Under the message** (`cards/SentFiles.tsx`) are its files by the names they had. A press asks `cards.sent` for the copies' paths (patch
   `H120-card-files`), then Pomade shows the picture or opens the file; a copy that is gone is said in a sentence. A card's file under git
@@ -423,7 +423,7 @@ more than 16384 characters, one that starts with "/" (`answerTextProblem`). A te
 the card answered; the backend's log says why.
 
 - **To which tab:** for a card of a task that has a crewmate, the crewmate's tab, whichever session it is on by now, one
-  after `/clear` too (`writerOfCard` in `src/backend/cardService.ts`); for a first mate's card, its group's first mate. For any
+  after `/clear` too (`writerOfCard` in `src/backend/cardService.ts`); for a Group Leader's card, its group's leader. For any
   other, the one the card's session is in, wherever it was resumed; its `/clear` begins another agent. While no session is known, the
   tab that wrote the card, and the call then names no session.
 - **Until it is sent** it is tried again when that agent's tab changes, when the backend connects, when Pomade
@@ -493,7 +493,7 @@ A body names a picture by its file: `<img src="shots/after.png" alt="The new tim
 
 Code between backticks in a card's title and thread shows as code, as it does in the body. A place with one short line, such as
 a list, a notice or a tab's title, shows it without the marks. The titles of tasks go by the same rule, and the last words above the
-first mate's message box show code (`src/cards/codeMarks.ts`, `src/ui/core/CodeText.tsx`).
+Group Leader's message box show code (`src/cards/codeMarks.ts`, `src/ui/core/CodeText.tsx`).
 
 ## Files named on a card
 
@@ -503,7 +503,7 @@ matches stays plain text.
 
 - **Looked for once,** when the card or a reply is sent (`src/backend/fileLinks.ts`): first in the crewmate's
   worktree through git, then by one `files.findByName` of Pomade, whose nearest level with a match counts:
-  the project, the group, the workspace. On a first mate's own card all projects of its group are the first level, then
+  the project, the group, the workspace. On a Group Leader's own card all projects of its group are the first level, then
   the workspace. The name must be the file's whole name. The search has 3 seconds;
   after that, and in a Pomade without the call, the card goes up without links.
 - **One name, several files:** up to ten are offered in a menu, each with its folder; more than ten make no link.
@@ -511,7 +511,7 @@ matches stays plain text.
   project and a removed worktree. A revision keeps the old link of a name the new search does not find.
 - **Opened** by `cards.file`, which takes the link's number and the file's number in it, never a path, and looks on
   the disk: the worktree's copy while it is there, then the project's file, else "File not found". In a tab the
-  file opens in the project that owns it; on the first mate's screen beside the card, and with Cmd in its project.
+  file opens in the project that owns it; on the Group Leader's screen beside the card, and with Cmd in its project.
 - **The agent is told** in the command's answer which paths it wrote lead to no file. The card is not refused.
 
 ## The API
@@ -581,8 +581,8 @@ is closed are not told: a frame reads when it connects.
 | `e2e/card-parts.spec.ts` | an engine's plan with its ticks and every state of its critique; the count of a card's questions and its arrows; what the user asked, and the model; the keys of the buttons; wide and narrow, light and dark |
 | `e2e/options-chart.spec.ts` | the chart in its three forms, its options answered by hand and by keyboard, after a new version and a reload, a comment on one, and the tables that draw nothing; wide and narrow, light and dark |
 | `e2e/card-conversation.spec.ts` | files chosen, dropped, pasted, taken away, refused, sent and opened, and what the engine gets; the picks under a message; ⌘F, whose it is, its order and its place over a new version |
-| `e2e/card-notes.spec.ts` | comments on selected words and picked parts, sent alone and with a choice; what a click and Esc do in the mode and out of it; Chat; the column and its cue; a draft after a reload and a revision; the wait for an agent; the same in the first mate's popup and beside a terminal |
-| `e2e/first-mate-screen.spec.ts` | a card answered and reviewed in a popup ([first mate's screen](first-mate-screen.md), "Tests") |
+| `e2e/card-notes.spec.ts` | comments on selected words and picked parts, sent alone and with a choice; what a click and Esc do in the mode and out of it; Chat; the column and its cue; a draft after a reload and a revision; the wait for an agent; the same in the Group Leader's popup and beside a terminal |
+| `e2e/group-leader-screen.spec.ts` | a card answered and reviewed in a popup ([Group Leader's screen](group-leader-screen.md), "Tests") |
 | `e2e/ui.spec.ts` | the tab's connection, the skill's notice, the skill in the build |
 | `e2e/landing.spec.ts`, `e2e/pull-requests.spec.ts` | a crewmate's merge card pressed in the tab ([tasks](tasks.md), "Tests") |
 | `e2e/own-work.spec.ts` | the crew's own sessions: files left out and put back with the card's next version, a project's choices, discarded work brought back and deleted |

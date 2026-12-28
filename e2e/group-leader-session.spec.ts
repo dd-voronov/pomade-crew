@@ -1,4 +1,4 @@
-// The first mate's session of a group end to end, with a stand-in for its agent: what the spec runs in its terminal is
+// The Group Leader's session of a group end to end, with a stand-in for its agent: what the spec runs in its terminal is
 // what an agent would. The Owner is at the screen; the backend, the commands and git are real.
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -6,18 +6,18 @@ import { join } from "node:path";
 
 import { expect, type FrameLocator, test as base } from "@playwright/test";
 
-import { CREWMATE_SESSION, type CrewWorld, FIRST_MATE_SESSION, type Finished, SECOND_SESSION } from "./support/crew";
-import { mateTabOf } from "./support/firstMate";
+import { CREWMATE_SESSION, type CrewWorld, GROUP_LEADER_SESSION, type Finished, SECOND_SESSION } from "./support/crew";
+import { mateTabOf } from "./support/groupLeader";
 import { LANDS } from "./support/pace";
 import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, DECISION, MERGE, withCrewWindow } from "./support/window";
 
 const GROUP = { id: "g-study", name: "Study" };
-/** Longer than news for a first mate is gathered. */
+/** Longer than news for a Group Leader is gathered. */
 const WAKE_MS = 10_000;
 
 type MateWorld = CrewWindow & {
-  /** What the first mate said last, as the Agents app reads it. */
+  /** What the Group Leader said last, as the Agents app reads it. */
   says(text: string): void;
   /** The transcripts the Agents app knows, by their session. */
   transcripts: Map<string, string>;
@@ -42,7 +42,7 @@ const test = base.extend<{ crew: MateWorld }>({
 
 const screenOf = async (crew: CrewWindow): Promise<FrameLocator> => (await screenPlace(crew.page, crew.fake)).open(GROUP.id);
 async function tell(screen: FrameLocator, text: string): Promise<void> {
-  await screen.getByRole("textbox", { name: "Message the first mate" }).fill(text);
+  await screen.getByRole("textbox", { name: "Message the Group Leader" }).fill(text);
   await screen.getByRole("button", { name: "Send" }).click();
 }
 
@@ -52,7 +52,7 @@ const promptOf = (crew: CrewWorld): string => {
   return opened && "prompt" in opened ? opened.prompt : "";
 };
 const textsTo = (crew: CrewWorld, tabId: string): string[] => crew.fake.sentAgentTexts.filter((sent) => sent.tabId === tabId).map(({ text }) => text);
-/** The terminal of the first mate, which is in no project. */
+/** The terminal of the Group Leader, which is in no project. */
 const env = (tabId: string): Record<string, string> => ({ POMADE_TAB_ID: tabId, POMADE_PROJECT_ID: "__workspace__" });
 
 async function does(ran: Promise<Finished>): Promise<string> {
@@ -65,7 +65,7 @@ async function does(ran: Promise<Finished>): Promise<string> {
 async function begin(crew: CrewWorld, screen: FrameLocator, text: string): Promise<string> {
   await tell(screen, text);
   const tabId = await mateTabOf(crew, GROUP.id);
-  crew.fake.updateAgentTab(tabId, { sessionId: FIRST_MATE_SESSION, state: "working" }, "first");
+  crew.fake.updateAgentTab(tabId, { sessionId: GROUP_LEADER_SESSION, state: "working" }, "first");
   return tabId;
 }
 
@@ -141,11 +141,11 @@ test("one request that touches two projects is split, delivered and reported bac
   await expect.poll(() => crew.fake.groupRowCounts).toEqual({ [GROUP.id]: 3 });
   await waiting.getByRole("button", { name: /Both parts are ready/ }).click();
   const card = screen.getByRole("article", { name: "Both parts are ready" });
-  await expect(screen.getByText("First mate · Study")).toBeVisible();
+  await expect(screen.getByText("Group Leader · Study")).toBeVisible();
   await card.getByRole("button", { name: "Tell me when it is in" }).click();
   await expect.poll(() => textsTo(crew, mate).at(-1)).toMatch(/\[captain\] answer\n\n[\s\S]*Tell me when it is in/);
 
-  // Delivered: the Owner merges on the crewmate's card, and the first mate reads it with its next turn.
+  // Delivered: the Owner merges on the crewmate's card, and the Group Leader reads it with its next turn.
   const merge = screen.getByRole("article", { name: "The price list in bakery" });
   await waiting.getByRole("button", { name: /The price list in bakery/ }).click();
   await merge.getByRole("button", { name: "Merge the branch", exact: true }).click();
@@ -165,7 +165,7 @@ test("one request that touches two projects is split, delivered and reported bac
   expect((await taskIn(crew, "quizlab")).status).toBe("done");
 });
 
-test("after a restart nothing goes to the first mate until the Owner writes, and the same conversation goes on", async ({ crew }) => {
+test("after a restart nothing goes to the Group Leader until the Owner writes, and the same conversation goes on", async ({ crew }) => {
   test.slow();
   const first = await begin(crew, await screenOf(crew), "Hello");
   await does(crew.crew(["start", "--project", "quizlab", "--title", "Add a timer", "--goal", "It ticks."], env(first)));
@@ -193,7 +193,7 @@ test("after a restart nothing goes to the first mate until the Owner writes, and
   expect(crew.fake.openedAgentTabs).toEqual([]);
 });
 
-test("a first mate that Pomade's quit cut off is said to be, and Continue all sends it on with its crew, once", async ({ crew }) => {
+test("a Group Leader that Pomade's quit cut off is said to be, and Continue all sends it on with its crew, once", async ({ crew }) => {
   test.slow();
   const first = await begin(crew, await screenOf(crew), "Hello");
   await does(crew.crew(["start", "--project", "quizlab", "--title", "Add a timer", "--goal", "It ticks."], env(first)));
@@ -210,7 +210,7 @@ test("a first mate that Pomade's quit cut off is said to be, and Continue all se
   const screen = await screenOf(crew);
   await expect(screen.getByText("cut off when Pomade quit", { exact: true })).toBeVisible();
   const bar = screen.getByRole("region", { name: "Cut off" });
-  await expect(bar).toContainText("1 crewmate and the first mate were cut off when Pomade quit.");
+  await expect(bar).toContainText("1 crewmate and the Group Leader were cut off when Pomade quit.");
   // eslint-disable-next-line playwright/no-wait-for-timeout -- nothing must come, and nothing shows that it did not
   await crew.page.waitForTimeout(1500);
   expect(crew.fake.sentAgentTexts).toEqual([]);
@@ -225,7 +225,7 @@ test("a first mate that Pomade's quit cut off is said to be, and Continue all se
   expect(textsTo(crew, tabId)).toHaveLength(1);
 });
 
-test("the Owner's words to a crewmate wait for the first mate's next turn, and its card changes GROUP.md on their yes alone", async ({ crew }) => {
+test("the Owner's words to a crewmate wait for the Group Leader's next turn, and its card changes GROUP.md on their yes alone", async ({ crew }) => {
   test.slow();
   const screen = await screenOf(crew);
   const mate = await begin(crew, screen, "Hello");
@@ -265,7 +265,7 @@ test("the Owner's words to a crewmate wait for the first mate's next turn, and i
   await screen.getByRole("article", { name: "Say how prices are written?" }).getByRole("button", { name: "Change GROUP.md" }).click();
   await expect.poll(() => readFile(file, "utf8")).toBe(before.replace("## Agreed for all of them", "## Agreed for all of them\n\nPrices are whole cents."));
   await tell(screen, "Go on");
-  await expect(screen.getByText("Not delivered yet. The first mate's input box holds text you have not sent.")).toBeVisible();
+  await expect(screen.getByText("Not delivered yet. The Group Leader's input box holds text you have not sent.")).toBeVisible();
   crew.fake.setAgentDraft(mate, false);
   await expect.poll(() => textsTo(crew, mate), { timeout: 15_000 }).toHaveLength(1);
   const [sent = ""] = textsTo(crew, mate);
@@ -285,9 +285,9 @@ test("Start fresh ends the conversation, which stays to read, and the next messa
   const file = join(crew.tmp, "m-1.jsonl");
   const said = (type: string, time: string, content: string) => JSON.stringify({ type, timestamp: `2026-12-20T09:${time}:00.000Z`, message: { role: type, content: [{ type: "text", text: content }] } });
   await writeFile(file, `${said("user", "00", promptOf(crew))}\n${said("assistant", "01", "Noted: Thursdays only.")}\n`);
-  crew.transcripts.set(FIRST_MATE_SESSION, file);
+  crew.transcripts.set(GROUP_LEADER_SESSION, file);
 
-  const actions = screen.getByRole("button", { name: "First mate actions" });
+  const actions = screen.getByRole("button", { name: "Group Leader actions" });
   const item = (name: RegExp) => screen.getByRole("menuitem", { name });
   await actions.click();
   await expect(screen.getByRole("menuitem")).toHaveText(["Past conversations", "Start freshA new, clean conversation. The crew keeps working."]);
@@ -324,7 +324,7 @@ test("Start fresh ends the conversation, which stays to read, and the next messa
   await crew.page.screenshot({ path: info.outputPath("past.png") });
   const [path = ""] = await readdir(join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "conversations"));
   const kept = await readFile(join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "conversations", path), "utf8");
-  expect(kept).toMatch(/\*\*You\*\*[^\n]*\n\nWe release only on Thursdays\.\n\n\*\*First mate\*\*[^\n]*\n\nNoted: Thursdays only\./);
+  expect(kept).toMatch(/\*\*You\*\*[^\n]*\n\nWe release only on Thursdays\.\n\n\*\*Group Leader\*\*[^\n]*\n\nNoted: Thursdays only\./);
   // The stand-in for Pomade knows the files it is told of.
   crew.fake.writeFile(`Apps/pomade-crew/groups/${GROUP.id}/conversations/${path}`, kept);
   await line.click();
@@ -332,7 +332,7 @@ test("Start fresh ends the conversation, which stays to read, and the next messa
   await crew.page.screenshot({ path: info.outputPath("past-open.png") });
 });
 
-test("a comment on the first mate's own card reaches it as the Owner's words, and the card stays open", async ({ crew }) => {
+test("a comment on the Group Leader's own card reaches it as the Owner's words, and the card stays open", async ({ crew }) => {
   test.slow();
   const screen = await screenOf(crew);
   const mate = await begin(crew, screen, "Hello");
@@ -346,6 +346,6 @@ test("a comment on the first mate's own card reaches it as the Owner's words, an
   await expect(card.getByRole("log", { name: "Conversation" })).toContainText("Is the old mill still open?");
   crew.fake.updateAgentTab(mate, { state: "working" });
   await does(crew.card(["reply", "--card-id", "plan", "--answers-message", "1", "--text", "Until January."], env(mate)));
-  await expect(card.getByRole("log", { name: "Conversation" }).locator("[data-who]").last()).toHaveText(/^mateUntil January\./);
+  await expect(card.getByRole("log", { name: "Conversation" }).locator("[data-who]").last()).toHaveText(/^leaderUntil January\./);
   await expect(card.getByRole("button", { name: "Go with these" })).toBeVisible();
 });

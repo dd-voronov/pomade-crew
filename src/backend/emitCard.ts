@@ -58,7 +58,7 @@ export type EmitInput = {
 export type Emitted =
   /** `pictures`: how many Crew keeps a copy of for this version. */
   | { status: "shown"; saved: SavedCard; pictures: number }
-  /** The first mate's `reply` alone: a line on the card's thread, by its number. */
+  /** The Group Leader's `reply` alone: a line on the card's thread, by its number. */
   | { status: "replied"; place: CardPlace; line: number }
   | { status: "refused"; refusal: string };
 
@@ -128,7 +128,7 @@ export function emitCard(store: CardStore, { params, writer, owner, agent, cwd, 
   if (words && words.length > REPLY_MAX) return { status: "refused", refusal: `Card refused: reply is at most ${REPLY_MAX} characters; say it shorter. The card and its thread are unchanged.` };
   const cardId = namedCardId(params.id, writer);
   const place = cardId ? placeOfCard(store, cardId, owner) : undefined;
-  // The first mate may write under any card; what it may not, the kit says.
+  // The Group Leader may write under any card; what it may not, the kit says.
   if (cardId && place && writer.role !== "firstmate" && !isOwnCard(cardId, writer)) return { status: "refused", refusal: notYours(cardId, writer) };
   const read = place ? store.files.read(place) : undefined;
   if (cardId && read && (read.status === "newer" || read.status === "broken")) {

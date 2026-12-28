@@ -1,4 +1,4 @@
-// A session of the crew, read from its last line up and written to: the same in a popup of the first mate's screen and in
+// A session of the crew, read from its last line up and written to: the same in a popup of the Group Leader's screen and in
 // a tab of the project. Where the reader is stays where it is, whatever opens or comes; at the end new lines are followed.
 
 import type { HostClient } from "pomade-kit/sdk";
@@ -44,7 +44,7 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
   const { answer, held, silent, off, reload, earlier } = useSession(host, sessionKey, kept);
   // Of a crew that works in terminals now nothing is shown, and nothing can be said to it.
   const known = answer?.status === "ok" && !off ? answer : undefined;
-  const who = sessionKey.lane === MATE_LANE ? "first mate" : "crewmate";
+  const who = sessionKey.lane === MATE_LANE ? "Group Leader" : "crewmate";
   const parts = useMemo(() => partsOf(host, sessionKey), [host, sessionKey]);
   const heard = useRef(onAnswer);
   heard.current = onAnswer;

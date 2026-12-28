@@ -18,7 +18,7 @@ const count = (crewmates: number): string => (crewmates === 1 ? "1 crewmate" : `
 export function cutOffWords(crewmates: number, mate: boolean): CutOffWords | undefined {
   if (crewmates === 0 && !mate) return undefined;
   const crew = count(crewmates);
-  const who = crewmates === 0 ? "The first mate was" : mate ? `${crew} and the first mate were` : `${crew} ${crewmates === 1 ? "was" : "were"}`;
+  const who = crewmates === 0 ? "The Group Leader was" : mate ? `${crew} and the Group Leader were` : `${crew} ${crewmates === 1 ? "was" : "were"}`;
   return {
     who: `${who} cut off when Pomade quit.`,
     what: crewmates === 0 ? "Its conversation is kept. It first checks what it already did." : "Their work is kept. Each one first checks what it already did. Those you paused or stopped stay so.",
@@ -28,7 +28,7 @@ export function cutOffWords(crewmates: number, mate: boolean): CutOffWords | und
 /** The same of sessions of Crew's own, which wait until they are sent on. */
 export function waitingWords(crewmates: number, mate: boolean): CutOffWords | undefined {
   if (crewmates === 0 && !mate) return undefined;
-  const who = crewmates === 0 ? "the first mate waits" : mate ? `${count(crewmates)} and the first mate wait` : `${count(crewmates)} ${crewmates === 1 ? "waits" : "wait"}`;
+  const who = crewmates === 0 ? "the Group Leader waits" : mate ? `${count(crewmates)} and the Group Leader wait` : `${count(crewmates)} ${crewmates === 1 ? "waits" : "wait"}`;
   return { who: `Pomade was closed: ${who}`, what: crewmates === 0 ? "Its conversation is kept. It first checks what it already did." : "Their work is kept. Each one first checks what it already did." };
 }
 

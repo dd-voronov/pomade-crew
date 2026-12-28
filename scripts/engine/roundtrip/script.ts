@@ -1,5 +1,5 @@
-// What the stand-in for Anthropic's API answers: in each group, a first mate that starts one crewmate on the Owner's
-// words, and a crewmate that commits a line, puts up its merge card and reports; a first mate that asks for a
+// What the stand-in for Anthropic's API answers: in each group, a Group Leader that starts one crewmate on the Owner's
+// words, and a crewmate that commits a line, puts up its merge card and reports; a Group Leader that asks for a
 // new project; and one that plans its work for the day a task of another group is done.
 
 import type { StubRequest } from "../../../engine/tests/helpers/anthropicDialect.ts";

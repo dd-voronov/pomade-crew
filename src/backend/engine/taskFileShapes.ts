@@ -9,7 +9,7 @@ import type { EngineTaskRecord } from "../../engine/contract.ts";
 import type { Declared, PlanItem, TaskEvent } from "../../tasks/api.ts";
 import { TASK_FILE, TASK_FORMAT, taskFileText, taskFolderOf, type TaskRecord } from "../../tasks/record.ts";
 import { AGENT_FOLDER_NAME } from "./agentFolder.ts";
-import { FIRST_MATE } from "./cardShapes.ts";
+import { GROUP_LEADER } from "./cardShapes.ts";
 
 /** What a task's folder holds, by the files' names. */
 export type FilesOfTask = { folder: string; texts: Record<string, string> };
@@ -47,7 +47,7 @@ function declaredOf(data: Record<string, unknown>, at: number): Declared {
 
 /** A line of the history. A step the engine alone knows is a change in its own words; one without words is left out. */
 function eventOf({ at, actor, kind, text, data }: Event): Record<string, unknown> & Pick<TaskEvent, "at" | "kind"> | undefined {
-  const by = actor === "firstmate" ? FIRST_MATE : undefined;
+  const by = actor === "firstmate" ? GROUP_LEADER : undefined;
   const from = by === undefined ? {} : { from: by };
   switch (kind) {
     case "created":

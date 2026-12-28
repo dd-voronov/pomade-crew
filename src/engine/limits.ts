@@ -5,7 +5,7 @@ import type { EngineSummaryPoint } from "./contract.ts";
 
 /** `read`: no parameters. `set`: one or more of `CrewLimits`. Both answer all of them. */
 export const LIMIT_METHODS = { read: "limits.read", set: "limits.set" } as const;
-/** Crew's event, `{}`: a limit was changed, on a page or by a first mate. */
+/** Crew's event, `{}`: a limit was changed, on a page or by a Group Leader. */
 export const LIMITS_CHANGED = "limits.changed";
 
 export type CrewLimits = {

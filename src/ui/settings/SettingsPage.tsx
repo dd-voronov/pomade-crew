@@ -3,7 +3,7 @@ import { type ReactElement, useEffect, useId, useState } from "react";
 
 import { APP_VERSION } from "../../app";
 import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../engine/fileSwitch";
-import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, FIRST_MATE_MODEL_KEY, firstMatePickOf, MODEL_TABLE_KEY, modelTableOf, withPick } from "../../tasks/models";
+import { CREWMATE_AGENTS_KEY, crewmateAgentsOf, GROUP_LEADER_MODEL_KEY, groupLeaderPickOf, MODEL_TABLE_KEY, modelTableOf, withPick } from "../../tasks/models";
 import { CARD_WIDTHS, type CardWidth } from "../cards/CardView";
 import { useCardWidth } from "../cards/cardWidth";
 import { useSaved } from "../core/useSaved";
@@ -75,7 +75,7 @@ export function SettingsPage({ host }: { host: HostClient }): ReactElement {
 /** Of a crew that works in its own sessions. */
 function OwnGeneral({ host, account }: { host: HostClient; account: Account }): ReactElement | null {
   const [savedTable, saveTable] = useSaved<JsonValue>(host, MODEL_TABLE_KEY);
-  const [savedMate, saveMate] = useSaved<JsonValue>(host, FIRST_MATE_MODEL_KEY);
+  const [savedMate, saveMate] = useSaved<JsonValue>(host, GROUP_LEADER_MODEL_KEY);
   const roster = useProjectRoster(host);
   const login = useCrewLogin(host, account.state, roster);
   const general = useFileSwitch(host, GENERAL_INSTRUCTIONS);
@@ -92,7 +92,7 @@ function OwnGeneral({ host, account }: { host: HostClient; account: Account }): 
         ticked={login?.agents ?? []}
         roster={roster}
         onPick={(level, pick) => saveTable(withPick(table, level, pick))}
-        own={{ firstMate: firstMatePickOf(savedMate, table), onFirstMate: saveMate, login }}
+        own={{ groupLeader: groupLeaderPickOf(savedMate, table), onGroupLeader: saveMate, login }}
       />
       <Limits kept={{ ...limits, limits: limits.limits }} />
       <GeneralInstructions kept={{ ...general, on: general.on }} />

@@ -2,7 +2,7 @@
 
 import type { EngineState } from "../../engine/api.ts";
 import type { Engine, EngineCalledBackTask, EngineRequest } from "../../engine/contract.ts";
-import { FIRST_MATE } from "../engine/cardShapes.ts";
+import { GROUP_LEADER } from "../engine/cardShapes.ts";
 import type { GroupName } from "./record.ts";
 
 /**
@@ -35,7 +35,7 @@ export function deliveryTo({ states, engineOf }: DeliveryOptions): Delivery {
   /** A message frees a leader that a restart holds, so one from before the restart waits as the leader does. A new leader has nothing to go on with. */
   const isHeld = (groupId: string): boolean => {
     const state = states().find((each) => each.groupId === groupId);
-    return state?.status === "running" && state.waiting.some(({ lane }) => lane === FIRST_MATE) && engineOf(groupId)?.engine.sessions.mate.present() !== undefined;
+    return state?.status === "running" && state.waiting.some(({ lane }) => lane === GROUP_LEADER) && engineOf(groupId)?.engine.sessions.mate.present() !== undefined;
   };
   const mateOf = (groupId: string) => engineOf(groupId)?.engine.sessions.mate;
   return {

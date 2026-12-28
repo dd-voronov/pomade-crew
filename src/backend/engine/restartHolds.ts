@@ -1,5 +1,5 @@
 // What waits for the Owner, for one group's engine: after a restart, or because they paused or stopped it. Pomade was
-// closed: every crewmate and the first mate wait. Only Crew restarted, in the same run of Pomade: nothing new waits, and
+// closed: every crewmate and the Group Leader wait. Only Crew restarted, in the same run of Pomade: nothing new waits, and
 // what already waited still does. Kept in a file, so that a restart of Crew before "Continue all" lets nobody go.
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -7,7 +7,8 @@ import { dirname } from "node:path";
 
 import type { LaneHeld, RestartHold, WaitingLane } from "../../engine/contract.ts";
 
-const FIRST_MATE = "firstmate";
+/** The Group Leader's lane; this file holds its name. */
+const GROUP_LEADER = "firstmate";
 
 /** Why one waits. Neither: since a restart. */
 type Wait = {
@@ -20,7 +21,7 @@ type Wait = {
 type Kept = {
   pomadeRun: string;
   waiting: Record<string, Wait>;
-  /** The whole group is held so, work its first mate still files too, until the first mate goes on. */
+  /** The whole group is held so, work its Group Leader still files too, until the Group Leader goes on. */
   group?: LaneHeld;
 };
 
@@ -84,8 +85,8 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
     const held = [lane, ...under].filter((each) => waitOf(each) && !stays.has(each));
     if (held.length === 0) return;
     for (const each of held) waiting.delete(each);
-    // A first mate at work again may start crewmates.
-    if (lane === FIRST_MATE) group = undefined;
+    // A Group Leader at work again may start crewmates.
+    if (lane === GROUP_LEADER) group = undefined;
     save();
   };
 

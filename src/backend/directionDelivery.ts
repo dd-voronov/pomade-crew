@@ -47,8 +47,8 @@ export type DirectionDelivery = {
   tabChanged(tab: AgentTabInfo): void;
   /** Its task closed. */
   forget(folder: string): void;
-  /** Every line of the group's and of every group's, for its first mate. */
-  forFirstMate(groupId: string): Promise<{ text: string; lines: HeldDirection[] }>;
+  /** Every line of the group's and of every group's, for its Group Leader. */
+  forGroupLeader(groupId: string): Promise<{ text: string; lines: HeldDirection[] }>;
 };
 
 export type DirectionDeliveryOptions = {
@@ -177,7 +177,7 @@ export function directionDelivery({ state, files, lists, projects, groupOf, atWo
       seen.delete(folder);
       without.delete(folder);
     },
-    async forFirstMate(groupId) {
+    async forGroupLeader(groupId) {
       const lines = lists.lines(groupId, await projects());
       return { text: directionsText(lines), lines: heldOf(lines) };
     },

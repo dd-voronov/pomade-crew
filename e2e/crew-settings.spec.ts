@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { expect, type Locator, test } from "@playwright/test";
 
 import { APP_VERSION } from "../src/app";
-import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../src/tasks/models";
+import { GROUP_LEADER_MODEL_KEY, MODEL_TABLE_KEY } from "../src/tasks/models";
 import { catalogEntry } from "../src/process/runbooks/catalog";
 import { type CrewSettings, GOOD_CODE, NORA, REFUSAL, SIGN_IN_PAGE, withCrewSettings } from "./support/crewSettings";
 import { aMoment } from "./support/pace";
@@ -136,25 +136,25 @@ test("when Claude Code does not say who is signed in, the page says so and asks 
   );
 });
 
-test("the first mates have a row of their own beside the levels, which follows Hard until it is set", async ({ page }) => {
+test("the Group Leaders have a row of their own beside the levels, which follows Hard until it is set", async ({ page }) => {
   await withCrewSettings(
     page,
     async ({ fake, settings }) => {
       const models = settings.getByRole("region", { name: "Models" });
-      const mate = models.getByRole("group", { name: "First mate" });
+      const mate = models.getByRole("group", { name: "Group Leader" });
       await expect(models.getByRole("group")).toHaveCount(5);
       await expect(mate).toContainText("Talks with you and leads the crew");
-      await expect(models).toContainText("The first mate says how hard a task is. If it does not, a change is Normal, a plan, research or a review is Hard, and a quick look or a chore is Simple.");
+      await expect(models).toContainText("The Group Leader says how hard a task is. If it does not, a change is Normal, a plan, research or a review is Hard, and a quick look or a chore is Simple.");
       await expect(models.getByRole("group", { name: "Normal" })).toContainText("Building and fixing");
       await expect(models.getByRole("group", { name: "Hard" })).toContainText("Plans, research, reviews");
-      await expect(mate.getByLabel("Model for First mate")).toHaveValue("fable");
+      await expect(mate.getByLabel("Model for Group Leader")).toHaveValue("fable");
       await expect(mate).toContainText("38% left");
       await expect(models).not.toContainText(" on claude");
       await models.getByLabel("Model for Hard").selectOption("opus");
-      await expect(mate.getByLabel("Model for First mate")).toHaveValue("opus");
-      await mate.getByLabel("Model for First mate").selectOption("sonnet");
-      await mate.getByLabel("Reasoning for First mate").selectOption("high");
-      await expect.poll(() => fake.state[FIRST_MATE_MODEL_KEY]).toEqual({ model: "sonnet", effort: "high" });
+      await expect(mate.getByLabel("Model for Group Leader")).toHaveValue("opus");
+      await mate.getByLabel("Model for Group Leader").selectOption("sonnet");
+      await mate.getByLabel("Reasoning for Group Leader").selectOption("high");
+      await expect.poll(() => fake.state[GROUP_LEADER_MODEL_KEY]).toEqual({ model: "sonnet", effort: "high" });
       expect(fake.state[MODEL_TABLE_KEY]).toMatchObject({ high: [{ model: "opus" }] });
       await expect(models.getByLabel("Model for Hard")).toHaveValue("opus");
     },
@@ -164,10 +164,10 @@ test("the first mates have a row of their own beside the levels, which follows H
 
 test("without a login nothing starts, and the models can still be chosen", async ({ page }) => {
   await withCrewSettings(page, async ({ settings }) => {
-    const row = settings.getByRole("group", { name: "First mate" });
+    const row = settings.getByRole("group", { name: "Group Leader" });
     await expect(row).toContainText("No start");
     await expect(row).toContainText("not signed in");
-    await expect(row.getByLabel("Model for First mate")).toBeEnabled();
+    await expect(row.getByLabel("Model for Group Leader")).toBeEnabled();
   });
 });
 
@@ -257,7 +257,8 @@ for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
 const LIMITS = ["Agents at work at once", "Cost of a crewmate’s task", "Sum up a long conversation"] as const;
 const limitsIn = ({ settings }: CrewSettings) => settings.getByRole("region", { name: "Limits" });
 const placesIn = (window: CrewSettings) => limitsIn(window).getByRole("spinbutton", { name: LIMITS[0] });
-const saved = (window: CrewSettings) => JSON.parse(readFileSync(settingsFile(window), "utf8")) as Record<string, unknown>;
+/** Nothing is there until the first change is written. */
+const saved = (window: CrewSettings) => (existsSync(settingsFile(window)) ? JSON.parse(readFileSync(settingsFile(window), "utf8")) : {}) as Record<string, unknown>;
 
 test("the limits stand at Crew's own values, and each is changed in its row", async ({ page }) => {
   await withCrewSettings(
@@ -283,7 +284,7 @@ test("the limits stand at Crew's own values, and each is changed in its row", as
   );
 });
 
-test("a limit set by hand or by a first mate that the lists do not offer is shown as it is", async ({ page }) => {
+test("a limit set by hand or by a Group Leader that the lists do not offer is shown as it is", async ({ page }) => {
   await withCrewSettings(
     page,
     async (window) => {
@@ -476,7 +477,7 @@ const openRunbooks = async ({ settings }: CrewSettings) => {
   await settings.getByRole("button", { name: "Runbooks" }).click();
 };
 
-test("the page of runbooks turns one for all groups, and follows a first mate that turns one", async ({ page }) => {
+test("the page of runbooks turns one for all groups, and follows a Group Leader that turns one", async ({ page }) => {
   await withCrewSettings(page, async (window) => {
     const { settings, engine } = window;
     await openRunbooks(window);
@@ -531,7 +532,7 @@ test("the runbooks wait for the crew to start, and a switch that did not turn sa
     await openRunbooks(window);
     await expect(settings.getByText("The runbooks show here once the crew has started.")).toBeVisible();
     engine.runs = true;
-    await expect(settings.getByRole("region", { name: "Yours" })).toContainText("Runbooks you add or make with the first mate appear here.");
+    await expect(settings.getByRole("region", { name: "Yours" })).toContainText("Runbooks you add or make with the Group Leader appear here.");
     engine.runs = false;
     await settings.getByRole("switch", { name: "Heartbeat" }).click();
     await expect(settings.getByRole("alert")).toContainText("Heartbeat was not turned on: No group's engine runs now.");

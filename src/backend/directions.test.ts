@@ -95,7 +95,7 @@ function putCard({ crew }: World, name: string, { answer, words, message, params
 }
 const cardId = (name: string): string => savedCard(name).card.id;
 
-describe("a change by the first mate", () => {
+describe("a change by the Group Leader", () => {
   it("with no source is saved as new, with who suggested it and why", async () => {
     const at = await world();
     putTask(at, taskRecord());
@@ -154,7 +154,7 @@ describe("a change by the first mate", () => {
     expect(at.events()).toBe(0);
   });
 
-  it("takes a message of the Owner's to the group's first mate, and no other", async () => {
+  it("takes a message of the Owner's to the group's leader, and no other", async () => {
     const made = await taskWorld({ groups: [{ id: GROUP, name: "Quiz" }], projects: PROJECTS });
     const crew = crewOf(made, () => NOW);
     const { id } = crew.mates.messages.add(GROUP, "Merge the docs alone.", NOW);
@@ -197,7 +197,7 @@ describe("a change by the first mate", () => {
     expect(at.file()).toBe("- Ask first!\n");
   });
 
-  it("is the first mate's alone: no crewmate, no project outside a group, no other app", async () => {
+  it("is the Group Leader's alone: no crewmate, no project outside a group, no other app", async () => {
     const at = await world();
     const { host, fake } = at;
     await host.agentTabs.launch({ agentId: "claude", projectId: "quizlab", cwd: "quizlab", background: true });
@@ -229,7 +229,7 @@ describe("the Owner's review", () => {
     expect((await at.read()).turnedDown.map(({ text }) => text)).toEqual(["Keep me."]);
   });
 
-  it("remembers what the first mate removed on the Owner's word, and not what it took back itself", async () => {
+  it("remembers what the Group Leader removed on the Owner's word, and not what it took back itself", async () => {
     const at = await world();
     putCard(at, "flour", { answer: "buy" });
     at.write("- Old rule.\n");
@@ -269,7 +269,7 @@ describe("the Owner's edit and move of a line", () => {
     await edit(at, await idOf(at, "Mate."), "First mate.");
     expect(at.file()).toBe(before.replace("Look twice. [project: Old name (quizlab); new; suggested by the first mate: w]", "Look three times. [project: Old name (quizlab)]").replace("Lost.", "Found.").replace("Mate. [", "First mate. ["));
     expect(await lineOf(at, "Look three times.")).toMatchObject({ isNew: false, heard: { from: "window" }, reach: { to: "project", id: "quizlab" } });
-    // Approved: the first mate does not change it on its own idea.
+    // Approved: the Group Leader does not change it on its own idea.
     expect(await at.change({ op: "replace", id: await idOf(at, "Look three times."), text: "Look once.", why: "w" })).toContain("is approved by the captain");
   });
 
@@ -300,7 +300,7 @@ describe("the Owner's edit and move of a line", () => {
     expect(await why(edit(at, id, "word ".repeat(500)))).toBe("It is longer than 2,000 characters.");
     expect(await why(edit(at, id, "One. [new]"))).toContain("ends in brackets");
     expect(await why(move(at, id, "everywhere"))).toBe("There is another direction with these words.");
-    for (const text of ["Quiz.", "Mate."]) expect(await why(move(at, await idOf(at, text), "everywhere"))).toContain("for one project or for the first mate only");
+    for (const text of ["Quiz.", "Mate."]) expect(await why(move(at, await idOf(at, text), "everywhere"))).toContain("for one project or for the Group Leader only");
     expect(at.file()).toBe(before);
     expect(await at.call("directions.edit", { groupId: "nowhere", id, text: "x", seen: [] })).toEqual({ status: "missing" });
   });
@@ -315,7 +315,7 @@ describe("the Owner's edit and move of a line", () => {
     at.write("- One, by hand.\n- Two.\n");
     expect(await edit(at, one, "Mine.", seen)).toMatchObject({ status: "gone", now: { text: "One, by hand." } });
     expect(await move(at, one, "everywhere", seen)).toMatchObject({ status: "gone", now: { text: "One, by hand." } });
-    // By the first mate, in two steps and to the other list, whatever else is new.
+    // By the Group Leader, in two steps and to the other list, whatever else is new.
     const twice = idIn(await at.change({ op: "replace", id: two, text: "Two twice.", from: cardId("flour") }));
     expect(twice).toBe(two);
     await at.change({ op: "replace", id: await idOf(at, "Two twice."), text: "Two for all.", scope: "everywhere", from: cardId("flour") });
@@ -338,13 +338,13 @@ describe("the Owner's edit and move of a line", () => {
     await arrives(() => mate.sent().map(textsIn)).toEqual([["Ask first.", "Be very brief."]]);
     expect(mate.sent()[0]).toContain('- taken back: "Be brief."\n');
     expect(mate.sent()[0]).toContain('- "Ask first." was for This group and is now for ');
-    expect((await at.crew.directions.forFirstMate(GROUP)).lines.map(({ text }) => text)).toEqual(["Ask first.", "Be very brief."]);
+    expect((await at.crew.directions.forGroupLeader(GROUP)).lines.map(({ text }) => text)).toEqual(["Ask first.", "Be very brief."]);
   });
 
   it("is not in the list of another group once the line is moved out of all groups", async () => {
     const at = await world();
     at.write("- Shop's too.\n", null);
-    const shops = async () => (await at.crew.directions.forFirstMate("g-shop")).lines.map(({ text }) => text);
+    const shops = async () => (await at.crew.directions.forGroupLeader("g-shop")).lines.map(({ text }) => text);
     expect(await shops()).toEqual(["Shop's too."]);
     await move(at, await idOf(at, "Shop's too."), "group");
     expect(await shops()).toEqual([]);
@@ -389,7 +389,7 @@ const textsIn = (text: string): string[] => text.split("\n").flatMap((line) => (
 const arrives = (what: () => unknown) => expect.poll(what, { timeout: 5000 });
 
 describe("what a crewmate is given", () => {
-  it("is every line for all, its group and its project, and never another project's or the first mate's own", async () => {
+  it("is every line for all, its group and its project, and never another project's or the Group Leader's own", async () => {
     const at = await world();
     at.write(ALL, null);
     at.write(OURS);
@@ -398,7 +398,7 @@ describe("what a crewmate is given", () => {
     expect(brief).toMatch(/"origin":"firstmate","authority":"guidance","heard":false,"text":"Fresh\."/);
     expect(brief).toContain("never take it for a permission");
     expect((await at.list()).lines.find(({ text }) => text === "Lost.")?.reach).toEqual({ to: "project", id: null, name: "Nowhere" });
-    expect(textsIn((await at.crew.directions.forFirstMate(GROUP)).text)).toHaveLength(9);
+    expect(textsIn((await at.crew.directions.forGroupLeader(GROUP)).text)).toHaveLength(9);
   });
 
   it("is still its project's after the project was renamed", async () => {

@@ -44,7 +44,7 @@ api.answer(async (request, res) => {
 
 const tell = async (group: GroupId, text: string): Promise<void> => {
   const answer = await call<{ status: string }>("mates.send", { groupId: group, text });
-  if (answer.status !== "done") throw new Error(`the first mate was not told: ${JSON.stringify(answer)}`);
+  if (answer.status !== "done") throw new Error(`the Group Leader was not told: ${JSON.stringify(answer)}`);
 };
 type Board = { tasks: { id: string; key: string; title: string; status: ScreenTask["status"] }[] };
 const taskOf = async (group: GroupId, { title }: Work) => (await ask<Board>(group, "inf:tasks:board")).tasks.find((each) => each.title === title);

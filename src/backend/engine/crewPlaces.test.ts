@@ -8,7 +8,7 @@ describe("the limit of crewmates over all groups", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  it("counts the crewmates of every group and those about to start, and no first mate", () => {
+  it("counts the crewmates of every group and those about to start, and no Group Leader", () => {
     const places = crewPlaces(() => 2);
     const [apps, shops] = [places.of("apps"), places.of("shops")];
     places.heard("apps", working("firstmate", "a-1"));

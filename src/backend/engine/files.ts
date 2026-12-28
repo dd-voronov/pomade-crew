@@ -310,7 +310,7 @@ export function engineFiles({ workspace, running, say, pace }: EngineFilesOption
           if (read.status === "ok" && read.saved.session.startsWith(`${each.group.id}/`)) await withdraw(path);
           continue;
         }
-        // A first mate's card of another group may have the same name.
+        // A Group Leader's card of another group may have the same name.
         if (place.owner.kind === "group" && place.owner.id !== each.group.id) continue;
         const before = cards.get(id);
         if (before && before.card !== path) await removeCard(before);

@@ -1,6 +1,6 @@
-// How a first mate's agent comes to ask Crew when its conversation folds. Pomade starts an agent with no settings file
+// How a Group Leader's agent comes to ask Crew when its conversation folds. Pomade starts an agent with no settings file
 // of the caller's, so Crew puts hooks in `.claude/settings.json` of the group's own folder, where only that group's
-// first mate runs. Claude Code reads them there once the folder is trusted; another agent does not know the file.
+// leader runs. Claude Code reads them there once the folder is trusted; another agent does not know the file.
 //
 // The hooks name no path of this Mac, since the folder travels with the workspace, and do nothing outside a terminal of
 // Pomade's. In one, the backend looks whose terminal it is (`Mates.fold`), so another session in this folder gets nothing.
@@ -47,7 +47,7 @@ export function putFoldSettings(folder: string, say: (words: string) => void): v
   } catch {
     settings = undefined;
   }
-  if (!isObject(settings)) return say(`${file} cannot be read, so the first mate there folds without Crew's instructions`);
+  if (!isObject(settings)) return say(`${file} cannot be read, so the Group Leader there folds without Crew's instructions`);
   const next = `${JSON.stringify(withFoldSettings(settings), null, 2)}\n`;
   if (next === text) return;
   mkdirSync(dirname(file), { recursive: true });

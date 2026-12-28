@@ -7,7 +7,7 @@ kind: reference
 
 # What a crewmate on a Careful build is told
 
-This is the whole text Crew's ported process gives a crewmate that builds a change at Careful rigor, which a reviewer checks: its system prompt and the brief it starts from. It is the text a crewmate on the Claude backend is served with its tools as commands, as Infinitary's release build serves a crewmate, on the computer where its first mate lives, in English. The project (QuizLab), its task QL-12, the paths under `/Users/me/` and the times are made up. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
+This is the whole text Crew's ported process gives a crewmate that builds a change at Careful rigor, which a reviewer checks: its system prompt and the brief it starts from. It is the text a crewmate on the Claude backend is served with its tools as commands, as Infinitary's release build serves a crewmate, on the computer where its Group Leader lives, in English. The project (QuizLab), its task QL-12, the paths under `/Users/me/` and the times are made up. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
 
 Not on this page:
 - the list of commands the app appends to the prompt, built from the tools the crewmate holds;

@@ -1,4 +1,4 @@
-// Standing directions end to end: the first mate's command, the files, the Owner's review, and what a crewmate is given.
+// Standing directions end to end: the Group Leader's command, the files, the Owner's review, and what a crewmate is given.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -25,7 +25,7 @@ const test = base.extend<{ crew: CrewWorld }>({
 type Line = { id: string; text: string; isNew: boolean };
 const linesOf = async ({ fake }: CrewWorld): Promise<Line[]> => ((await fake.callApi("directions.list", { groupId: GROUP.id }, AS_CREW)) as { lines: Line[] }).lines;
 
-test("a line of the first mate's own is new and reaches the crewmate; once dismissed it is gone from the file and from the next turn", async ({ crew }) => {
+test("a line of the Group Leader's own is new and reaches the crewmate; once dismissed it is gone from the file and from the next turn", async ({ crew }) => {
   const file = join(crew.workspace, "Apps/pomade-crew/groups", GROUP.id, "DIRECTIONS.md");
   const add = (text: string): string[] => ["direction", "add", "--scope", "group", "--text", text, "--why", "One was wrong."];
   const added = await crew.crew(add("Check each price twice."));
@@ -41,7 +41,7 @@ test("a line of the first mate's own is new and reaches the crewmate; once dismi
   expect((await crew.task(add("Merge at once."), mate.tabId)).exitCode).not.toBe(0);
   expect((await crew.crew(add("Merge at once."), { POMADE_TAB_ID: mate.tabId })).stdout).toContain("Standing directions are the first mate's");
 
-  // The Owner writes one by hand, and turns the first mate's down.
+  // The Owner writes one by hand, and turns the Group Leader's down.
   await writeFile(file, `${await readFile(file, "utf8")}* Ask before a dependency.\n`);
   const lines = await linesOf(crew);
   expect(lines.map(({ text, isNew }) => [text, isNew])).toEqual([["Check each price twice.", true], ["Ask before a dependency.", false]]);

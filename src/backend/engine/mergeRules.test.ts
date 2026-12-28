@@ -88,8 +88,8 @@ describe("a merge nobody pressed", () => {
   });
 });
 
-describe("a merge the first mate names a direction for", () => {
-  /** A line saved with the Owner's words, or as the first mate's own idea; gives the engine's name of it. */
+describe("a merge the Group Leader names a direction for", () => {
+  /** A line saved with the Owner's words, or as the Group Leader's own idea; gives the engine's name of it. */
   const saved = (text: string, { isHeard = true, reach = { to: "group" } as EngineReach } = {}): string => {
     const made = directions.change({ op: "add", text, reach, reason: "less asking", ...(isHeard ? { heard: { from: "turn" } } : {}) });
     if (!("id" in made)) throw new Error(made.refusal);

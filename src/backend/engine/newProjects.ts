@@ -1,6 +1,6 @@
-// A project the first mate of a group with an engine asks for: Crew looks at the folder when the engine writes its card,
+// A project the leader of a group with an engine asks for: Crew looks at the folder when the engine writes its card,
 // and has Pomade make the project after the Owner's press, in that group and nowhere else. The press is kept in a file
-// until the engine has told the first mate what came of it, so a stop in between loses nothing. Whether Pomade did what
+// until the engine has told the Group Leader what came of it, so a stop in between loses nothing. Whether Pomade did what
 // nobody heard the answer to is told by looking: it has one project of a folder.
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";

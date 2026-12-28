@@ -32,6 +32,7 @@ knows every part of them; other brackets are the text's own.
 - With nothing after it a line is approved, and for every crewmate its list is for.
 - `project:` names a project and its id. The id counts, so a rename changes nothing. A person may write the name alone;
   one that no project has reaches no crewmate.
+- `first mate` in the brackets is the Group Leader. The file keeps the process's word, since agents read it too.
 - `new` is one nobody has approved. It works at once, as guidance and never as a permission.
 
 Crew changes the lines of one item and leaves every other character as it is. It reads the file and writes it in one
@@ -44,28 +45,28 @@ the Owner approved a line (Keep, an edit or a move in the popup, a message, a ca
 **Approved on the record** is more than approved. A line written by hand with no `new` is approved as guidance, but any
 agent can write the file, so Crew counts it as the Owner's word only when its record says so of these very words. A line
 whose words changed is another line, with no approval; a dismissal, a deletion or a removal ends the approval there was. The `list` of the
-first mate shows a line without a record as `approved in the file alone`.
+Group Leader shows a line without a record as `approved in the file alone`.
 
-## The first mate's command
+## The Group Leader's command
 
-`pomade-crew direction add | replace | remove | list`. `add` names the scope: `everywhere`, `group`, `captain` (first mate
+`pomade-crew direction add | replace | remove | list`. `add` names the scope: `everywhere`, `group`, `captain` (Group Leader
 only) or a project of the group.
 
 - **`--from`** names where the Owner said or chose it. Code checks it (`src/backend/directionSources.ts`): a card of this
-  group that they answered or wrote under, or `message:<id>`, a message of theirs to the first mate. A press on Merge, or on a note's button with no words, says nothing about a
+  group that they answered or wrote under, or `message:<id>`, a message of theirs to the Group Leader. A press on Merge, or on a note's button with no words, says nothing about a
   direction. The line is then approved. A source that fails is refused and nothing is saved.
 - **With no `--from`** the line is new, and `--why` is needed. `--suggested-by` names the task whose crewmate had the idea.
 - **An approved line** is replaced or removed only with a source. So is a line that is to reach every group from now on.
 - **A line the Owner turned down** is refused when its words come again, whatever their case and marks, unless a source
   shows that they ask for it now. `list` has these lines at its end.
 
-Whether the Owner's words say what the line says is the first mate's to judge.
+Whether the Owner's words say what the line says is the Group Leader's to judge.
 
 ## Merging under a direction
 
 `pomade-crew settle --task-id <task> --mode land --direction d:<id>` merges a crewmate's finished work with no card and no
 press, when an approved line says that such work merges without asking (`src/backend/directionMerges.ts`; `--mode merge-pr`
-is the same). Only the first mate of the group may, and only work whose crewmate it started. The merge is the one a press on the card sets
+is the same). Only the leader of the group may, and only work whose crewmate it started. The merge is the one a press on the card sets
 going ([tasks](tasks.md), "Landing"), with all its refusals. Every doubt refuses, and nothing is merged when
 
 - the line is not in the list, is new, is not approved on the record, or is not for the task's project;
@@ -83,20 +84,20 @@ crewmate's cards.
 **Ratings** are the crewmate's, from its report (`--risk`) and its open merge card; of one rated twice the higher counts.
 `src/directions/ratings.ts` reads a line's words for them, in a few English forms: "low on everything", "low on evidence
 and undo", "at most medium on blast radius", "nothing high", "ask when high on novelty". What it cannot read refuses. The rest of a
-line, such as whether a change is docs only, is the first mate's to judge.
+line, such as whether a change is docs only, is the Group Leader's to judge.
 
 **What is kept of it.** The task's `landed` line has the direction's id and words (`under`), and `show` says them. The
-first mate's next note, a card that asks nothing, lists each merge under "Merged without asking"
+Group Leader's next note, a card that asks nothing, lists each merge under "Merged without asking"
 (`src/cards/mergedWithoutAsking.ts`); those not yet listed are in the app's machine-local state, `direction-merges.json`, kept for the group, so they outlast
 Start fresh and a fold.
 
-`src/backend/directionCallers.ts` is the one place that says who may call: the group's [first mate](first-mate.md), and an agent
+`src/backend/directionCallers.ts` is the one place that says who may call: the group's [Group Leader](group-leader.md), and an agent
 in a project of the group that is no crewmate. A crewmate hands its idea back in its report, and `pomade-crew-task` has no such verb.
 
 ## What a crewmate is given
 
 Every line for all groups, its group and its project, whole, in Infinitary's words (`renderDirections`), and never another
-project's or a first mate only line. The list is in its brief, when there are any lines, and it gets the whole list again
+project's or a Group Leader only line. The list is in its brief, when there are any lines, and it gets the whole list again
 
 - at its next turn after a change, however many changes there were, and
 - when its session was opened again.
@@ -110,7 +111,7 @@ folder, and the text names it.
 
 **A direction that ended is named once.** A conversation that goes on still has the older lists in it. So when a line it was
 told is taken away, reworded or meant for another place, the list that follows has above it, once, the line's old words and
-what became of them (`src/directions/ended.ts`, and patch `H93` for the sessions of Crew's own, in the same words). A first mate
+what became of them (`src/directions/ended.ts`, and patch `H93` for the sessions of Crew's own, in the same words). A Group Leader
 is told the same way; a conversation that begins is told of none.
 
 What each crewmate was given last is in the app's machine-local state, `directions-told.json`, and counts once Pomade has
@@ -128,16 +129,16 @@ Types in `src/directions/api.ts`; the handlers in `src/backend/directionService.
 | `directions.delete` | the Owner deletes any line |
 | `directions.edit` | the Owner's words for a line, in its place in the file and for whom it was |
 | `directions.move` | the Owner puts a line for the whole group into the list for every group, or one from there into the group's |
-| `directions.change` | the first mate's add, replace and remove |
-| `directions.read` | the first mate's `list` |
+| `directions.change` | the Group Leader's add, replace and remove |
+| `directions.read` | the Group Leader's `list` |
 
 **An edit and a move** (`src/backend/directionEdits.ts`) approve the line on the record, as Keep does; a merge under it is judged
-by the new words. The agents hear of them as of any change. A line for one project or the first mate only does not move: in the other
+by the new words. The agents hear of them as of any change. A line for one project or the Group Leader only does not move: in the other
 list it would lose that limit. The line is named by its id, so one that was changed meanwhile is not found, and nothing is
 written. The answer then has the line as it is now: what the record says it was replaced with, or, after a change by hand,
 the one line the Owner had not seen (`seen`) when no other of theirs is gone.
 
-The Owner reviews the lines in the Directions popup ([first-mate-screen](first-mate-screen.md)).
+The Owner reviews the lines in the Directions popup ([Group Leader's screen](group-leader-screen.md)).
 
 The event `directions.changed` says that a list may have changed, by Crew or by hand.
 
@@ -146,10 +147,10 @@ The event `directions.changed` says that a list may have changed, by Crew or by 
 - Unit: the form of a line and a list a person wrote (`src/directions/document.test.ts`); sources, the review, a renamed
   project, an edit and a move, and what a crewmate is given and when (`src/backend/directions.test.ts`); the ratings a line names
   (`src/directions/ratings.test.ts`); every refusal of a merge under a line (`src/backend/directionMerges.test.ts`).
-- `e2e/directions-popup.spec.ts`: the Owner's review, edits and moves on the [first mate's screen](first-mate-screen.md).
+- `e2e/directions-popup.spec.ts`: the Owner's review, edits and moves on the [Group Leader's screen](group-leader-screen.md).
 - `e2e/merge-by-direction.spec.ts`: a docs change merged under an approved line and on the result card, refused under a
   new one and under one approved in the file alone; a rating left out.
-- `e2e/directions.spec.ts`: from the first mate's command to the brief, a dismissal, and the next text.
+- `e2e/directions.spec.ts`: from the Group Leader's command to the brief, a dismissal, and the next text.
 
 ## Known limits
 
@@ -157,11 +158,11 @@ The event `directions.changed` says that a list may have changed, by Crew or by 
   agent that forges the record itself.
 - A line taken out by hand and later written again in the same words has the approval it had.
 - The popup has no Keep on a line written by hand with no `new`. The Owner approves it by an edit or a move there, or by
-  saying it to the first mate, which saves it with `--from`.
+  saying it to the Group Leader, which saves it with `--from`.
 - A line that names ratings in a language other than English is refused when it is Russian, and in others may be taken to name none.
 - Nothing in code checks that a crewmate's ratings are true, and red checks of the project's own stop a merge only through
   GitHub.
-- A line taken out by hand in the file is not remembered, so the first mate may suggest it again.
+- A line taken out by hand in the file is not remembered, so the Group Leader may suggest it again.
 - On a turn the Owner typed, a crewmate that makes no call on its task has the list only with the next text.
 - The list is not given again after an agent folds its own conversation up or clears it.
 - Two Macs that change one list before a sync leave what the sync makes of the file.

@@ -61,7 +61,7 @@ function partOf({ from, text }: EngineGivenPiece, options: InsideOptions, folder
     case "frame":
       return undefined;
     case "role":
-      return as(mate ? "What a first mate does" : "What a crewmate does", "Crew’s own text, the same in every group");
+      return as(mate ? "What a Group Leader does" : "What a crewmate does", "Crew’s own text, the same in every group");
     case "runbooks":
       return as("Runbooks", "the runbooks that are on in Crew’s settings");
     case "groups":

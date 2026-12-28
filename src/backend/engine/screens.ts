@@ -34,11 +34,11 @@ import type { TerminalsCrew } from "./terminalsCrew.ts";
 const PRESSES_FILE = "engine-card-presses.json";
 /** The methods that change nothing, open to every app. */
 const READS: readonly string[] = [CARD_METHODS.list, CARD_METHODS.search, CARD_METHODS.read, CARD_METHODS.picture];
-/** What an engine tells when a task, a first mate or what waits is another. */
+/** What an engine tells when a task, a Group Leader or what waits is another. */
 const CREW_NEWS: readonly string[] = ["inf:tasks", "inf:tasks:delta", "inf:event"];
 /** An engine tells of one step in several parts. */
 const SETTLES_MS = 150;
-const REFUSED_HERE = "The crew works in Crew’s own sessions, so no first mate works in a terminal. Its own tools do this.";
+const REFUSED_HERE = "The crew works in Crew’s own sessions, so no Group Leader works in a terminal. Its own tools do this.";
 const TASK_READS: readonly string[] = [SCREEN_METHODS.list, SCREEN_METHODS.read];
 
 export type CrewScreensOptions = {
@@ -56,7 +56,7 @@ export type CrewScreensOptions = {
   files: CardMethodsOptions["files"];
   /** The one account of every group. */
   account: Pick<AccountCardsOptions, "read" | "tryAgain">;
-  /** The cards, the tasks, a first mate or what waits is another than it was. */
+  /** The cards, the tasks, a Group Leader or what waits is another than it was. */
   changed?: () => void;
   say: (words: string) => void;
 };

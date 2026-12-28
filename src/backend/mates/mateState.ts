@@ -1,4 +1,4 @@
-// What Crew keeps of each group's first mate. Its session, what waits for it and what it has read are this Mac's own:
+// What Crew keeps of each group's leader. Its session, what waits for it and what it has read are this Mac's own:
 // `first-mates/<group's id>.json` in the app's machine-local state. The Owner's messages to it travel with the
 // workspace, `<workspace>/Apps/pomade-crew/groups/<group's id>/messages.jsonl`, a JSON line each: a standing direction
 // may name one of them for good.
@@ -17,14 +17,14 @@ export const MESSAGES_FILE = "messages.jsonl";
 
 export type OwnersMessage = { id: string; at: number; text: string };
 
-/** `begun`: its conversation has the first mate's instructions. */
+/** `begun`: its conversation has the Group Leader's instructions. */
 export type MateSession = TaskAgent & { agentId: string; model?: string; effort?: string; begun: boolean };
 
-/** What goes to the first mate with its next turn. */
+/** What goes to the Group Leader with its next turn. */
 export type Item =
   /** A message of the Owner's from the screen, by its id. */
   | { kind: "message"; id: string; text: string }
-  /** The Owner's answer on a card of the first mate's; the id is the card's place. */
+  /** The Owner's answer on a card of the Group Leader's; the id is the card's place. */
   | { kind: "answer"; id: string; text: string }
   /** Crew's news of its crew; one that does not wake it waits for a turn that something else begins. */
   | { kind: "news"; text: string; wakes: boolean };
@@ -41,7 +41,7 @@ export type MateState = {
   told: string[];
   /** When each answer was delivered, by its card's place. */
   answered: Record<string, number>;
-  /** The run of Pomade in which the Owner acted last: nothing goes to the first mate in a later one before they do again. */
+  /** The run of Pomade in which the Owner acted last: nothing goes to the Group Leader in a later one before they do again. */
   actedIn?: string;
   /** The run of Pomade in which it was last seen at work, until its turn has ended. */
   atWork?: string | undefined;
@@ -71,6 +71,7 @@ export type MateStates = {
 };
 
 export function mateStates(state: string, say: (words: string) => void): MateStates {
+  // Of the Group Leaders, a file each.
   const folder = join(state, "first-mates");
   mkdirSync(folder, { recursive: true });
   const known = new Map<string, MateState>();
@@ -78,7 +79,7 @@ export function mateStates(state: string, say: (words: string) => void): MateSta
     try {
       known.set(basename(name, ".json"), { ...NOTHING, ...(JSON.parse(readFileSync(join(folder, name), "utf8")) as Partial<MateState>) });
     } catch (error) {
-      say(`what is kept of the first mate in ${name} cannot be read: ${String(error)}`);
+      say(`what is kept of the Group Leader in ${name} cannot be read: ${String(error)}`);
     }
   }
   return {

@@ -344,7 +344,7 @@ test("⌘F stays with what has the keyboard: a session beside the card has its o
     await expect(search).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(search).toHaveCount(0);
-    await screen.getByRole("textbox", { name: "Message the first mate" }).press("Meta+f");
+    await screen.getByRole("textbox", { name: "Message the Group Leader" }).press("Meta+f");
     await aMoment(page);
     await expect(search).toHaveCount(0);
     await card.getByRole("button", { name: "Open session" }).click();

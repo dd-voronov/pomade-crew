@@ -1,4 +1,4 @@
-// What Crew's backend answers about the settings a group's first mate changes when the Owner asks (the manifest's `api`).
+// What Crew's backend answers about the settings a group's leader changes when the Owner asks (the manifest's `api`).
 // The Owner changes them on Crew's screen, or in a project's `.crew/settings.json`. Types and names only.
 
 import type { Caller } from "../cards/api.ts";

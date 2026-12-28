@@ -1,21 +1,21 @@
 ---
 doc: docs/process/firstmate.md
 audience: the Owner, engineers, product
-holds: what a first mate is told: its system prompt
+holds: what a Group Leader is told: its system prompt
 kind: reference
 ---
 
-# What a first mate is told
+# What a Group Leader is told
 
-This is the system prompt Crew's ported process gives a first mate, whole: the text it holds through every turn. It is the prompt a first mate on the Claude backend is served with its tools as tools, as Infinitary's release build serves a first mate; it reads no input, so nothing in it is made up. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
+This is the system prompt Crew's ported process gives a Group Leader, whole: the text it holds through every turn. It is the prompt a Group Leader on the Claude backend is served with its tools as tools, as Infinitary's release build serves a Group Leader; it reads no input, so nothing in it is made up. It calls the Group Leader the first mate, as every text of the process does. The page is generated from the code by `npm run process:pages`, and a unit test fails when it differs from what the code builds: never edit it by hand.
 
 Read with it:
-- [the first mate's guides](firstmate-guides.md), which it reads by name when their moment comes, with the sequences served after the prompt and its summary words;
-- [the questions to decision models](decision-questions.md), which the app asks small models on the first mate's behalf.
+- [the Group Leader's guides](firstmate-guides.md), which it reads by name when their moment comes, with the sequences served after the prompt and its summary words;
+- [the questions to decision models](decision-questions.md), which the app asks small models on the Group Leader's behalf.
 
 Not on this page:
-- the context block the first mate reads at the start of every turn, and the passage of Crew's own at the end of its instructions (`src/mates/texts.ts`);
-- the list of commands a first mate served commands reads after the prompt: the app builds it from the tools it holds;
+- the context block the Group Leader reads at the start of every turn, and the passage of Crew's own at the end of its instructions (`src/mates/texts.ts`);
+- the list of commands a Group Leader served commands reads after the prompt: the app builds it from the tools it holds;
 - the captain's own instructions and the runbooks the captain turned on, served after the prompt.
 
 The prompt sits in a plain-text block exactly as built, so long lines stay long: turn on line wrap to read them.

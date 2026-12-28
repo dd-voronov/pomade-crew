@@ -23,7 +23,7 @@ export function wayToAgent(agent: KnownAgent | undefined, tabs: readonly AgentTa
   if (!agent) return { to: "nowhere", reason: "Crew does not know which agent wrote this card." };
   const tab = tabOfAgent(agent, tabs);
   if (tab) return { to: "tab", tabId: tab.tabId, works: tab.state === "working" };
-  if (owner.kind === "group") return { to: "nowhere", reason: "The group's first mate wrote this card. Its terminal opens on its own screen." };
+  if (owner.kind === "group") return { to: "nowhere", reason: "The group's leader wrote this card. Its terminal opens on its own screen." };
   const { agentId, sessionId, cwd, task } = agent;
   if (sessionId === null) return { to: "nowhere", reason: "The agent's tab is closed, and Crew does not know its session." };
   if (agentId === null) return { to: "nowhere", reason: "The agent's session is not open in any tab, and this Mac does not know which agent to resume it with." };

@@ -1,4 +1,4 @@
-// The past conversations with a group's first mate in the main popup, the last one first. A press opens one beside, as
+// The past conversations with a group's leader in the main popup, the last one first. A press opens one beside, as
 // the document Crew keeps of it, or the session itself when it was one of Crew's own.
 
 import type { HostClient } from "pomade-kit/sdk";

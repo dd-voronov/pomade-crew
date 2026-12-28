@@ -203,7 +203,7 @@ it("keeps each way's work through a time of the other, and neither shows, answer
   engine.running.engine.sessions = { ...engine.running.engine.sessions, mate: { ...engine.running.engine.sessions.mate, present: () => present, fresh: () => Promise.resolve(((present = undefined), true)) } };
   const noticed = (): (string | undefined)[] => fake.notices.map(({ key }) => key).sort();
 
-  // Terminals: a first mate and a crewmate at work, a card of the crewmate's, one put off, and an answer on its way.
+  // Terminals: a Group Leader and a crewmate at work, a card of the crewmate's, one put off, and an answer on its way.
   let old = await at.terminals();
   await old.crew.mates.send(GROUP, "Add a timer to the quiz.");
   await expect.poll(() => fake.agentTabs.find(({ groupId }) => groupId === GROUP)?.tabId).toBeDefined();
@@ -257,7 +257,7 @@ it("keeps each way's work through a time of the other, and neither shows, answer
   expect(await own.call("tasks.start", { caller: CALLER, params: {} })).toMatchObject({ status: "refused", refusal: expect.stringContaining("No agent in a terminal steers it") as unknown });
   expect(await own.call("cards.emit", { caller: CALLER, params: { title: "Butter is low", id: "flour", body: "<p>One pack.</p>" } })).toMatchObject({ status: "shown", cardId: flour, revision: 2 });
 
-  // The first mate's turn is cut and its tab closed; the crewmate's and the Owner's own stay.
+  // The Group Leader's turn is cut and its tab closed; the crewmate's and the Owner's own stay.
   const others = fake.agentTabs.map(({ tabId }) => tabId).filter((tabId) => tabId !== mateTab);
   own.ended.ready();
   await expect.poll(() => fake.agentTabs.map(({ tabId }) => tabId)).toEqual(others);
@@ -283,7 +283,7 @@ it("keeps each way's work through a time of the other, and neither shows, answer
   const since = (): string[] => fake.sentAgentTexts.slice(texts).map(({ text }) => text);
   expect(since().map((text) => /the user chose "(\w+)"/.exec(text)?.[1]).sort()).toEqual(["Later", "Wait"]);
   expect(await old.call("tasks.read", { task: TASK })).toMatchObject({ status: "ok", held: { state: "cut-off" } });
-  // A new first mate, which nobody has begun yet; that of the other way has ended.
+  // A new Group Leader, which nobody has begun yet; that of the other way has ended.
   expect(await old.crew.mates.read(GROUP)).toEqual({ doing: "starts with your first message", exchange: [] } satisfies MateAnswer);
   await old.told();
   expect(idsOf(await old.call("cards.list", { state: "open" }))).toEqual([clock, later, flour].sort());
@@ -294,7 +294,7 @@ it("keeps each way's work through a time of the other, and neither shows, answer
   await expect.poll(() => since().at(-1)).toContain("in the middle of your last turn");
   await old.stop();
 
-  // And there again: its first mate waits for the Owner, and the crewmate is paused as it was.
+  // And there again: its Group Leader waits for the Owner, and the crewmate is paused as it was.
   own = await at.own();
   expect(present).toBeUndefined();
   expect(await own.call("mates.read", { groupId: GROUP })).toEqual({ doing: "starts with your first message", own: true, exchange: [] });

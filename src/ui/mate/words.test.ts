@@ -7,7 +7,7 @@ import { fullModelName, lettersOf, timeWords, tokenWords } from "./words";
 
 const MINUTE = 60_000;
 
-describe("the words and numbers of the first mate's screen", () => {
+describe("the words and numbers of the Group Leader's screen", () => {
   it("says a time in its two largest units", () => {
     expect([0, 59_999, 8 * MINUTE, 60 * MINUTE, 72 * MINUTE, 1440 * MINUTE, 1500 * MINUTE].map(timeWords)).toEqual(["0 min", "0 min", "8 min", "1 h", "1 h 12 min", "1 d", "1 d 1 h"]);
   });

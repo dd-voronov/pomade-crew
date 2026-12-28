@@ -1,5 +1,5 @@
 // The `pomade-crew-task` command: how a crewmate reports on its task, notes its progress, files a follow-up and
-// reads tasks. It answers the first mate's verbs on tasks too, by the names the ported texts give them. Each verb is a tool of Infinitary's as a command: its flags, help and refusals are Infinitary's,
+// reads tasks. It answers the Group Leader's verbs on tasks too, by the names the ported texts give them. Each verb is a tool of Infinitary's as a command: its flags, help and refusals are Infinitary's,
 // and the answers come from Crew's backend.
 
 import type { JsonValue } from "pomade-kit/protocol";
@@ -8,7 +8,7 @@ import { appToolAxi, type AppToolConnection } from "../process/ported/core/axi/a
 import { APP_TOOL_COMMANDS, appToolTable } from "../process/ported/core/axi/appToolRegistry.ts";
 import { type CrewmateAnswer, TASK_METHODS } from "../tasks/api.ts";
 import { CREWMATE_COMMAND, FOLLOWUP_CALL, PROGRESS_CALL, REPORT_CALL, TASKS_CALL } from "../tasks/crewmateCall.ts";
-import { callFirstMateTool, FIRSTMATE_CALLS, FIRSTMATE_VERBS, isFirstMateTool, notBuiltVerb, replyOf, seatVerbsOf } from "./firstMateVerbs.ts";
+import { callGroupLeaderTool, GROUP_LEADER_CALLS, GROUP_LEADER_VERBS, isGroupLeaderTool, notBuiltVerb, replyOf, seatVerbsOf } from "./groupLeaderVerbs.ts";
 import { type Answer, answerLine, type CommandDeps } from "./line.ts";
 
 const CALLS = [REPORT_CALL, PROGRESS_CALL, FOLLOWUP_CALL, TASKS_CALL];
@@ -22,12 +22,12 @@ const METHODS: Readonly<Record<string, string>> = {
 const VERBS = APP_TOOL_COMMANDS.find(({ command }) => command === CREWMATE_COMMAND)?.verbs ?? [];
 const OFFERED = VERBS.filter(({ tool }) => Object.hasOwn(METHODS, tool)).map(({ verb }) => verb);
 
-/** Its verbs with the first mate's, so a text that names one of either is right. */
+/** Its verbs with the Group Leader's, so a text that names one of either is right. */
 const TABLE = appToolTable(
-  APP_TOOL_COMMANDS.map((def) => (def.command === CREWMATE_COMMAND ? { ...def, verbs: [...def.verbs, ...FIRSTMATE_VERBS] } : def)),
+  APP_TOOL_COMMANDS.map((def) => (def.command === CREWMATE_COMMAND ? { ...def, verbs: [...def.verbs, ...GROUP_LEADER_VERBS] } : def)),
   true,
 );
-const BUILT: readonly string[] = [...OFFERED, ...FIRSTMATE_VERBS.map(({ verb }) => verb)];
+const BUILT: readonly string[] = [...OFFERED, ...GROUP_LEADER_VERBS.map(({ verb }) => verb)];
 
 /** Answers one command line: what it prints and its exit code. */
 export async function answerTaskCommand(argv: string[], deps: CommandDeps): Promise<Answer> {
@@ -41,11 +41,11 @@ export async function answerTaskCommand(argv: string[], deps: CommandDeps): Prom
           const reached = await reach();
           const { ask, caller } = reached;
           const { tool, params } = input as { tool: string; params: Record<string, unknown> };
-          if (isFirstMateTool(tool)) return callFirstMateTool(reached, tool, params);
+          if (isGroupLeaderTool(tool)) return callGroupLeaderTool(reached, tool, params);
           return replyOf((await ask(METHODS[tool] ?? "", { caller, params } as JsonValue)) as CrewmateAnswer);
         },
       });
-    const ported = appToolAxi(CREWMATE_COMMAND, [...CALLS, ...FIRSTMATE_CALLS], version, connection, cwd, TABLE);
+    const ported = appToolAxi(CREWMATE_COMMAND, [...CALLS, ...GROUP_LEADER_CALLS], version, connection, cwd, TABLE);
     return {
       ...ported,
       commands: { ...ported.commands, ...(missing !== undefined ? { [missing]: notBuiltVerb(CREWMATE_COMMAND, missing) } : {}) },

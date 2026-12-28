@@ -1,4 +1,4 @@
-// The rules every change of a standing direction by an agent or the Owner keeps, whoever brings it: a first mate's command
+// The rules every change of a standing direction by an agent or the Owner keeps, whoever brings it: a Group Leader's command
 // or a group's engine. A line with the Owner's own words behind it is approved; any other is new and says who suggested
 // it and why. What the Owner turned down is not suggested again.
 
@@ -11,7 +11,8 @@ import type { DirectionLists, ListedLine, ListOf } from "./directionLists.ts";
 
 export const TEXT_MAX = 2000;
 const WHY_MAX = 400;
-export const FIRST_MATE = "the first mate";
+/** The Group Leader in the file of the directions, which is written and read with this name. */
+export const GROUP_LEADER = "the first mate";
 
 /** Its message is the answer: nothing was changed. */
 export class DirectionRefused extends Error {}

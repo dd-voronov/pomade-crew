@@ -1,4 +1,4 @@
-// What of the crew in Pomade's terminals holds a switch, and which first mates it ends, read from the tabs and from what
+// What of the crew in Pomade's terminals holds a switch, and which Group Leaders it ends, read from the tabs and from what
 // Crew keeps. An agent's tab stays open over the switch, so a command a crewmate left running in its terminal is not cut
 // off and holds nothing.
 

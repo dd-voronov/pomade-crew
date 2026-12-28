@@ -33,7 +33,7 @@ const whole = (name: string, facts: object = {}): void => {
 const instructions = () => crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), say });
 const lock = () => specialistLock({ workspace, state: join(workspace, "state"), closed: () => [] });
 const made = () => specialists({ workspace, instructions: instructions(), say, today: () => new Date(2026, 11, 28) });
-const texts = () => groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", others: () => [], specialists: made().listOf("g-quiz"), say });
+const texts = () => groupTexts({ workspace, documents: groupDocuments(workspace), groupId: "g-quiz", name: () => "Quiz", others: () => [], specialists: made().listOf("g-quiz"), say });
 
 it("without the folder there are none, nothing is made and nobody is told", () => {
   expect(made().all()).toEqual({ specialists: [], faults: [] });

@@ -1,7 +1,7 @@
 // Closes a task on an agent's word, `settle_task`: as done, or discarded. The checks and their order are
 // Infinitary's (upstream `src/core/orchestrator/doneClose.ts` and `taskDrop.ts`), and so are the words, but for the
 // few on what Crew does otherwise. A merge is never carried out here: it is the Owner's press on the merge card, or a
-// first mate's under a standing direction the Owner approved (`directionMerges.ts`).
+// Group Leader's under a standing direction the Owner approved (`directionMerges.ts`).
 //
 // The record is written last. A stop on the way leaves the task at work, with its crewmate ended or its branch
 // gone; the same call again goes on from there.
@@ -18,7 +18,7 @@ import { PORTED_WORDS as DROP } from "../process/ported/core/orchestrator/taskDr
 import { closingSentenceMissing } from "../process/ported/core/pi/crewTools.ts";
 import { PORTED_WORDS as GRAPH } from "../process/ported/core/tasks/taskGraph.ts";
 import { STAYS_WORDS } from "../tasks/deliveryWords.ts";
-import type { DoneWhy, SettleParams } from "../tasks/firstMateCall.ts";
+import type { DoneWhy, SettleParams } from "../tasks/groupLeaderCall.ts";
 import { folderTexts } from "../tasks/folderTexts.ts";
 import { settledText } from "../tasks/landingTexts.ts";
 import { taskFolderOf, type TaskRecord } from "../tasks/record.ts";
@@ -107,7 +107,7 @@ export function settleTask(options: SettleTaskOptions): SettleTask {
     if (!ended.ended) refuse(refusal(`its crewmate was not ended. ${STAYS_WORDS[ended.why](ended.tabTitle, task.key)} Then settle the task again.`));
   };
 
-  /** A merge with no direction named is never the first mate's. */
+  /** A merge with no direction named is never the Group Leader's. */
   const refuseMerge = (task: TaskRecord, mode: "merge-pr" | "land"): never => {
     if (task.status === "open") return refuse(`Nothing was merged. ${handleOf(task)} has not started, so there is nothing to merge.`);
     if (task.status !== "active") return refuse(INTAKE.alreadyClosed({ handle: handleOf(task), record: saidOf(task) }));
@@ -187,7 +187,7 @@ export function settleTask(options: SettleTaskOptions): SettleTask {
     return { texts, merged };
   };
 
-  /** Why the first mate's own word does not show that the work is delivered. */
+  /** Why the Group Leader's own word does not show that the work is delivered. */
   const unproven = (task: TaskRecord, why: DoneWhy, facts: Facts, work: Work | undefined): string | undefined => {
     if (why === "merged" && facts.merged === undefined) return DONE.notMerged();
     if (task.pullRequest && why !== "carried_on") return DONE.ownOpen({ upstream: false, name: `#${task.pullRequest.number}`, carried: DONE.ownOpenCarried() });

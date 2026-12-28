@@ -1,4 +1,4 @@
-// The titles of the crew's tabs, "QUIZ-1 Add a timer" and "First mate · Study". The Agents app takes a session's name as
+// The titles of the crew's tabs, "QUIZ-1 Add a timer" and "Group Leader · Study". The Agents app takes a session's name as
 // its tab's title and marks the tab of a session without one unnamed, so Crew names the session itself. That takes a
 // session its app knows of, which a new one is a moment after its first prompt: the mark on the tab says that it does.
 // Without that app, or when it refuses, the tab gets its title alone.
@@ -18,7 +18,9 @@ const wordsOf = (error: unknown): string => (error instanceof Error ? error.mess
 export const fitting = (title: string): string => title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX).replace(/[\uD800-\uDBFF]$/, "");
 
 export const crewmateTitle = ({ key, title }: Pick<TaskRecord, "key" | "title">): string => fitting(`${key} ${title}`);
-export const mateTitle = (group: string): string => fitting(`First mate · ${group}`);
+export const mateTitle = (group: string): string => fitting(`Group Leader · ${group}`);
+/** A title as Crew gives it now: a tab may stay open with one that says "First mate". */
+const inNowsWords = (title: string): string => title.replace(/^First mate · /, "Group Leader · ");
 
 export type NamingHost = { agentTabs: Pick<HostClient["agentTabs"], "setTitle"> };
 type SessionHost = NamingHost & Pick<HostClient, "apps">;
@@ -72,7 +74,7 @@ export function tabNames({ host, titleOf, say }: { host: () => SessionHost | und
       if (!unnamed && titleSource !== "default" && titles.get(tabId) !== shown) {
         titles.set(tabId, shown);
         Promise.resolve(titleOf(tab)).then(
-          (title) => void (title === shown && crews.add(shown)),
+          (title) => void (title === inNowsWords(shown) && crews.add(shown)),
           (error: unknown) => say(`the title of the tab ${tabId} was not told: ${wordsOf(error)}`),
         );
       }

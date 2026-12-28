@@ -5,7 +5,7 @@ import type { SwitchHold, SwitchHolder, SwitchLook, SwitchMate, SwitchWork } fro
 
 export const WAY_NAME: Record<Sessions, string> = { terminals: "Pomade’s terminals", own: "Crew’s own sessions" };
 export const WAY_ABOUT: Record<Sessions, string> = {
-  terminals: "Each first mate and crewmate is an agent in a terminal tab.",
+  terminals: "Each Group Leader and crewmate is an agent in a terminal tab.",
   own: "Each works inside Crew, on one Claude account. You follow it on Crew’s screens.",
 };
 export const HOLD_WORDS: Record<SwitchHold, string> = { working: "Working", command: "Its command is running", landing: "Its merge is landing" };
@@ -17,7 +17,7 @@ const isOne = ({ tasks, cards }: Count): boolean => tasks + cards === 1;
 /** "Shop, School and Home" */
 const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`);
 const owner = (name: string): string => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
-const matesOf = (mates: readonly SwitchMate[]): string => `The first mate${mates.length === 1 ? "" : "s"} of ${listed(mates.map(({ name }) => name))}`;
+const matesOf = (mates: readonly SwitchMate[]): string => `The Group Leader${mates.length === 1 ? "" : "s"} of ${listed(mates.map(({ name }) => name))}`;
 
 /** "5 tasks and 2 cards wait there"; undefined when nothing does. */
 export const waitsWords = (waits: Count): string | undefined => (waits.tasks + waits.cards === 0 ? undefined : `${listed(parts(waits))} ${isOne(waits) ? "waits" : "wait"} there`);
@@ -41,9 +41,9 @@ export function heldWords(holders: readonly SwitchHolder[]): { title: string; te
 }
 
 export function mateWords(mates: readonly SwitchMate[]): string {
-  if (mates.length === 0) return "New first mates begin with your next message, in a clean conversation.";
+  if (mates.length === 0) return "New Group Leaders begin with your next message, in a clean conversation.";
   const ends = mates.length === 1 ? `${matesOf(mates)} ends. A new one begins with your next message, in a clean conversation. The old conversation stays under Past conversations.` : `${matesOf(mates)} end. New ones begin with your next message, in a clean conversation. The old conversations stay under Past conversations.`;
   const busy = mates.filter(({ onTurn }) => onTurn);
   if (busy.length === 0) return ends;
-  return `${ends} ${busy.length === 1 ? `${owner(busy[0]?.name ?? "")} first mate is` : `${matesOf(busy)} are`} on a turn, which is cut off.`;
+  return `${ends} ${busy.length === 1 ? `${owner(busy[0]?.name ?? "")} Group Leader is` : `${matesOf(busy)} are`} on a turn, which is cut off.`;
 }

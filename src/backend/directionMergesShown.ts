@@ -1,4 +1,4 @@
-// What a group's first mate merged under standing directions and no result card has listed yet, in the app's machine-local
+// What a group's leader merged under standing directions and no result card has listed yet, in the app's machine-local
 // state, `direction-merges.json`. The merge itself is on its task's history.
 
 import { readFileSync } from "node:fs";

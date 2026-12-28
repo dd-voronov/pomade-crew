@@ -106,7 +106,7 @@ export type SessionBoxProps = {
   host: HostClient;
   sessionKey: SessionKey;
   kept: Kept;
-  who: "crewmate" | "first mate";
+  who: "crewmate" | "Group Leader";
   working: boolean;
   field: RefObject<HTMLTextAreaElement | null>;
   over: boolean;
@@ -200,7 +200,7 @@ export function SessionBox({ host, sessionKey, kept, who, working, field, over, 
     observer.observe(box);
     return () => observer.disconnect();
   }, [field, size]);
-  const wanted = who === "first mate" ? "Message to the first mate" : working ? "Tell the crewmate something; it hears it at its next step" : "Tell the crewmate what to do next";
+  const wanted = who === "Group Leader" ? "Message to the Group Leader" : working ? "Tell the crewmate something; it hears it at its next step" : "Tell the crewmate what to do next";
   const fits = width === 0 || !field.current || widthOf(wanted, getComputedStyle(field.current).font) + 2 <= width;
 
   return (

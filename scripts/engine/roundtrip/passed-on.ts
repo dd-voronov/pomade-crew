@@ -30,7 +30,7 @@ const HELLO = asked(QUIZ.name);
 const REASON = "QuizLab is a project of another group.";
 const LEFT = "Tell me what is baked on Mondays.";
 const ELSEWHERE = "Say when the tests ran last.";
-/** What each group's first mate was sent. */
+/** What each group's leader was sent. */
 const heard: Record<string, StubRequest["body"][]> = { [SHOP.id]: [], [QUIZ.id]: [] };
 const quiz = crewScript({ [QUIZ.id]: QUIZ.name });
 let isBack = false;
@@ -63,7 +63,7 @@ const mateNow = (isOn: boolean): WorkspaceMate => {
 };
 let mate = mateNow(false);
 const startAll = async (): Promise<void> => {
-  const textsOf = (groupId: string) => groupTexts({ workspace, documents: { read: () => ({ path: "GROUP.md", text: documentOf(groupId, "first") }) } as never, groupId, others: () => [SHOP, QUIZ].flatMap(({ id, name }) => (id === groupId ? [] : [{ name, projects: [name] }])), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId) }, say });
+  const textsOf = (groupId: string) => groupTexts({ workspace, documents: { read: () => ({ path: "GROUP.md", text: documentOf(groupId, "first") }) } as never, groupId, name: () => [SHOP, QUIZ].find(({ id }) => id === groupId)?.name, others: () => [SHOP, QUIZ].flatMap(({ id, name }) => (id === groupId ? [] : [{ name, projects: [name] }])), passed: { isOn: mate.isOn, ids: () => mate.openIn(groupId) }, say });
   engines = await startEngines(groups, textsOf, { passedOf: (groupId) => mate.passedOf(groupId), news: (groupId, channel) => mate.heard(groupId, channel) });
   mate.look();
 };
@@ -85,7 +85,7 @@ const isIdle = (group: string) => (): boolean => !engineOf(group).holding().firs
 
 await startAll();
 await engineOf(SHOP.id).ask("inf:converse", ["Good morning."]);
-await until("switched off, a first mate answers the Owner", 60, () => (heard[SHOP.id]?.length ?? 0) > 0 && isIdle(SHOP.id)());
+await until("switched off, a Group Leader answers the Owner", 60, () => (heard[SHOP.id]?.length ?? 0) > 0 && isIdle(SHOP.id)());
 const plain = toolsIn(SHOP.id);
 expect("and it has and reads nothing of the First Mate", !JSON.stringify(heard[SHOP.id]).match(/send_back_request|passed_on/) && mate.send("Hello").status === "refused");
 await stopAll();
@@ -99,7 +99,7 @@ expect("the tool is the only one more", toolsIn(SHOP.id).filter((name) => !plain
 await until("the next group took it up, with its task", 90, () => requestNow(HELLO)?.state === "taken" && requestNow(HELLO)?.task !== undefined);
 const key = requestNow(HELLO)?.task?.key ?? "";
 expect(`the task ${key} is there`, engineOf(QUIZ.id).task(key) !== undefined);
-await until("both first mates are done", 60, () => isIdle(SHOP.id)() && isIdle(QUIZ.id)());
+await until("both Group Leaders are done", 60, () => isIdle(SHOP.id)() && isIdle(QUIZ.id)());
 expect("each had the words once, as they were written", sentTo(SHOP.id, HELLO) === 1 && sentTo(QUIZ.id, HELLO) === 1);
 const { tasks } = (await engineOf(SHOP.id).ask("inf:tasks:board", [])) as { tasks: { title: string; kind: string; status: string }[] };
 const left = [...(await cardsOf(engineOf(SHOP.id))), ...tasks.filter(({ kind, status }) => kind === "work" || status !== "done")].filter((each) => JSON.stringify(each).includes("Hello from Crew"));

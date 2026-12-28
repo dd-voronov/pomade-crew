@@ -1,4 +1,4 @@
-// What of the crew in its own sessions holds a switch, and which first mates it ends, told by the engines at the moment
+// What of the crew in its own sessions holds a switch, and which Group Leaders it ends, told by the engines at the moment
 // they are asked. Every agent of theirs ends with them, so a command a crewmate left running holds it too.
 
 import type { SwitchHold } from "../../engine/switchApi.ts";

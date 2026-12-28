@@ -18,8 +18,8 @@ import type { ToolCall } from "../tasks/portedTool.ts";
 import { type CardStore, keepLinks, notYours, placeOfCard, waitingMessage } from "./emitCard.ts";
 import type { FoundNames } from "./fileLinks.ts";
 
-/** The first mate's cards start so; Crew's agents have none. */
-const FIRSTMATE_PREFIX = "card-fm-";
+/** The Group Leader's cards start so; Crew's agents have none. */
+const GROUP_LEADER_PREFIX = "card-fm-";
 
 /** Who calls: the writer its cards name, and the folder of a new one. */
 export type CardCaller = { writer: CardWriter & { scope: string }; owner: CardPlace["owner"] };
@@ -59,7 +59,7 @@ export function cardCalls({ store, changed, closed, now }: CardCallsOptions): Ca
     if (!card) {
       const prefix = `card-${caller.writer.scope}-`;
       const own = store.index.list({ owner: caller.owner, state: "open" }).cards.flatMap(({ cardId }) => (cardId.startsWith(prefix) ? [{ id: cardId, taskId: caller.writer.scope }] : []));
-      return refuse(unknownCloseCardRefusal(id, { kind: "crewmate", taskId: caller.writer.scope }, own, FIRSTMATE_PREFIX, appTool("tasks")));
+      return refuse(unknownCloseCardRefusal(id, { kind: "crewmate", taskId: caller.writer.scope }, own, GROUP_LEADER_PREFIX, appTool("tasks")));
     }
     const { place, saved } = card;
     if (saved.state !== "open") refuse(CLOSE.closeAlreadyClosed({ id: place.cardId }));

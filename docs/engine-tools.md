@@ -1,7 +1,7 @@
 # The engine's tools, and who has them
 
 The tools Infinitary's engine gives Crew's agents in sessions of their own. A crewmate calls most of its tools as
-commands of its shell (`pomade-crew-task report`); the first mate calls them by name. What Crew leaves out, part by part
+commands of its shell (`pomade-crew-task report`); the Group Leader calls them by name. What Crew leaves out, part by part
 with the reason, is the list in `src/engine/leftOut.ts`; the engine takes it away where it puts an agent's tools
 together (patch `H42`). Tests hold this page and every text an agent reads to that list.
 
@@ -12,25 +12,25 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `emit_card` | everyone | puts up a card or changes it |
 | `close_card` | everyone | takes its own card down |
 | `tasks` | everyone but a reader | reads the group's tasks |
-| `spawn_crewmate` | first mate | starts a crewmate |
-| `steer_crewmate` | first mate | sends a crewmate a message |
-| `interrupt_crewmate` | first mate | stops a crewmate's turn |
-| `settle_task` | first mate | merges, discards or closes a task's work; a merge under one of the Owner's directions names it |
-| `crew_status` | first mate | reads how the crew's work stands |
-| `create_task` | first mate | files a task, which can wait for others, also of another group |
-| `update_task` | first mate | changes a task, starts it or holds it |
-| `link_tasks` | first mate | links tasks that wait on each other, also on one of another group |
-| `open_work` | first mate | reads what is still open |
-| `read_project_file` | first mate | reads a text file of its group's projects, up to 2,000 lines at a time |
-| `search_project` | first mate | searches their file names and text, up to 100 hits; never in `.git` and `node_modules` |
-| `supervision_log` | first mate | reads what the engine noticed about the crew |
-| `flag_missed_escalation` | first mate | notes a task that should have gone to a stronger model |
-| `flag_duplicate` | first mate | notes a card that asked again |
-| `send_back_request` | first mate | sends back a request that the workspace's First Mate brought and that is another group's; there only while the First Mate takes messages |
-| `correction_case` | first mate | handles an answer that was flagged as corrected |
-| `app_state` | first mate | reads the group's settings, runbooks and usage, and a direction's history |
-| `app_change` | first mate | changes a project, a direction, a runbook, a model; copies a runbook into the Owner's own |
-| `read_more` | first mate | reads the rest of a long answer |
+| `spawn_crewmate` | Group Leader | starts a crewmate |
+| `steer_crewmate` | Group Leader | sends a crewmate a message |
+| `interrupt_crewmate` | Group Leader | stops a crewmate's turn |
+| `settle_task` | Group Leader | merges, discards or closes a task's work; a merge under one of the Owner's directions names it |
+| `crew_status` | Group Leader | reads how the crew's work stands |
+| `create_task` | Group Leader | files a task, which can wait for others, also of another group |
+| `update_task` | Group Leader | changes a task, starts it or holds it |
+| `link_tasks` | Group Leader | links tasks that wait on each other, also on one of another group |
+| `open_work` | Group Leader | reads what is still open |
+| `read_project_file` | Group Leader | reads a text file of its group's projects, up to 2,000 lines at a time |
+| `search_project` | Group Leader | searches their file names and text, up to 100 hits; never in `.git` and `node_modules` |
+| `supervision_log` | Group Leader | reads what the engine noticed about the crew |
+| `flag_missed_escalation` | Group Leader | notes a task that should have gone to a stronger model |
+| `flag_duplicate` | Group Leader | notes a card that asked again |
+| `send_back_request` | Group Leader | sends back a request that the workspace's First Mate brought and that is another group's; there only while the First Mate takes messages |
+| `correction_case` | Group Leader | handles an answer that was flagged as corrected |
+| `app_state` | Group Leader | reads the group's settings, runbooks and usage, and a direction's history |
+| `app_change` | Group Leader | changes a project, a direction, a runbook, a model; copies a runbook into the Owner's own |
+| `read_more` | Group Leader | reads the rest of a long answer |
 | `report` | crewmate | hands over its work |
 | `reply` | crewmate | answers in its card's thread |
 | `note_progress` | crewmate | says where it is, against its plan |
@@ -45,8 +45,8 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `answer_card` | team lead | answers the card of one of its crew that waits for it |
 | `raise_card` | team lead | puts the card of one of its crew before the Owner, with a note of its own |
 | `my_crew` | team lead | reads how its crew stands |
-| `tell_first_mate` | team lead | writes to the first mate in the middle of its work |
-| `start_specialist` | first mate, team lead | starts one of the Owner's specialists on a task; only while there is one |
+| `tell_first_mate` | team lead | writes to the Group Leader in the middle of its work |
+| `start_specialist` | Group Leader, team lead | starts one of the Owner's specialists on a task; only while there is one |
 | `show_result` | specialist | puts up the card that ends its task when the Owner accepts the result |
 | `run_outside` | specialist | runs one command outside its place, once, after the Owner's yes to exactly that |
 | `show_test_card` | team lead | asks the Owner to test what it merged, on a card whose one button says that it is done |
@@ -64,7 +64,7 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `generate_image` | crewmate, when a source of pictures is on | makes a picture |
 
 A reader is a crewmate whose task reads what strangers wrote. It has no shell: its commands run through one tool,
-`app_command`, which also carries a first mate's when its tools are commands.
+`app_command`, which also carries a Group Leader's when its tools are commands.
 
 ## Commands of a crewmate's shell
 

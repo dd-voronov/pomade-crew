@@ -5,7 +5,7 @@ import { mateGuides, mateInstructions, partTexts } from "./texts.ts";
 
 const figure = (after: string, before?: string): string => `<figure data-inf-wording>${before === undefined ? "" : `<blockquote data-inf-before>${before}</blockquote>`}<blockquote data-inf-after>${after}</blockquote></figure>`;
 
-describe("a first mate's instructions", () => {
+describe("a Group Leader's instructions", () => {
   const text = mateInstructions("/state/guides");
 
   it("name its tools as the commands of its shell, and its guides as files", () => {

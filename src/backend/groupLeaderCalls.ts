@@ -1,5 +1,5 @@
-// What the first mate's calls on tasks do: `create`, `update` and `link` here, `settle` in `settleTask.ts`. A
-// crewmate may not make them, and a group's first mate only on its group's tasks (`whoCalls.ts`). The checks and the words are Infinitary's (upstream
+// What the Group Leader's calls on tasks do: `create`, `update` and `link` here, `settle` in `settleTask.ts`. A
+// crewmate may not make them, and a group's leader only on its group's tasks (`whoCalls.ts`). The checks and the words are Infinitary's (upstream
 // `src/core/orchestrator/intake.ts` and `firstmateTaskTools.ts`), but for the few that name what Crew does
 // otherwise. Everything is checked before anything is written, so a refused call changes nothing.
 
@@ -22,7 +22,7 @@ import { savedShortTitle, shortTitleRefusal, taskTitleRefusal } from "../process
 import { topGroupOf } from "../groups/tree.ts";
 import { queuedWords, startedWords } from "../tasks/answerWords.ts";
 import type { CrewmateAnswer } from "../tasks/api.ts";
-import { CREATE_CALL, type CreateParams, LINK_CALL, type LinkParams, SETTLE_CALL, type SettleParams, UPDATE_CALL, type UpdateParams } from "../tasks/firstMateCall.ts";
+import { CREATE_CALL, type CreateParams, LINK_CALL, type LinkParams, SETTLE_CALL, type SettleParams, UPDATE_CALL, type UpdateParams } from "../tasks/groupLeaderCall.ts";
 import { folderTexts } from "../tasks/folderTexts.ts";
 import { modelTexts } from "../tasks/modelTexts.ts";
 import { TASK_FORMAT, type TaskAgent, taskFolderOf, type TaskRecord } from "../tasks/record.ts";
@@ -44,11 +44,11 @@ import { nextKey } from "./taskKeys.ts";
 import { openWaits, startWaits, waitCircle } from "./taskWaits.ts";
 import type { WhoCalls } from "./whoCalls.ts";
 
-export type FirstMateHost = Pick<HostClient, "apps"> & { project: Pick<HostClient["project"], "list">; agentTabs: Pick<HostClient["agentTabs"], "list" | "setTitle"> };
+export type GroupLeaderHost = Pick<HostClient, "apps"> & { project: Pick<HostClient["project"], "list">; agentTabs: Pick<HostClient["agentTabs"], "list" | "setTitle"> };
 
-export type FirstMateCalls = Record<"create" | "update" | "link" | "settle", (caller: Caller, params: unknown) => Promise<CrewmateAnswer>>;
+export type GroupLeaderCalls = Record<"create" | "update" | "link" | "settle", (caller: Caller, params: unknown) => Promise<CrewmateAnswer>>;
 
-export type FirstMateCallsOptions = {
+export type GroupLeaderCallsOptions = {
   files: TaskFiles;
   index: TaskIndex;
   edits: TaskEdits;
@@ -64,18 +64,18 @@ export type FirstMateCallsOptions = {
   workspace: string;
   git: Pick<Git, "repoProblem">;
   /** Pomade; undefined while it is away. */
-  host: () => FirstMateHost | undefined;
+  host: () => GroupLeaderHost | undefined;
   say: (words: string) => void;
   now?: () => number;
 };
 
 /** Who calls, from which project. */
-type Asker = { caller: Caller; agent: TaskAgent; projectId: string; pomade: FirstMateHost; tabs: readonly AgentTabInfo[] };
+type Asker = { caller: Caller; agent: TaskAgent; projectId: string; pomade: GroupLeaderHost; tabs: readonly AgentTabInfo[] };
 
 /** What `update_task` changes only before a crewmate works on the task. */
 const BEFORE_START = ["start_policy", "result_schema", "intelligence", "premium_ask", "rigor", "delivery"] as const;
 
-export function firstMateCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit, workspace, git, host, say, now = Date.now }: FirstMateCallsOptions): FirstMateCalls {
+export function groupLeaderCalls({ files, index, edits, settling, underDirections, starts, queued, startedAnew, admit, workspace, git, host, say, now = Date.now }: GroupLeaderCallsOptions): GroupLeaderCalls {
   const intentOf = ({ goal, user_words, constraints, delivery_note }: CreateParams): SpawnIntent => {
     try {
       return parseSpawnIntent({ goal, ...(user_words !== undefined ? { user_words } : {}), ...(constraints ? { constraints } : {}), ...(delivery_note !== undefined ? { delivery_note } : {}) });
@@ -296,7 +296,7 @@ export function firstMateCalls({ files, index, edits, settling, underDirections,
     return text;
   };
 
-  /** A call checked for its shape, then answered in the words of a first mate whose tools are commands. */
+  /** A call checked for its shape, then answered in the words of a Group Leader whose tools are commands. */
   const answering =
     <Params>(verb: string, call: { parameters: typeof CREATE_CALL.parameters }, answer: (params: Params, asker: Asker) => string | Promise<string>) =>
     async (caller: Caller, params: unknown): Promise<CrewmateAnswer> => {

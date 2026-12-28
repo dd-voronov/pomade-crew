@@ -4,13 +4,16 @@
 const programs = require("node:child_process");
 const { syncBuiltinESMExports } = require("node:module");
 const os = require("node:os");
+const { promisify } = require("node:util");
 
 const NAMES = { ComputerName: "Nora's Marzipan Mac", LocalHostName: "Noras-Marzipan-Mac", HostName: "noras-marzipan-mac.lan" };
 os.hostname = () => NAMES.HostName;
 const { execFile } = programs;
+const asked = (file, args) => (String(file).endsWith("scutil") ? ["/bin/echo", [NAMES[args?.[1]] ?? ""]] : [file, args]);
 programs.execFile = function named(file, args, ...rest) {
-  if (!String(file).endsWith("scutil")) return Reflect.apply(execFile, this, [file, args, ...rest]);
-  return Reflect.apply(execFile, this, ["/bin/echo", [NAMES[args?.[1]] ?? ""], ...rest]);
+  return Reflect.apply(execFile, this, [...asked(file, args), ...rest]);
 };
+// Its promise form answers with both outputs, which `promisify` knows only by this mark on the function.
+programs.execFile[promisify.custom] = (file, args, ...rest) => promisify(execFile)(...asked(file, args), ...rest);
 // The engine's files import these by name.
 syncBuiltinESMExports();

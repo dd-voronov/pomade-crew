@@ -4,12 +4,9 @@ import { amountText, type CrewLimits, SUMMARY_POINTS } from "../../engine/limits
 
 type Choice = readonly [id: string, name: string];
 
-const AT_ONCE = [1, 2, 3, 4, 5, 6, 8, 10];
 const AMOUNTS = [10, 25, 50, 100, 200];
 /** The points on the list; the engine knows more. */
 const POINTS: readonly CrewLimits["summaryPoint"][] = ["automatic", 400_000, 500_000, "model"];
-
-export const crewmatesChoices = (saved: number): Choice[] => [...new Set([...AT_ONCE, saved])].sort((one, other) => one - other).map((count) => [String(count), String(count)]);
 
 /** The Owner writes the amount beside the list. */
 export const OWN_AMOUNT = "own";

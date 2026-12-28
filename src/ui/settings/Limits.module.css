@@ -35,6 +35,71 @@
   flex: 1;
 }
 
+/* One frame around the number and its two buttons, as wide whatever the number is. */
+.count {
+  justify-self: end;
+  display: flex;
+  width: 92px;
+  height: 26px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+}
+
+.count:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.count[data-wrong] {
+  border-color: var(--danger);
+}
+
+.count button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.count button:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.count button:active {
+  background: var(--active-bg);
+}
+
+.count button:disabled {
+  background: none;
+  color: var(--text-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.count input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0 4px;
+  border: solid var(--border);
+  border-width: 0 1px;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 /* The dollar sign stands beside what is typed, so nothing can delete it. */
 .amount {
   flex: none;

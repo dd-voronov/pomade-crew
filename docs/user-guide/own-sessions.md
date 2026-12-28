@@ -63,8 +63,9 @@ Claude Code's own instructions are named there, but it does not give out their t
 
 Three limits in the settings hold for all groups:
 
-- **Agents at work at once.** How many crewmates work at the same time, 4 until you change it. The next one waits for a free place. What you start
-  yourself and reviews don't wait.
+- **Agents at work at once.** How many crewmates work at the same time, 4 until you change it. Type any whole number from 1 up, or press **−**
+  and **+**; in the field the up and down arrow keys do the same. Enter or leaving the field saves what you typed, Esc drops it. What is no whole
+  number above 0 is not saved, and the old limit still holds. The next crewmate waits for a free place. What you start yourself and reviews don't wait.
 - **Cost of a crewmate's task.** $50 until you change it. When a task has cost that much, its review included, it stops at a safe point and a card asks
   you whether it goes on. Choose an amount from the list, **No limit**, or **Own amount** for one you type in dollars, such as 75 or 12.50. What is no
   amount above 0 is not saved, and the old limit still holds. A new limit counts for tasks under way too, and one that waits goes on when it is under

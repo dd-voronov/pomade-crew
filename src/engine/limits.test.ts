@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { amountOf, amountText } from "./limits.ts";
+import { amountOf, amountText, countOf, isCrewmates, MOST_CREWMATES } from "./limits.ts";
 
 it.each([
   ["75", 75],
@@ -16,4 +16,17 @@ it.each(["", " ", "0", "0.00", "-5", "12.345", "1,00,0", "ten", "5e3", "12.", "$
 
 it("says whole dollars plainly, and cents with two digits", () => {
   expect([75, 12.5, 0.01, 1000].map(amountText)).toEqual(["75", "12.50", "0.01", "1000"]);
+});
+
+it.each([
+  ["1", 1],
+  [" 7 ", 7],
+  ["012", 12],
+  ["250", 250],
+])("reads %j as a number of agents", (typed, count) => expect(countOf(typed)).toBe(count));
+
+it.each(["", " ", "0", "00", "-1", "+3", "1.5", "2.0", "1,5", "1 0", "5e3", "0x5", "ten", "Infinity"])("takes %j for no number of agents", (typed) => expect(countOf(typed)).toBeUndefined());
+
+it("reads a number over the most that can be kept, which is no limit", () => {
+  expect([MOST_CREWMATES, countOf("9007199254740992")].map(isCrewmates)).toEqual([true, false]);
 });

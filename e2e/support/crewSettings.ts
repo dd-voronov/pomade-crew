@@ -24,7 +24,7 @@ import { SWITCH_METHODS, type SwitchAnswer, type SwitchLook } from "../../src/en
 import type { EngineSignedIn } from "../../src/engine/contract";
 import { LEFT_OUT } from "../../src/engine/leftOut";
 import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../src/engine/fileSwitch";
-import { LIMITS_CHANGED } from "../../src/engine/limits";
+import { LIMIT_METHODS, LIMITS_CHANGED } from "../../src/engine/limits";
 import { RUNBOOKS_CHANGED } from "../../src/engine/runbooks";
 import { RUNBOOK_CATALOG } from "../../src/process/runbooks/catalog";
 import { AGENTS_APP, LIMITS_LIST, type ProjectRoster, ROSTER_OPTIONS } from "../../src/tasks/projectRoster";
@@ -54,6 +54,8 @@ export type CrewSettings = {
   way: { look: SwitchLook; pressed: Sessions[]; /** What a press answers instead of a switch. */ refuses: SwitchLook | undefined; /** Crew's background part starts on the other way, which a page hears. */ starts: (look: SwitchLook) => Promise<void> };
   /** What Claude Code is like; `crewmates` are in mid-turn. */
   claude: { who: EngineSignedIn | undefined; silent: boolean; stuck: boolean; crewmates: number };
+  /** How long the next changes of a limit take to be saved, in milliseconds, each in its turn; one that is not listed is saved at once. */
+  limitsTake: number[];
   /** Lets the stand-in go on: the link comes, or the code is looked at. */
   goOn: () => void;
 };
@@ -120,6 +122,12 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
   const awake = awakeSetting({ workspace, changed: () => void host.events.publish(KEEP_AWAKE.changed, {}), say: () => undefined });
   const general = generalSetting({ workspace, changed: () => void host.events.publish(GENERAL_INSTRUCTIONS.changed, {}), say: () => undefined });
   const limits = limitSettings({ workspace, changed: () => void host.events.publish(LIMITS_CHANGED, {}), say: () => undefined });
+  const limitsTake: number[] = [];
+  const setLimit = async (params: JsonValue): Promise<JsonValue> => {
+    const ms = limitsTake.shift();
+    if (ms !== undefined) await new Promise((resolve) => setTimeout(resolve, ms));
+    return limits.handlers[LIMIT_METHODS.set]!(params);
+  };
   const way: CrewSettings["way"] = {
     look: { sessions: "own", holders: [], mates: [], stays: [], waits: { tasks: 0, cards: 0 }, ...look },
     pressed: [],
@@ -139,13 +147,13 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     },
   };
   const serve = (): Promise<unknown> =>
-    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...awake.handlers, ...limits.handlers, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...stageClock().handlers, ...switching }, []));
+    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...awake.handlers, ...limits.handlers, [LIMIT_METHODS.set]: setLimit, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...stageClock().handlers, ...switching }, []));
   await serve();
   const { tabId } = fake.openAppTab({ route: "settings" });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });
   try {
     await page.goto(relay.url);
-    await use({ fake, workspace, settings: page.frameLocator(`[data-testid="tab-frame-${tabId}"]`), account, engine, way, claude, goOn: () => goOn() });
+    await use({ fake, workspace, settings: page.frameLocator(`[data-testid="tab-frame-${tabId}"]`), account, engine, way, claude, limitsTake, goOn: () => goOn() });
   } finally {
     await relay.close();
     host.close();

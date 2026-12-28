@@ -11,7 +11,8 @@
  * serves the Firstmate and supervision sessions, whose short closing text
  * is legitimate, and the Claude client never passes through it. Deliberately conservative: text inside code spans is ignored
  * (a report may quote a fragment it investigated), CJK next to Latin inside
- * one word is ordinary writing, and so is a Greek letter in a unit. Only a
+ * one word is ordinary writing, and so are a Greek letter in a unit and a
+ * Latin name in a Cyrillic word, such as "API-ключ" and "PRы". Only a
  * single word is judged: a report about translations quotes words in several
  * writing systems side by side, each word whole, and that is ordinary prose.
  *
@@ -56,7 +57,14 @@ const SCRIPTS: Array<{ name: string; pattern: RegExp }> = [
   { name: "thai", pattern: /\p{Script=Thai}/u },
 ];
 
-const SHARED_WORD_SCRIPTS = new Set(["latin+cjk", "cjk+latin", "latin+greek", "greek+latin"]);
+const SHARED_WORD_SCRIPTS = new Set([
+  "latin+cjk",
+  "cjk+latin",
+  "latin+greek",
+  "greek+latin",
+  "latin+cyrillic",
+  "cyrillic+latin",
+]);
 
 /**
  * A letter Unicode files under no script of its own (Script=Common) - the

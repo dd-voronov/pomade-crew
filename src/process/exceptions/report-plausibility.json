@@ -1,0 +1,16 @@
+{
+  "exceptions": [
+    {
+      "file": "src/core/orchestrator/reportPlausibility.ts",
+      "upstream": " * (a report may quote a fragment it investigated), CJK next to Latin inside\n * one word is ordinary writing, and so is a Greek letter in a unit. Only a\n",
+      "crew": " * (a report may quote a fragment it investigated), CJK next to Latin inside\n * one word is ordinary writing, and so are a Greek letter in a unit and a\n * Latin name in a Cyrillic word, such as \"API-ключ\" and \"PRы\". Only a\n",
+      "reason": "Says what the next exception allows."
+    },
+    {
+      "file": "src/core/orchestrator/reportPlausibility.ts",
+      "upstream": "const SHARED_WORD_SCRIPTS = new Set([\"latin+cjk\", \"cjk+latin\", \"latin+greek\", \"greek+latin\"]);\n",
+      "crew": "const SHARED_WORD_SCRIPTS = new Set([\n  \"latin+cjk\",\n  \"cjk+latin\",\n  \"latin+greek\",\n  \"greek+latin\",\n  \"latin+cyrillic\",\n  \"cyrillic+latin\",\n]);\n",
+      "reason": "Ordinary Russian joins a Latin name and a Russian word (\"API-ключ\", \"git-ветку\"), and Infinitary refuses a report that holds one."
+    }
+  ]
+}

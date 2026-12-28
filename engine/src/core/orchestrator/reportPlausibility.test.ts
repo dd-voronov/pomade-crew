@@ -15,8 +15,7 @@ describe("implausibleReport", () => {
     expect(implausibleReport("Opened the PR <|call|> and waited")).toBe(
       "it contains tool-call syntax instead of prose",
     );
-    expect(implausibleReport("Tests pаssed on the branch")).toBe(
-      // The "а" is Cyrillic: a homoglyph inside a Latin word.
+    expect(implausibleReport("Tests passไทย on the branch")).toBe(
       "it mixes writing systems inside one word",
     );
   });
@@ -31,6 +30,20 @@ describe("implausibleReport", () => {
     expect(implausibleReport("修复了quota meter的bug，测试已通过。")).toBeUndefined();
     expect(implausibleReport("Latency dropped from 40ms to 3μs after caching.")).toBeUndefined();
     expect(implausibleReport("Готово: тесты проходят, PR открыт.")).toBeUndefined();
+  });
+
+  it("accepts a word that joins Latin and Cyrillic, in either order", () => {
+    for (const word of ["API-ключ", "git-ветку", "CI-проверки", "web-версия", "PRы", "ключ-API"]) {
+      expect(implausibleReport(`Готово: ${word} видно в отчёте.`), word).toBeUndefined();
+    }
+  });
+
+  it("refuses a word of three writing systems, Latin and Cyrillic among them", () => {
+    for (const word of ["API-ключ-新天", "ключ-API-λ", "新天-API-ключ"]) {
+      expect(implausibleReport(`Готово: ${word} видно в отчёте.`), word).toBe(
+        "it mixes writing systems inside one word",
+      );
+    }
   });
 
   it("accepts a report that quotes translations in several writing systems", () => {

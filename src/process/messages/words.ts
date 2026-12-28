@@ -295,7 +295,7 @@ export const WORD_ENTRIES: readonly WordEntry[] = [
     occasion: "A crewmate's report was set aside as not reading like a report.",
     step: 4,
     render: () =>
-      ["Done.", "Finished the timer <tool_call> now.", "Finished the quiz tіmer today."].map(
+      ["Done.", "Finished the timer <tool_call> now.", "Finished the quiz timerไทย today."].map(
         (text) => implausibleReport(text) ?? "",
       ),
   },

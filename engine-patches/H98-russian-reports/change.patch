@@ -1,0 +1,65 @@
+diff --git a/src/core/orchestrator/reportPlausibility.test.ts b/src/core/orchestrator/reportPlausibility.test.ts
+index 70888243db69ed37b2d86d4b51b6e4397639ca50..ece6ac639f62c01f77f2a2f068d1e559a2c45618 100644
+--- a/src/core/orchestrator/reportPlausibility.test.ts
++++ b/src/core/orchestrator/reportPlausibility.test.ts
+@@ -15,8 +15,7 @@ describe("implausibleReport", () => {
+     expect(implausibleReport("Opened the PR <|call|> and waited")).toBe(
+       "it contains tool-call syntax instead of prose",
+     );
+-    expect(implausibleReport("Tests pаssed on the branch")).toBe(
+-      // The "а" is Cyrillic: a homoglyph inside a Latin word.
++    expect(implausibleReport("Tests passไทย on the branch")).toBe(
+       "it mixes writing systems inside one word",
+     );
+   });
+@@ -33,6 +32,20 @@ describe("implausibleReport", () => {
+     expect(implausibleReport("Готово: тесты проходят, PR открыт.")).toBeUndefined();
+   });
+ 
++  it("accepts a word that joins Latin and Cyrillic, in either order", () => {
++    for (const word of ["API-ключ", "git-ветку", "CI-проверки", "web-версия", "PRы", "ключ-API"]) {
++      expect(implausibleReport(`Готово: ${word} видно в отчёте.`), word).toBeUndefined();
++    }
++  });
++
++  it("refuses a word of three writing systems, Latin and Cyrillic among them", () => {
++    for (const word of ["API-ключ-新天", "ключ-API-λ", "新天-API-ключ"]) {
++      expect(implausibleReport(`Готово: ${word} видно в отчёте.`), word).toBe(
++        "it mixes writing systems inside one word",
++      );
++    }
++  });
++
+   it("accepts a report that quotes translations in several writing systems", () => {
+     // A crewmate's final text from Nov 12, set aside by the old whole-report count of writing
+     // systems: it quotes a Japanese and an Arabic translation beside English, each word whole.
+diff --git a/src/core/orchestrator/reportPlausibility.ts b/src/core/orchestrator/reportPlausibility.ts
+index 2959af4e763b770691509156181ced476fae7fd7..eb7bcfd852706cb562165aed137fe4215f26d539 100644
+--- a/src/core/orchestrator/reportPlausibility.ts
++++ b/src/core/orchestrator/reportPlausibility.ts
+@@ -11,7 +11,8 @@
+  * serves the Firstmate and supervision sessions, whose short closing text
+  * is legitimate, and the Claude client never passes through it. Deliberately conservative: text inside code spans is ignored
+  * (a report may quote a fragment it investigated), CJK next to Latin inside
+- * one word is ordinary writing, and so is a Greek letter in a unit. Only a
++ * one word is ordinary writing, and so are a Greek letter in a unit and a
++ * Latin name in a Cyrillic word, such as "API-ключ" and "PRы". Only a
+  * single word is judged: a report about translations quotes words in several
+  * writing systems side by side, each word whole, and that is ordinary prose.
+  *
+@@ -56,7 +57,14 @@ const SCRIPTS: Array<{ name: string; pattern: RegExp }> = [
+   { name: "thai", pattern: /\p{Script=Thai}/u },
+ ];
+ 
+-const SHARED_WORD_SCRIPTS = new Set(["latin+cjk", "cjk+latin", "latin+greek", "greek+latin"]);
++const SHARED_WORD_SCRIPTS = new Set([
++  "latin+cjk",
++  "cjk+latin",
++  "latin+greek",
++  "greek+latin",
++  "latin+cyrillic",
++  "cyrillic+latin",
++]);
+ 
+ /**
+  * A letter Unicode files under no script of its own (Script=Common) - the

@@ -106,6 +106,24 @@ export type EngineCrewPlaces = {
   onFree: (hear: () => void) => void;
 };
 
+/** What a task may cost, in dollars by the models' list prices, before it asks the Owner. */
+export type EngineCostLimit = { usd: number } | { none: true };
+/** Where a long conversation is summed up, in tokens; `automatic` is the engine's own rule, `model` each model's own limit. */
+export type EngineSummaryPoint = "automatic" | "model" | 150_000 | 200_000 | 300_000 | 400_000 | 500_000;
+export type EngineAppLimitChoices = { taskCost: EngineCostLimit; summaryPoint: EngineSummaryPoint };
+
+/** The Owner's limits, one choice for all groups. */
+export type EngineAppLimits = {
+  /** Read afresh at each use. */
+  now: () => EngineAppLimitChoices;
+  /** The Owner had a first mate change them. Throws why they stay, a sentence for it. */
+  save: (choices: Partial<EngineAppLimitChoices>) => void;
+  /** What this engine kept itself before Crew kept it for all, told at its start. */
+  had: (choices: Partial<EngineAppLimitChoices>) => void;
+  /** Hears that they are others, by whatever hand. */
+  onChange: (hear: () => void) => void;
+};
+
 /** How the Owner keeps a lane still: its turn ended after the present step, or at once with all it had running. */
 export type LaneHeld = "paused" | "stopped";
 
@@ -322,6 +340,8 @@ export type EngineStart = {
   outsideWaits?: EngineOutsideWaits;
   /** Without it as many crewmates start as there is work. */
   crewPlaces?: EngineCrewPlaces;
+  /** Without them the engine keeps its own. */
+  limits?: EngineAppLimits;
   /** What Crew says of folders without git; absent, a plain folder that is added gets a repository. */
   folders?: EngineFolders;
   /** Without it no folder is locked. */

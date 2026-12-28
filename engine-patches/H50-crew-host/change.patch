@@ -294,10 +294,10 @@ index 0000000000000000000000000000000000000000..e17cb4c0e5eb58ebfab2f24f2b9cef69
 +});
 diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f31f0681cd9f24ff89c9c2eabc1155a2b4a43ba4
+index 0000000000000000000000000000000000000000..aa5c3f6b0b9c6ac35632c1c8e3ab8e82ea2a244d
 --- /dev/null
 +++ b/src/crewHost/entry.ts
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,144 @@
 +import { join } from "node:path";
 +import { fileURLToPath } from "node:url";
 +import { hostPrograms } from "@core/hostPrograms";
@@ -334,6 +334,7 @@ index 0000000000000000000000000000000000000000..f31f0681cd9f24ff89c9c2eabc1155a2
 +  cardChoices,
 +  outsideWaits,
 +  crewPlaces,
++  limits: ownersLimits,
 +  restartHold,
 +  landing,
 +  browsers,
@@ -377,6 +378,7 @@ index 0000000000000000000000000000000000000000..f31f0681cd9f24ff89c9c2eabc1155a2
 +      ...(cardChoices ? { cardChoices } : {}),
 +      ...(outsideWaits ? { outsideWaits } : {}),
 +      ...(crewPlaces ? { crewPlaces } : {}),
++      ...(ownersLimits ? { limits: ownersLimits } : {}),
 +      ...(restartHold ? { restartHold } : {}),
 +      ...(landing ? { landing } : {}),
 +      ...(pages ? { browserPages: pages.pages } : {}),
@@ -496,10 +498,10 @@ index 0000000000000000000000000000000000000000..66b03f5c10068fb6689e32d13c2c5a4e
 +}
 diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..321a2cd0cb6604835e2347bf0aea99ab4c3f5aea
+index 0000000000000000000000000000000000000000..03f20bb33c2d77032f2b99e2f11ad5dc354c774b
 --- /dev/null
 +++ b/src/crewHost/host.ts
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,104 @@
 +import { join } from "node:path";
 +import type { HostCapabilities } from "@core/host";
 +import type { HostDirections } from "@core/knowledge/hostDirections";
@@ -527,6 +529,7 @@ index 0000000000000000000000000000000000000000..321a2cd0cb6604835e2347bf0aea99ab
 +  cardChoices,
 +  outsideWaits,
 +  crewPlaces,
++  limits,
 +  restartHold,
 +  folders,
 +  projects,
@@ -549,6 +552,7 @@ index 0000000000000000000000000000000000000000..321a2cd0cb6604835e2347bf0aea99ab
 +  cardChoices?: HostCapabilities["cardChoices"];
 +  outsideWaits?: HostCapabilities["outsideWaits"];
 +  crewPlaces?: HostCapabilities["crewPlaces"];
++  limits?: HostCapabilities["limits"];
 +  restartHold?: HostCapabilities["restartHold"];
 +  folders?: HostCapabilities["folders"] | undefined;
 +  projects?: HostCapabilities["projects"] | undefined;
@@ -575,6 +579,7 @@ index 0000000000000000000000000000000000000000..321a2cd0cb6604835e2347bf0aea99ab
 +    ...(cardChoices ? { cardChoices } : {}),
 +    ...(outsideWaits ? { outsideWaits } : {}),
 +    ...(crewPlaces ? { crewPlaces } : {}),
++    ...(limits ? { limits } : {}),
 +    ...(restartHold ? { restartHold } : {}),
 +    ...(landing ? { landing } : {}),
 +    ...(browserPages ? { browserPages } : {}),

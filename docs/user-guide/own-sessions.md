@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/own-sessions.md
 audience: users
-holds: Crew's own sessions — signing the crew in and out, reading a session and writing to it, Inside, what the crew reads, runbooks, and keeping the Mac awake
+holds: Crew's own sessions — signing the crew in and out, reading a session and writing to it, Inside, limits, what the crew reads, runbooks, and keeping the Mac awake
 kind: reference
 ---
 
@@ -58,6 +58,19 @@ The session of a closed task, or a conversation that has ended, can only be read
 - **Files:** what it has read with its reading tool.
 
 Claude Code's own instructions are named there, but it does not give out their text. **Refresh** reads all of it again, **Back to session** closes it.
+
+## Limits
+
+Three limits in the settings hold for all groups:
+
+- **Agents at work at once.** How many crewmates work at the same time, 4 until you change it. The next one waits for a free place. What you start
+  yourself and reviews don't wait.
+- **Cost of a crewmate's task.** $50 until you change it. When a task has cost that much, its review included, it stops at a safe point and a card asks
+  you whether it goes on. Choose an amount from the list, **No limit**, or **Own amount** for one you type in dollars, such as 75 or 12.50. What is no
+  amount above 0 is not saved, and the old limit still holds. A new limit counts for tasks under way too, and one that waits goes on when it is under
+  the new limit. Costs are estimates at the models' list prices, not your bill.
+- **Sum up a long conversation.** An agent that has gone on for long writes a summary and goes on from it. Sooner costs less, later forgets less. A
+  change holds for an agent from the next time its Claude Code starts. A model whose own limit is lower sums up there.
 
 ## Your general instructions
 

@@ -25,6 +25,7 @@ export function crewHost({
   cardChoices,
   outsideWaits,
   crewPlaces,
+  limits,
   restartHold,
   folders,
   projects,
@@ -48,6 +49,7 @@ export function crewHost({
   cardChoices?: HostCapabilities["cardChoices"];
   outsideWaits?: HostCapabilities["outsideWaits"];
   crewPlaces?: HostCapabilities["crewPlaces"];
+  limits?: HostCapabilities["limits"];
   restartHold?: HostCapabilities["restartHold"];
   folders?: HostCapabilities["folders"] | undefined;
   projects?: HostCapabilities["projects"] | undefined;
@@ -79,6 +81,7 @@ export function crewHost({
     ...(cardChoices ? { cardChoices } : {}),
     ...(outsideWaits ? { outsideWaits } : {}),
     ...(crewPlaces ? { crewPlaces } : {}),
+    ...(limits ? { limits } : {}),
     ...(restartHold ? { restartHold } : {}),
     ...(landing ? { landing } : {}),
     ...(browserPages ? { browserPages } : {}),

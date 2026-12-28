@@ -24,8 +24,8 @@ Tell the first mate what you want in plain words. A start needs:
 - For delivery through pull requests: GitHub's command `gh`, signed in, a remote on GitHub (`origin`, or the only
   one) and the right to push there.
 
-In Crew's own sessions at most 4 crewmates work at once, over all groups. Another task waits for a place and starts by itself. The number is
-`crewmates` in `Apps/pomade-crew/settings.json` in your workspace.
+In Crew's own sessions at most 4 crewmates work at once, over all groups. Another task waits for a place and starts by itself. You change the
+number in the settings, under [Limits](own-sessions.md#limits).
 
 **From your own agent** (Pomade's terminals). Say what you want, and that a crewmate is to do it. The agent starts it with `pomade-crew start` and
 passes your words on; the crewmate works in the project of that terminal. The skill that comes with Crew covers cards alone: if the agent does not know the command,

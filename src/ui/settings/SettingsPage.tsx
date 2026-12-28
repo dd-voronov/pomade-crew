@@ -13,6 +13,7 @@ import { CrewmateAgents } from "./CrewmateAgents";
 import { GeneralInstructions } from "./GeneralInstructions";
 import { HowCrewRuns } from "./HowCrewRuns";
 import { KeepAwake } from "./KeepAwake";
+import { Limits } from "./Limits";
 import { ModelLevels } from "./ModelLevels";
 import { Runbooks } from "./Runbooks";
 import styles from "./SettingsPage.module.css";
@@ -20,6 +21,7 @@ import { SignIn } from "./SignIn";
 import { type Account, useAccount } from "./useAccount";
 import { useCrewLogin } from "./useCrewLogin";
 import { useFileSwitch } from "./useFileSwitch";
+import { useLimits } from "./useLimits";
 import { useProjectRoster } from "./useProjectRoster";
 import { useSwitch } from "./useSwitch";
 
@@ -78,8 +80,9 @@ function OwnGeneral({ host, account }: { host: HostClient; account: Account }): 
   const login = useCrewLogin(host, account.state, roster);
   const general = useFileSwitch(host, GENERAL_INSTRUCTIONS);
   const awake = useFileSwitch(host, KEEP_AWAKE);
+  const limits = useLimits(host);
   // How tall the sign-in is comes with its answer: what stands below waits, so nothing moves.
-  if (savedTable === undefined || savedMate === undefined || !account.state || general.on === undefined || awake.on === undefined) return <SignIn account={account} />;
+  if (savedTable === undefined || savedMate === undefined || !account.state || general.on === undefined || awake.on === undefined || !limits.limits) return <SignIn account={account} />;
   const table = modelTableOf(savedTable);
   return (
     <>
@@ -91,6 +94,7 @@ function OwnGeneral({ host, account }: { host: HostClient; account: Account }): 
         onPick={(level, pick) => saveTable(withPick(table, level, pick))}
         own={{ firstMate: firstMatePickOf(savedMate, table), onFirstMate: saveMate, login }}
       />
+      <Limits kept={{ ...limits, limits: limits.limits }} />
       <GeneralInstructions kept={{ ...general, on: general.on }} />
       <KeepAwake kept={{ ...awake, on: awake.on }} />
       <Width host={host} />

@@ -1,0 +1,89 @@
+/* The settings' limits: what it is, its control, and under both why a change did nothing. */
+
+.limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 216px;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+}
+
+.limit + .limit {
+  border-top: 1px solid var(--border);
+}
+
+.limit b {
+  font-weight: var(--fw-medium);
+}
+
+.bad {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.cost {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cost > :first-child {
+  flex: 1;
+}
+
+/* The dollar sign stands beside what is typed, so nothing can delete it. */
+.amount {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 88px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  cursor: text;
+}
+
+.amount:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.amount[data-wrong] {
+  border-color: var(--danger);
+}
+
+.amount span {
+  flex: none;
+  padding-right: 2px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.amount input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 599px) {
+  .limit {
+    grid-template-columns: minmax(0, 1fr) 92px;
+  }
+
+  .limit[data-long] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

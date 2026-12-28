@@ -1,0 +1,110 @@
+diff --git a/docs/contract.json b/docs/contract.json
+index 701aab95704eb760dfcf744c858a280e082e0f27..d058ae36922eb2cf152b44adc421f4ce75d03c21 100644
+--- a/docs/contract.json
++++ b/docs/contract.json
+@@ -132576,6 +132576,10 @@
+                 "type": "number",
+                 "const": 300000
+               },
++              {
++                "type": "number",
++                "const": 400000
++              },
+               {
+                 "type": "number",
+                 "const": 500000
+@@ -132640,6 +132644,10 @@
+                 "type": "number",
+                 "const": 300000
+               },
++              {
++                "type": "number",
++                "const": 400000
++              },
+               {
+                 "type": "number",
+                 "const": 500000
+@@ -132676,6 +132684,10 @@
+                 "type": "number",
+                 "const": 300000
+               },
++              {
++                "type": "number",
++                "const": 400000
++              },
+               {
+                 "type": "number",
+                 "const": 500000
+diff --git a/src/core/core.settings.test.ts b/src/core/core.settings.test.ts
+index e92f1f78d107db289707373a1a6b587c0e6d04e4..fff5743546bd5e399995bfeb23a2174cdf696972 100644
+--- a/src/core/core.settings.test.ts
++++ b/src/core/core.settings.test.ts
+@@ -120,6 +120,8 @@ describe("the core, driven with no Electron in the process", () => {
+     expect((await core.dispatch("inf:settings:summary-point:get", [])).point).toBe("automatic");
+     expect((await core.dispatch("inf:settings:summary-point:set", [200_000])).point).toBe(200_000);
+     expect((await core.dispatch("inf:settings:summary-point:get", [])).point).toBe(200_000);
++    for (const point of [150_000, 300_000, 400_000, 500_000] as const)
++      expect((await core.dispatch("inf:settings:summary-point:set", [point])).point).toBe(point);
+     await expect(core.dispatch("inf:settings:summary-point:set", [250_000])).rejects.toThrow(
+       "malformed request",
+     );
+diff --git a/src/core/personal/seed/infinitaryEnv.generated.ts b/src/core/personal/seed/infinitaryEnv.generated.ts
+index 51836a048f23695eb6c00b6deed5b1b9c0818c9c..068531e4797e31072480ca32225af4988a4a837b 100644
+--- a/src/core/personal/seed/infinitaryEnv.generated.ts
++++ b/src/core/personal/seed/infinitaryEnv.generated.ts
+@@ -1046,7 +1046,7 @@ declare module "@infinitary/contracts" {
+     notifications: { enabled: boolean };
+     /** The app's per-task cost limit, in estimated US dollars, or none. */
+     "cost-limit": { limit: { usd: number } | { none: true } };
+-    "summary-point": { point: "automatic" | "model" | 150000 | 200000 | 300000 | 500000 };
++    "summary-point": { point: "automatic" | "model" | 150000 | 200000 | 300000 | 400000 | 500000 };
+     "personal-resources": { enabled: boolean };
+     /** Whether the captain's own panels are on. */
+     "panels-switch": { enabled: boolean };
+diff --git a/src/shared/personal/contracts.ts b/src/shared/personal/contracts.ts
+index e07c9a64e189919b3c17ea10700c726aa83970a0..56db6751940cb46483c1bbe3614fb487966dd627 100644
+--- a/src/shared/personal/contracts.ts
++++ b/src/shared/personal/contracts.ts
+@@ -720,7 +720,7 @@ export type PanelSettingValues = {
+   notifications: { enabled: boolean };
+   /** The app's per-task cost limit, in estimated US dollars, or none. */
+   "cost-limit": { limit: { usd: number } | { none: true } };
+-  "summary-point": { point: "automatic" | "model" | 150000 | 200000 | 300000 | 500000 };
++  "summary-point": { point: "automatic" | "model" | 150000 | 200000 | 300000 | 400000 | 500000 };
+   "personal-resources": { enabled: boolean };
+   /** Whether the captain's own panels are on. */
+   "panels-switch": { enabled: boolean };
+diff --git a/src/shared/summaryPoint.ts b/src/shared/summaryPoint.ts
+index fb3cb406494eeeb1a010d21692240a1e12ad4e26..2600d32a9e619a914f293e41bb264cf6735dfe2c 100644
+--- a/src/shared/summaryPoint.ts
++++ b/src/shared/summaryPoint.ts
+@@ -11,7 +11,7 @@ export const AUTOMATIC_SUMMARY_TOKENS = 300_000;
+  * (the captain's answer on that plan); `model` leaves each model's own
+  * limit.
+  */
+-export const SUMMARY_POINT_TOKENS = [150_000, 200_000, 300_000, 500_000] as const;
++export const SUMMARY_POINT_TOKENS = [150_000, 200_000, 300_000, 400_000, 500_000] as const;
+ 
+ export const summaryPointSchema = z.union([
+   z.literal("automatic"),
+@@ -19,6 +19,7 @@ export const summaryPointSchema = z.union([
+   z.literal(150_000),
+   z.literal(200_000),
+   z.literal(300_000),
++  z.literal(400_000),
+   z.literal(500_000),
+ ]) satisfies z.ZodType<SummaryPoint>;
+ export type SummaryPoint = "automatic" | "model" | (typeof SUMMARY_POINT_TOKENS)[number];
+diff --git a/src/shared/summaryPointActions.ts b/src/shared/summaryPointActions.ts
+index f64039e09b87edb4fb86789dc90486ea85e50eaa..91faae82dfdccefe79b6f0f4f1565d62f839060f 100644
+--- a/src/shared/summaryPointActions.ts
++++ b/src/shared/summaryPointActions.ts
+@@ -17,7 +17,7 @@ export const summaryPointLines = {
+     change: "inf:settings:summary-point:set",
+     current: "inf:settings:summary-point:get",
+     value: z.strictObject({ point: summaryPointSchema }),
+-    line: `Set where the first mate and crew summarize a long conversation when asked: "automatic" (${AUTOMATIC_SUMMARY_TOKENS} tokens, or below a model's first price step), 150000, 200000, 300000, 500000, or "model" for each model's own limit. A number wins over price steps; steps lists the models that charge more once a conversation reaches the point.`,
++    line: `Set where the first mate and crew summarize a long conversation when asked: "automatic" (${AUTOMATIC_SUMMARY_TOKENS} tokens, or below a model's first price step), 150000, 200000, 300000, 400000, 500000, or "model" for each model's own limit. A number wins over price steps; steps lists the models that charge more once a conversation reaches the point.`,
+     toRequest: (v) => [v.point],
+     readValue: (c) => c as SummaryPointView,
+     // i18n-exempt: an operation's saved title, written in English like every catalog line's done

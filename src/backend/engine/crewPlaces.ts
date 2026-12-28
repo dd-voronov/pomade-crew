@@ -3,25 +3,9 @@
 // does what the Owner starts themself, and each of them counts. Read at every start, so a change holds from the next one.
 
 import type { EngineAtWork, EngineCrewPlaces } from "../../engine/contract.ts";
-import { APP_SETTINGS, readAppSettings } from "./sessions.ts";
 
-const DEFAULT = 4;
 /** A crewmate that was given a place is at work by then, or never will be. */
 const TO_START_MS = 60_000;
-
-/** Reads the setting. What it can't make sense of is the default, and is said once. */
-export function crewmatesSetting(workspace: string, say: (words: string) => void): () => number {
-  let said = "";
-  return () => {
-    const read = readAppSettings(workspace);
-    const value = "raw" in read ? (read.raw["crewmates"] ?? DEFAULT) : undefined;
-    const isNumber = typeof value === "number" && Number.isInteger(value) && value > 0;
-    const problem = isNumber ? "" : `${APP_SETTINGS}: ${"problem" in read ? read.problem : `"crewmates" is ${JSON.stringify(value)}, not a whole number above 0`}; at most ${DEFAULT} crewmates work at a time`;
-    if (problem !== said && problem !== "") say(problem);
-    said = problem;
-    return isNumber ? value : DEFAULT;
-  };
-}
 
 export type CrewPlaces = {
   of: (groupId: string) => EngineCrewPlaces;
@@ -29,6 +13,8 @@ export type CrewPlaces = {
   heard: (groupId: string, now: EngineAtWork | undefined) => void;
   /** Has the group's engine look again at what waits to start. */
   look: (groupId: string) => void;
+  /** The limit may be another one: what waits looks again. */
+  limitChanged: () => void;
 };
 
 export function crewPlaces(limit: () => number): CrewPlaces {
@@ -82,5 +68,6 @@ export function crewPlaces(limit: () => number): CrewPlaces {
       free();
     },
     look: (groupId) => hearing.get(groupId)?.(),
+    limitChanged: free,
   };
 }

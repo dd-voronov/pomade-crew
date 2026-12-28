@@ -18,11 +18,12 @@ import { watchFolder } from "../watchFolder.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
 import type { CrewBrowsers } from "./browsers.ts";
 import { clearedLanding, type Clearing, engineClearing } from "./clearing.ts";
-import { crewmatesSetting, crewPlaces } from "./crewPlaces.ts";
+import { crewPlaces } from "./crewPlaces.ts";
 import { groupDirections, type GroupDirections } from "./directions.ts";
 import { type FolderChanges, folderChanges } from "./folderChanges.ts";
 import { groupLinks } from "./groupLinks.ts";
 import { engineLanding } from "./landing.ts";
+import { limitSetting, type LimitSettings } from "./limits.ts";
 import { mergeRules } from "./mergeRules.ts";
 import { type EngineNewProjects, engineNewProjects, type EngineNewProjectsOptions } from "./newProjects.ts";
 import { ENGINES_FOLDER } from "./offWay.ts";
@@ -49,7 +50,7 @@ const LOOKS: EngineLooks = { forCaptain: true, restAtUse: 0.9 };
 const STOP_WITHIN_MS = 4000;
 const GONE_WITHIN_MS = 2000;
 
-type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; programs?: GroupPrograms; clearing?: Clearing; lock?: ReadOnlyLock; changes?: FolderChanges; engine?: Engine; failed?: string };
+type Kept = { group: Group; directions: GroupDirections; projects?: { list: GroupProjects; added: EngineNewProjects } | undefined; hold?: GroupHold; programs?: GroupPrograms; limits?: ReturnType<LimitSettings["forEngine"]>; clearing?: Clearing; lock?: ReadOnlyLock; changes?: FolderChanges; engine?: Engine; failed?: string };
 
 /** A group whose engine runs, for what the screens show of it. */
 export type RunningGroup = {
@@ -94,6 +95,8 @@ export type EnginesOptions = {
   };
   /** What all engines take from the crew's own agent. */
   agent?: Pick<EngineStart, "instructions" | "models">;
+  /** The Owner's limits; without them each engine keeps its own, but for the most crewmates at work. */
+  limits?: Pick<LimitSettings, "forEngine" | "onChange">;
   /** The runbooks' switches and the Owner's own runbooks. */
   runbooks?: () => EngineRunbooks;
   /** An engine runs, and nobody else knows of it yet. */
@@ -156,7 +159,7 @@ const LISTED_MS = 3000;
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, runbooks, account, browsers, atWork, started, news, listedMs = LISTED_MS, say }: EnginesOptions): Engines {
+export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsOf, directionsChanged: tellDirections, folders, projects, agent, limits, runbooks, account, browsers, atWork, started, news, listedMs = LISTED_MS, say }: EnginesOptions): Engines {
   const kept = new Map<string, Kept>();
   let order: readonly string[] | undefined;
   const git = projects?.git ?? gitOf();
@@ -165,7 +168,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
   let loaded: Promise<StartEngine> | undefined;
 
   const links = groupLinks({ groups: () => order?.flatMap((id) => kept.get(id) ?? []).map(({ group, engine }) => ({ id: group.id, name: group.name, engine })), say });
-  const places = crewPlaces(crewmatesSetting(workspace, say));
+  const places = crewPlaces(limitSetting(workspace, "crewmates", say));
+  const unlimited = limits?.onChange(places.limitChanged);
 
   const folderOf = (groupId: string): string => {
     const all = join(workspace, ENGINES_FOLDER);
@@ -230,6 +234,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
     each.projects?.list.stop();
     each.projects?.added.stop();
     each.lock?.stop();
+    each.limits?.end();
     let late: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([each.engine?.stop(), new Promise((_, reject) => (late = setTimeout(() => reject(new Error(`not within ${STOP_WITHIN_MS} ms`)), STOP_WITHIN_MS)))]);
@@ -269,7 +274,8 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       await programs.endLeft();
       each.projects = projectsOf(each, dataDir, told);
       const { list, added } = each.projects ?? {};
-      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), crewPlaces: places.of(id), restartHold: hold, landing, clearing: clearing.clear, pushes: true, readOnly: { lockOf: lock.lockOf, shellLock: lock.shellLock }, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
+      if (limits) each.limits = limits.forEngine(() => each.group.name);
+      const engine = await startEngine({ dataDir, copiesDir: join(folder, COPIES), claudeFolder: agentFolder(), version, texts: textsOf(id), directions: each.directions, mergeRules: mergeRules(each.directions), ...(cardsOf ? { cardChoices: cardsOf(id) } : {}), outsideWaits: links.of(id, join(dataDir, LINKS_FILE)), crewPlaces: places.of(id), restartHold: hold, landing, clearing: clearing.clear, pushes: true, readOnly: { lockOf: lock.lockOf, shellLock: lock.shellLock }, leftOut: LEFT_OUT, ...(folders ? { folders } : {}), ...(list && added ? { projects: { ...added, closed: list.closed } } : {}), ...agent, ...(each.limits ? { limits: each.limits } : {}), ...(runbooks ? { runbooks: runbooks() } : {}), ...(account ? { account: { heard: (limit) => heard(each, limit) } } : {}), atWork: (now) => {
         places.heard(id, now);
         changes.heard(now);
         atWork?.(() => each.group, now);
@@ -293,6 +299,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
       say(`${name}: the engine started in ${Date.now() - since} ms`);
     } catch (error) {
       each.failed = reasonOf(error);
+      each.limits?.end();
       await each.programs?.end(0);
       each.directions.close();
       say(`${name}: the engine did not start: ${each.failed}`);
@@ -387,6 +394,7 @@ export function enginesOf({ workspace, version, load, textsOf, pomadeRun, cardsO
     async stop() {
       stopped = true;
       watching?.stop();
+      unlimited?.();
       links.stop();
       watchingAccess?.stop();
       // Those that run end together: Pomade gives its apps few seconds.

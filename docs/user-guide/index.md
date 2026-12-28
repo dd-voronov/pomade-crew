@@ -19,6 +19,6 @@ answer one.
   model it runs on, where the work goes, what you see, and how to follow, message, pause and stop it;
   its web page; and how to send the crew on after Pomade was closed.
 - [Crew's own sessions](own-sessions.md) — sign the crew in and out, read a session and write to it, see what an agent was given, choose what the crew
-  reads and which runbooks it follows, and keep the Mac awake.
+  reads, which runbooks it follows and its limits, and keep the Mac awake.
 - [Cards for your agents](cards-for-agents.md) — give an agent the skill that teaches it to write cards, and
   what it then does.

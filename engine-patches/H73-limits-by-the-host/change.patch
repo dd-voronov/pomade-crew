@@ -1,0 +1,294 @@
+diff --git a/src/core/host.ts b/src/core/host.ts
+index 28c07915dae360890a975e8e1ac55ffe339a1ab3..36ed3b2cc1767174a66a818b9c1484ce4fb4ff4d 100644
+--- a/src/core/host.ts
++++ b/src/core/host.ts
+@@ -893,6 +893,8 @@ export type HostCapabilities = {
+   readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
+   /** The one limit of crewmates over the person's crews; absent, there is none. */
+   readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
++  /** Its keeping of the app's cost limit and summary point; absent, the settings keep them. */
++  readonly limits?: import("./storage/hostLimits").HostLimits;
+   /**
+    * The frame realm's library this build made (docs/ui-plugins.md, "The
+    * frame realm"): where its files are and the pins they must match. The
+diff --git a/src/core/orchestrator/costLimits.ts b/src/core/orchestrator/costLimits.ts
+index 11a089d220c2a83d59bb6aa495553ef7d8986d2e..e7dd57fc34242334a9896edcb7f0aa3aa46cbdcc 100644
+--- a/src/core/orchestrator/costLimits.ts
++++ b/src/core/orchestrator/costLimits.ts
+@@ -279,15 +279,26 @@ export class CostLimits {
+           : `its cost limit is now ${formatUsd(usd)}`;
+     this.options.tasks.note(taskId, words, { news: true });
+     // An answer above a part also changes the limit beneath an already raised card.
+-    for (const member of this.family(taskId)) {
+-      const hold = facts.store.hold(member.id);
+-      if (!hold) continue;
+-      const effective = limitUsd(this.limitFor(member)?.limit ?? { none: true });
+-      if (effective === null || facts.store.familySpend(member.id).usd < effective)
+-        this.release(member.id);
++    for (const member of this.family(taskId)) this.releaseUnder(member);
++  }
++
++  /** The app's own limit is another one: what waits and is under its limit now carries on. */
++  appLimitChanged(): void {
++    for (const card of [...this.host.openCards()]) {
++      if (card.author !== "host" || !card.taskId || card.id !== costCardId(card.taskId)) continue;
++      const record = this.options.tasks.get(card.taskId);
++      if (record) this.releaseUnder(record);
+     }
+   }
+ 
++  /** Lifts a task's hold once it has spent less than the limit it follows. */
++  private releaseUnder(record: TaskRecord): void {
++    const store = this.options.costLimits?.store;
++    if (!store?.hold(record.id)) return;
++    const limit = limitUsd(this.limitFor(record)?.limit ?? { none: true });
++    if (limit === null || store.familySpend(record.id).usd < limit) this.release(record.id);
++  }
++
+   /**
+    * The captain's override changed on a task (`update_task override`): one
+    * that passes the cost limit lifts the hold standing on it.
+diff --git a/src/core/runbooks/homeRunbooks.ts b/src/core/runbooks/homeRunbooks.ts
+index 01bf65a1fd37a631813a79116123b3c2c0a1b7c5..201e61265f8838b9348c1102a8607215826f3269 100644
+--- a/src/core/runbooks/homeRunbooks.ts
++++ b/src/core/runbooks/homeRunbooks.ts
+@@ -32,7 +32,7 @@ export async function startHomeRunbooks({
+   startTimings,
+ }: {
+   db: AppDatabase;
+-  host: Pick<HostCapabilities, "app" | "folders" | "runbooks">;
++  host: Pick<HostCapabilities, "app" | "folders" | "limits" | "runbooks">;
+   paths: Pick<
+     AppPaths,
+     "pluginsDir" | "personalWorkspaceDir" | "fleetDir" | "userData" | "installedCacheDir"
+@@ -43,7 +43,11 @@ export async function startHomeRunbooks({
+   startTimings: Pick<StartTimings, "mark">;
+   hostProjects?: HostCapabilities["projects"];
+ }) {
+-  const settings = new SettingsStore(db, desktopConventions(host.app.platform).dictationKey);
++  const settings = new SettingsStore(
++    db,
++    desktopConventions(host.app.platform).dictationKey,
++    host.limits,
++  );
+   const pluginRecords = new PluginRecords(db, Date.now, () => policy.current());
+   const runbooks = new Runbooks(
+     join(runbookSource, "resources/runbooks"),
+diff --git a/src/core/services.ts b/src/core/services.ts
+index c8eb22e1489c89ec45ac10b21d41f9de5e0f598f..ea0c620c4bbcbf54a3c2e2c9394aebd90c5f39dd 100644
+--- a/src/core/services.ts
++++ b/src/core/services.ts
+@@ -130,6 +130,7 @@ import { type CardResolution, CardStore } from "./storage/cardStore";
+ import { assertSavedDataCompatible, openCheckedDatabase } from "./storage/db";
+ import { DecisionStore } from "./storage/decisionStore";
+ import { usageReads } from "./storage/homeUsage";
++import { followLimits } from "./storage/hostLimits";
+ import { FIRSTMATE_RECIPIENT, InboxStore } from "./storage/inboxStore";
+ import { JobStore } from "./storage/jobStore";
+ import { startHomeTailscale } from "./tailscale/homeTailscale";
+@@ -1536,6 +1537,7 @@ export async function createServices(
+     sweep: () => void supervisor.watch.sweepGates(ticker.now()),
+   });
+   followPlaces(host, () => void supervisor.watch.sweepGates(ticker.now()));
++  followLimits(host, () => supervisor.costLimits.appLimitChanged());
+   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
+   savedResets = credits.savedResets;
+   if (!host.account) onSpentAt = credits.onSpentAt;
+diff --git a/src/core/storage/hostLimits.test.ts b/src/core/storage/hostLimits.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..78a6ae1c3a817200d8c5e9c8b0673646bbde9356
+--- /dev/null
++++ b/src/core/storage/hostLimits.test.ts
+@@ -0,0 +1,109 @@
++/** The app's limits kept by the host (`HostLimits`), at the settings and at tasks that wait. */
++
++import { type CostLimit, DEFAULT_COST_LIMIT } from "@shared/costLimit";
++import { expect, it, vi } from "vitest";
++import {
++  fakeCrewmate,
++  fakeCrewTimersEachTest,
++  intentOf,
++  setup,
++  tick,
++} from "../../../tests/helpers/crewHarness";
++import { CostLimitStore } from "./costLimitStore";
++import { openInMemoryDatabase } from "./db";
++import { type AppLimits, followLimits, type HostLimits } from "./hostLimits";
++import { SettingsStore } from "./settingsStore";
++import { UsageStore } from "./usageStore";
++
++fakeCrewTimersEachTest();
++
++function keeping(start: AppLimits = { taskCost: { usd: 20 }, summaryPoint: 400_000 }) {
++  let now = start;
++  let hear = () => {};
++  const had = vi.fn();
++  const limits: HostLimits = {
++    now: () => now,
++    save: (next) => {
++      if (next.taskCost && "none" in next.taskCost) throw new Error("Not here.");
++      now = { ...now, ...next };
++      hear();
++    },
++    had,
++    onChange: (each) => {
++      hear = each;
++    },
++  };
++  return { limits, had };
++}
++
++it("the settings read and save the limits at the host, and nothing here", () => {
++  const db = openInMemoryDatabase();
++  const { limits, had } = keeping();
++  const settings = new SettingsStore(db, undefined, limits);
++  expect(had).toHaveBeenCalledWith({});
++  expect([settings.getTaskCostLimit(), settings.getSummaryPoint()]).toEqual([{ usd: 20 }, 400_000]);
++  settings.setTaskCostLimit({ usd: 12.5 });
++  settings.setSummaryPoint("model");
++  expect(limits.now()).toEqual({ taskCost: { usd: 12.5 }, summaryPoint: "model" });
++  expect(() => settings.setTaskCostLimit({ none: true })).toThrow("Not here.");
++  const own = new SettingsStore(db);
++  expect([own.getTaskCostLimit(), own.getSummaryPoint()]).toEqual([
++    DEFAULT_COST_LIMIT,
++    "automatic",
++  ]);
++});
++
++it("the host hears at the start what was kept here before", () => {
++  const db = openInMemoryDatabase();
++  const before = new SettingsStore(db);
++  before.setTaskCostLimit({ none: true });
++  before.setSummaryPoint(150_000);
++  const { limits, had } = keeping();
++  new SettingsStore(db, undefined, limits);
++  expect(had).toHaveBeenCalledWith({ taskCost: { none: true }, summaryPoint: 150_000 });
++});
++
++async function waiting(limit: CostLimit) {
++  const crewmate = fakeCrewmate({ model: { provider: "anthropic", id: "claude-opus-5-5" } });
++  const { limits } = keeping({ taskCost: limit, summaryPoint: "automatic" });
++  let usage: UsageStore | undefined;
++  const h = setup(crewmate, {
++    costLimits: (db) => {
++      usage = new UsageStore(db);
++      return { store: new CostLimitStore(db), appLimit: () => limits.now().taskCost };
++    },
++    recordUsage: (input) => usage?.record({ ...input, at: Date.now() }),
++  });
++  followLimits({ limits }, () => h.supervisor.costLimits.appLimitChanged());
++  const title = "Count the visitors";
++  const { taskId } = await h.supervisor.intake.commission({ title, intent: intentOf(title) });
++  await tick();
++  const spend = (cost: number) =>
++    crewmate.emit({
++      type: "tool_end",
++      taskId: "",
++      callId: `call-${cost}`,
++      toolName: "bash",
++      usage: { input: 9_000, output: 300, cost },
++    } as Parameters<typeof crewmate.emit>[0]);
++  return { h, limits, spend, held: () => h.supervisor.costLimits.heldBy(taskId)?.limitUsd };
++}
++
++it("a new limit holds at once for a task under way, and lets one go that waits and is under it now", async () => {
++  const { h, limits, spend, held } = await waiting({ usd: 50 });
++  spend(15);
++  await tick();
++  expect(held()).toBeUndefined();
++  limits.save({ taskCost: { usd: 10 } });
++  expect(held()).toBeUndefined();
++  spend(1);
++  await tick();
++  expect(held()).toBe(10);
++  expect(h.supervisor.cards.snapshot()).toHaveLength(1);
++  limits.save({ taskCost: { usd: 16 } });
++  expect(held()).toBe(10);
++  limits.save({ taskCost: { usd: 40 } });
++  expect(held()).toBeUndefined();
++  expect(h.supervisor.cards.snapshot()).toEqual([]);
++  await h.supervisor.disposeAll();
++});
+diff --git a/src/core/storage/hostLimits.ts b/src/core/storage/hostLimits.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9250fab87c22f30aeabbd8bc1478bf916cc8a211
+--- /dev/null
++++ b/src/core/storage/hostLimits.ts
+@@ -0,0 +1,27 @@
++import { AsyncResource } from "node:async_hooks";
++import type { CostLimit } from "@shared/costLimit";
++import type { SummaryPoint } from "@shared/summaryPoint";
++
++/** The app's own cost limit of a task, and where long conversations summarize. */
++export type AppLimits = { taskCost: CostLimit; summaryPoint: SummaryPoint };
++
++/**
++ * A host that keeps the app's limits itself, once for all the cores it runs
++ * (`HostCapabilities.limits`). This core's settings are not read for them then.
++ */
++export type HostLimits = {
++  /** Read at each use, so a change holds from the next one. */
++  now: () => AppLimits;
++  /** Keeps what is given. Throws why it does not, a sentence; then nothing changed. */
++  save: (limits: Partial<AppLimits>) => void;
++  /** Told at the start what this core's own settings have; the host takes what it has no choice of yet. */
++  had: (limits: Partial<AppLimits>) => void;
++  /** Hears that they are others, by whatever hand. */
++  onChange: (hear: () => void) => void;
++};
++
++/** Looks at the tasks that wait at their cost limit whenever the host's limits changed. */
++export function followLimits({ limits }: { limits?: HostLimits }, look: () => void): void {
++  // The host calls from outside this core: the call runs as this core's own (`OwnCore`).
++  limits?.onChange(AsyncResource.bind(look));
++}
+diff --git a/src/core/storage/settingsStore.ts b/src/core/storage/settingsStore.ts
+index fd518c55ddf2ed4f6af52f0cf3f8f4758447ba5c..5a5feecbaaa81dd48282f4c0cd345e2a129e7a78 100644
+--- a/src/core/storage/settingsStore.ts
++++ b/src/core/storage/settingsStore.ts
+@@ -321,7 +321,16 @@ export class SettingsStore {
+      * `desktopConventions`). The core passes its host's.
+      */
+     private readonly dictationKey: DictationKey = DEFAULT_DICTATION.key,
+-  ) {}
++    /** The host's own keeping of the app's limits; absent, they are kept here. */
++    private readonly limits?: import("./hostLimits").HostLimits,
++  ) {
++    const cost = costLimitSchema.safeParse(limits && this.get("task-cost-limit"));
++    const point = summaryPointSchema.safeParse(limits && this.get("summary-point"));
++    limits?.had({
++      ...(cost.success ? { taskCost: cost.data } : {}),
++      ...(point.success ? { summaryPoint: point.data } : {}),
++    });
++  }
+ 
+   private has(key: string): boolean {
+     return prepared(this.db, "SELECT 1 FROM settings WHERE key = ?").get(key) !== undefined;
+@@ -1068,11 +1077,13 @@ export class SettingsStore {
+    * not offer reads as Automatic.
+    */
+   getSummaryPoint(): SummaryPoint {
++    if (this.limits) return this.limits.now().summaryPoint;
+     const parsed = summaryPointSchema.safeParse(this.get("summary-point"));
+     return parsed.success ? parsed.data : DEFAULT_SUMMARY_POINT;
+   }
+ 
+   setSummaryPoint(point: SummaryPoint): void {
++    if (this.limits) return this.limits.save({ summaryPoint: summaryPointSchema.parse(point) });
+     this.set("summary-point", summaryPointSchema.parse(point));
+   }
+ 
+@@ -1322,11 +1333,13 @@ export class SettingsStore {
+    * captain changes it.
+    */
+   getTaskCostLimit(): CostLimit {
++    if (this.limits) return this.limits.now().taskCost;
+     const parsed = costLimitSchema.safeParse(this.get("task-cost-limit"));
+     return parsed.success ? parsed.data : DEFAULT_COST_LIMIT;
+   }
+ 
+   setTaskCostLimit(limit: CostLimit): void {
++    if (this.limits) return this.limits.save({ taskCost: costLimitSchema.parse(limit) });
+     this.set("task-cost-limit", costLimitSchema.parse(limit));
+   }
+ 

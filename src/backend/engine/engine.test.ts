@@ -4,11 +4,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineBrowsers } from "../../engine/browsers.ts";
+import { LIMIT_METHODS } from "../../engine/limits.ts";
 import type { EngineLimit, EngineStart, StartEngine } from "../../engine/contract.ts";
 import { gitOf } from "../git.ts";
 import { setAccess } from "../projectAccess.ts";
 import { NO_CARDS, NO_RECORDS, NOBODY } from "./engineCards.fixture.ts";
 import { type EnginesOptions, enginesOf } from "./engines.ts";
+import { limitSettings } from "./limits.ts";
 import { runsOf } from "./sessions.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 
@@ -97,6 +99,41 @@ describe("the engines of the groups", () => {
       { groupId: "g-quiz", name: "Quiz", status: "running", waiting: [], ...FACTS },
       { groupId: "g-shop", name: "Shop", status: "running", waiting: [], ...FACTS },
     ]);
+  });
+
+  it("gives every engine the same limits, tells each of a change, one that starts later too, and none that ended", async () => {
+    const limits = limitSettings({ workspace, changed: () => undefined, say });
+    const { engines, starts } = standIn(undefined, { limits });
+    const heard: string[] = [];
+    const hear = (at: number, name: string) => starts[at]?.limits?.onChange(() => void heard.push(name));
+    const now = () => starts.map(({ limits }) => limits?.now());
+    await engines.follow([QUIZ]);
+    hear(0, "Quiz");
+    await limits.handlers[LIMIT_METHODS.set]?.({ taskCostLimit: 75, summaryPoint: 400_000 });
+    await engines.follow([QUIZ, SHOP]);
+    hear(1, "Shop");
+    expect(now()).toEqual([QUIZ, SHOP].map(() => ({ taskCost: { usd: 75 }, summaryPoint: 400_000 })));
+    starts[1]?.limits?.save({ taskCost: { none: true } });
+    expect(now().map((each) => each?.taskCost)).toEqual([{ none: true }, { none: true }]);
+    await engines.follow([SHOP]);
+    await limits.handlers[LIMIT_METHODS.set]?.({ taskCostLimit: 10 });
+    expect(heard).toEqual(["Quiz", "Quiz", "Shop", "Shop"]);
+  });
+
+  it("has work that waited for a place start as soon as the Owner lets more crewmates work", async () => {
+    const limits = limitSettings({ workspace, changed: () => undefined, say });
+    const { engines, starts } = standIn(undefined, { limits });
+    await engines.follow([QUIZ]);
+    const places = starts[0]?.crewPlaces;
+    const free = vi.fn();
+    places?.onFree(free);
+    await limits.handlers[LIMIT_METHODS.set]?.({ crewmates: 1 });
+    expect(places?.take("q-1", false)).toBeUndefined();
+    expect(places?.take("q-2", false)).toContain("at most 1 crewmate works");
+    expect(free).not.toHaveBeenCalled();
+    await limits.handlers[LIMIT_METHODS.set]?.({ crewmates: 2 });
+    expect(free).toHaveBeenCalledOnce();
+    expect(places?.take("q-2", false)).toBeUndefined();
   });
 
   it("marks the crew's agent folder as an app's, and adds the mark when it is gone", async () => {

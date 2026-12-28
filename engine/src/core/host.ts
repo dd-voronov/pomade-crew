@@ -905,6 +905,8 @@ export type HostCapabilities = {
   readonly outsideWaits?: import("./orchestrator/outsideWaits").HostOutsideWaits;
   /** The one limit of crewmates over the person's crews; absent, there is none. */
   readonly crewPlaces?: import("./orchestrator/crewPlaces").HostCrewPlaces;
+  /** Its keeping of the app's cost limit and summary point; absent, the settings keep them. */
+  readonly limits?: import("./storage/hostLimits").HostLimits;
   /**
    * The frame realm's library this build made (docs/ui-plugins.md, "The
    * frame realm"): where its files are and the pins they must match. The

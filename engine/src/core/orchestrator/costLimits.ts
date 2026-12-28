@@ -279,13 +279,24 @@ export class CostLimits {
           : `its cost limit is now ${formatUsd(usd)}`;
     this.options.tasks.note(taskId, words, { news: true });
     // An answer above a part also changes the limit beneath an already raised card.
-    for (const member of this.family(taskId)) {
-      const hold = facts.store.hold(member.id);
-      if (!hold) continue;
-      const effective = limitUsd(this.limitFor(member)?.limit ?? { none: true });
-      if (effective === null || facts.store.familySpend(member.id).usd < effective)
-        this.release(member.id);
+    for (const member of this.family(taskId)) this.releaseUnder(member);
+  }
+
+  /** The app's own limit is another one: what waits and is under its limit now carries on. */
+  appLimitChanged(): void {
+    for (const card of [...this.host.openCards()]) {
+      if (card.author !== "host" || !card.taskId || card.id !== costCardId(card.taskId)) continue;
+      const record = this.options.tasks.get(card.taskId);
+      if (record) this.releaseUnder(record);
     }
+  }
+
+  /** Lifts a task's hold once it has spent less than the limit it follows. */
+  private releaseUnder(record: TaskRecord): void {
+    const store = this.options.costLimits?.store;
+    if (!store?.hold(record.id)) return;
+    const limit = limitUsd(this.limitFor(record)?.limit ?? { none: true });
+    if (limit === null || store.familySpend(record.id).usd < limit) this.release(record.id);
   }
 
   /**

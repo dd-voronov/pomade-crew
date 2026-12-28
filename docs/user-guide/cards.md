@@ -235,7 +235,7 @@ leaves the file as it is. If a newer Crew wrote it, update Crew.
 
 The gear at the top of the panel (**Crew settings**) opens the settings, and so does the one in the top row of a first mate's screen. They are for every project, and a change
 is saved at once. At the right of their title is the version of Crew you have. Two of them have pages of their own: [how the crew runs](first-mate.md#terminals-or-crews-own-sessions), and
-[what is there only in Crew's own sessions](own-sessions.md): the crew's sign-in, runbooks, your general instructions and keeping the Mac awake.
+[what is there only in Crew's own sessions](own-sessions.md): the crew's sign-in, runbooks, limits, your general instructions and keeping the Mac awake.
 
 ### Models by difficulty
 

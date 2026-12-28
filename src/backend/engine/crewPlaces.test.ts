@@ -1,9 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { crewmatesSetting, crewPlaces } from "./crewPlaces.ts";
+import { crewPlaces } from "./crewPlaces.ts";
 
 const working = (...lanes: string[]) => ({ turns: lanes.map((lane) => ({ lane })), background: false });
 
@@ -46,6 +43,22 @@ describe("the limit of crewmates over all groups", () => {
     expect(heard).toEqual(["shops", "apps"]);
   });
 
+  it("has those that wait look again once the limit is higher, and not for a lower one", () => {
+    let limit = 1;
+    const places = crewPlaces(() => limit);
+    const heard: string[] = [];
+    places.of("shops").onFree(() => void heard.push("shops"));
+    places.heard("apps", working("a-1", "a-2"));
+    places.of("shops").take("s-1", false);
+    limit = 2;
+    places.limitChanged();
+    expect(heard).toEqual([]);
+    limit = 3;
+    places.limitChanged();
+    expect(heard).toEqual(["shops"]);
+    expect(places.of("shops").take("s-1", false)).toBeUndefined();
+  });
+
   it("has one group look again, whatever it waits for", () => {
     const places = crewPlaces(() => 1);
     const heard: string[] = [];
@@ -63,29 +76,5 @@ describe("the limit of crewmates over all groups", () => {
     expect(places.of("shops").take("s-1", false)).toBeUndefined();
     places.heard("shops", undefined);
     expect(places.of("apps").take("a-1", false)).toBeUndefined();
-  });
-});
-
-describe("the setting `crewmates`", () => {
-  let workspace = "";
-  beforeEach(() => {
-    workspace = mkdtempSync(join(tmpdir(), "crew-places-test-"));
-    mkdirSync(join(workspace, "Apps/pomade-crew"), { recursive: true });
-  });
-  afterEach(() => rmSync(workspace, { recursive: true, force: true }));
-  const set = (text: string): void => writeFileSync(join(workspace, "Apps/pomade-crew/settings.json"), text);
-
-  it("is four without one, is read at each use, and is four for what makes no sense, said once", () => {
-    const said: string[] = [];
-    const limit = crewmatesSetting(workspace, (words) => void said.push(words));
-    expect(limit()).toBe(4);
-    set('{"sessions":"own","crewmates":2}');
-    expect(limit()).toBe(2);
-    expect(said).toEqual([]);
-    for (const text of ['{"crewmates":0}', '{"crewmates":1.5}', '{"crewmates":"6"}', "{"]) {
-      set(text);
-      expect([limit(), limit()], text).toEqual([4, 4]);
-    }
-    expect(said).toHaveLength(4);
   });
 });

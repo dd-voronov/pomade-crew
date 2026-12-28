@@ -120,6 +120,8 @@ describe("the core, driven with no Electron in the process", () => {
     expect((await core.dispatch("inf:settings:summary-point:get", [])).point).toBe("automatic");
     expect((await core.dispatch("inf:settings:summary-point:set", [200_000])).point).toBe(200_000);
     expect((await core.dispatch("inf:settings:summary-point:get", [])).point).toBe(200_000);
+    for (const point of [150_000, 300_000, 400_000, 500_000] as const)
+      expect((await core.dispatch("inf:settings:summary-point:set", [point])).point).toBe(point);
     await expect(core.dispatch("inf:settings:summary-point:set", [250_000])).rejects.toThrow(
       "malformed request",
     );

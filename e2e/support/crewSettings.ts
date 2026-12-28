@@ -16,6 +16,7 @@ import manifest from "../../app/manifest.json" with { type: "json" };
 import { closedToOthers } from "../../src/backend/closedToOthers";
 import { type CrewAccount, crewAccount } from "../../src/backend/engine/account";
 import { awakeSetting, generalSetting } from "../../src/backend/engine/fileSwitch";
+import { limitSettings } from "../../src/backend/engine/limits";
 import { crewRunbooks } from "../../src/backend/engine/runbooks";
 import { ACCOUNT_CHANGED, ENGINE_METHODS } from "../../src/engine/api";
 import type { Sessions } from "../../src/engine/api";
@@ -23,6 +24,7 @@ import { SWITCH_METHODS, type SwitchAnswer, type SwitchLook } from "../../src/en
 import type { EngineSignedIn } from "../../src/engine/contract";
 import { LEFT_OUT } from "../../src/engine/leftOut";
 import { GENERAL_INSTRUCTIONS, KEEP_AWAKE } from "../../src/engine/fileSwitch";
+import { LIMITS_CHANGED } from "../../src/engine/limits";
 import { RUNBOOKS_CHANGED } from "../../src/engine/runbooks";
 import { RUNBOOK_CATALOG } from "../../src/process/runbooks/catalog";
 import { AGENTS_APP, LIMITS_LIST, type ProjectRoster, ROSTER_OPTIONS } from "../../src/tasks/projectRoster";
@@ -117,6 +119,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
   const switches = runbooks.forEngine();
   const awake = awakeSetting({ workspace, changed: () => void host.events.publish(KEEP_AWAKE.changed, {}), say: () => undefined });
   const general = generalSetting({ workspace, changed: () => void host.events.publish(GENERAL_INSTRUCTIONS.changed, {}), say: () => undefined });
+  const limits = limitSettings({ workspace, changed: () => void host.events.publish(LIMITS_CHANGED, {}), say: () => undefined });
   const way: CrewSettings["way"] = {
     look: { sessions: "own", holders: [], mates: [], stays: [], waits: { tasks: 0, cards: 0 }, ...look },
     pressed: [],
@@ -136,7 +139,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     },
   };
   const serve = (): Promise<unknown> =>
-    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...awake.handlers, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...stageClock().handlers, ...switching }, []));
+    host.api.serve(closedToOthers({ ...(way.look.sessions === "own" ? { [ENGINE_METHODS.state]: () => ({ engines: [] }), ...account.handlers, ...general.handlers, ...awake.handlers, ...limits.handlers, ...runbooks.handlers } : {}), "cards.list": () => ({ count: 0, cards: [] }), ...stageClock().handlers, ...switching }, []));
   await serve();
   const { tabId } = fake.openAppTab({ route: "settings" });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });

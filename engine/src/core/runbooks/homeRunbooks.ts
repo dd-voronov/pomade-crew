@@ -32,7 +32,7 @@ export async function startHomeRunbooks({
   startTimings,
 }: {
   db: AppDatabase;
-  host: Pick<HostCapabilities, "app" | "folders" | "runbooks">;
+  host: Pick<HostCapabilities, "app" | "folders" | "limits" | "runbooks">;
   paths: Pick<
     AppPaths,
     "pluginsDir" | "personalWorkspaceDir" | "fleetDir" | "userData" | "installedCacheDir"
@@ -43,7 +43,11 @@ export async function startHomeRunbooks({
   startTimings: Pick<StartTimings, "mark">;
   hostProjects?: HostCapabilities["projects"];
 }) {
-  const settings = new SettingsStore(db, desktopConventions(host.app.platform).dictationKey);
+  const settings = new SettingsStore(
+    db,
+    desktopConventions(host.app.platform).dictationKey,
+    host.limits,
+  );
   const pluginRecords = new PluginRecords(db, Date.now, () => policy.current());
   const runbooks = new Runbooks(
     join(runbookSource, "resources/runbooks"),

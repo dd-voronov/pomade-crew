@@ -322,7 +322,16 @@ export class SettingsStore {
      * `desktopConventions`). The core passes its host's.
      */
     private readonly dictationKey: DictationKey = DEFAULT_DICTATION.key,
-  ) {}
+    /** The host's own keeping of the app's limits; absent, they are kept here. */
+    private readonly limits?: import("./hostLimits").HostLimits,
+  ) {
+    const cost = costLimitSchema.safeParse(limits && this.get("task-cost-limit"));
+    const point = summaryPointSchema.safeParse(limits && this.get("summary-point"));
+    limits?.had({
+      ...(cost.success ? { taskCost: cost.data } : {}),
+      ...(point.success ? { summaryPoint: point.data } : {}),
+    });
+  }
 
   private has(key: string): boolean {
     return prepared(this.db, "SELECT 1 FROM settings WHERE key = ?").get(key) !== undefined;
@@ -1069,11 +1078,13 @@ export class SettingsStore {
    * not offer reads as Automatic.
    */
   getSummaryPoint(): SummaryPoint {
+    if (this.limits) return this.limits.now().summaryPoint;
     const parsed = summaryPointSchema.safeParse(this.get("summary-point"));
     return parsed.success ? parsed.data : DEFAULT_SUMMARY_POINT;
   }
 
   setSummaryPoint(point: SummaryPoint): void {
+    if (this.limits) return this.limits.save({ summaryPoint: summaryPointSchema.parse(point) });
     this.set("summary-point", summaryPointSchema.parse(point));
   }
 
@@ -1323,11 +1334,13 @@ export class SettingsStore {
    * captain changes it.
    */
   getTaskCostLimit(): CostLimit {
+    if (this.limits) return this.limits.now().taskCost;
     const parsed = costLimitSchema.safeParse(this.get("task-cost-limit"));
     return parsed.success ? parsed.data : DEFAULT_COST_LIMIT;
   }
 
   setTaskCostLimit(limit: CostLimit): void {
+    if (this.limits) return this.limits.save({ taskCost: costLimitSchema.parse(limit) });
     this.set("task-cost-limit", costLimitSchema.parse(limit));
   }
 

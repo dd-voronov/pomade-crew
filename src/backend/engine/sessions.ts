@@ -74,7 +74,7 @@ export function sessionsAtStart(workspace: string, say: (words: string) => void)
  * Sets one key and leaves the rest of the file as the Owner wrote it. A reader sees the old file or the new one, never
  * a part. Why it was not written: a file that cannot be read is the Owner's to mend.
  */
-export function writeAppSetting(workspace: string, key: string, value: string | boolean): { problem: string } | undefined {
+export function writeAppSetting(workspace: string, key: string, value: string | boolean | number): { problem: string } | undefined {
   const file = join(workspace, APP_SETTINGS);
   const read = readAppSettings(workspace);
   if ("problem" in read) return read;
@@ -82,7 +82,7 @@ export function writeAppSetting(workspace: string, key: string, value: string | 
   const text = whenThere(() => readFileSync(file, "utf8")) ?? "";
   // Their own spaces and lines stay, when the change of the one word gives just what is wanted.
   const written = JSON.stringify(value);
-  const changed = key in read.raw ? text.replace(new RegExp(`("${key}"\\s*:\\s*)(?:"[^"\\\\]*"|true|false)`), (_, name: string) => `${name}${written}`) : text.replace(/\s*\}\s*$/, (end) => `,\n  "${key}": ${written}${end}`);
+  const changed = key in read.raw ? text.replace(new RegExp(`("${key}"\\s*:\\s*)(?:"[^"\\\\]*"|true|false|-?[\\d.eE+-]+)`), (_, name: string) => `${name}${written}`) : text.replace(/\s*\}\s*$/, (end) => `,\n  "${key}": ${written}${end}`);
   const isIt = (each: string): boolean => {
     try {
       return JSON.stringify(JSON.parse(each)) === JSON.stringify(wanted);

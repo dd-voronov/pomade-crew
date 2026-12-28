@@ -1,9 +1,9 @@
 // The settings of a crew that works in its own sessions.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 import { APP_VERSION } from "../src/app";
 import { FIRST_MATE_MODEL_KEY, MODEL_TABLE_KEY } from "../src/tasks/models";
@@ -246,13 +246,131 @@ for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
       page,
       async ({ settings }) => {
         await expect(settings.getByRole("group", { name: "Card width" })).toBeVisible();
-        for (const name of [GENERAL, AWAKE]) await expect(settings.getByText(name)).toHaveCount(0);
+        for (const name of [GENERAL, AWAKE, ...LIMITS]) await expect(settings.getByText(name)).toHaveCount(0);
         await settings.getByRole("group", { name: "Card width" }).scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`terminals-${size}.png`) });
       },
       { look: { sessions: "terminals" } },
     );
   });
+
+const LIMITS = ["Agents at work at once", "Cost of a crewmate’s task", "Sum up a long conversation"] as const;
+const limitsIn = ({ settings }: CrewSettings) => settings.getByRole("region", { name: "Limits" });
+const saved = (window: CrewSettings) => JSON.parse(readFileSync(settingsFile(window), "utf8")) as Record<string, unknown>;
+
+test("the limits stand at Crew's own values, and each is changed from its list", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async (window) => {
+      const limits = limitsIn(window);
+      const [places, cost, summary] = LIMITS.map((name) => limits.getByRole("combobox", { name })) as [Locator, Locator, Locator];
+      await expect(places).toHaveValue("4");
+      await expect(cost.getByRole("option", { selected: true })).toHaveText("$50");
+      await expect(summary.getByRole("option")).toHaveText(["Automatic, at 300,000 tokens", "At 400,000 tokens", "At 500,000 tokens", "At each model’s own limit"]);
+      await expect(summary).toHaveValue("automatic");
+      await places.selectOption("6");
+      await cost.selectOption({ label: "No limit" });
+      await summary.selectOption({ label: "At 400,000 tokens" });
+      await expect.poll(() => saved(window)).toMatchObject({ crewmates: 6, taskCostLimit: "none", summaryPoint: 400_000 });
+      await expect(cost).toHaveValue("none");
+      await expect(limits.getByLabel("Own amount in dollars")).toHaveCount(0);
+      await expect(limits).not.toContainText("team lead");
+    },
+    { who: NORA },
+  );
+});
+
+test("a limit set by hand or by a first mate that the lists do not offer is shown as it is", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async (window) => {
+      const limits = limitsIn(window);
+      await expect(limits).toBeVisible();
+      writeSettings(window, '{ "crewmates": 7, "taskCostLimit": 12.5, "summaryPoint": 150000 }');
+      window.fake.emitEvent("app.backend", { app: "pomade-crew", state: "started" });
+      await expect(limits.getByLabel(LIMITS[0]).getByRole("option", { selected: true })).toHaveText("7");
+      await expect(limits.getByLabel(LIMITS[1]).getByRole("option", { selected: true })).toHaveText("Own amount");
+      await expect(limits.getByLabel("Own amount in dollars")).toHaveValue("12.50");
+      await expect(limits.getByLabel(LIMITS[2]).getByRole("option", { selected: true })).toHaveText("At 150,000 tokens");
+    },
+    { who: NORA },
+  );
+});
+
+for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
+  for (const theme of ["light", "dark"] as const)
+    test(`an amount of one's own has a dollar sign nobody can delete, and what is no amount changes nothing, ${size}, ${theme}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await withCrewSettings(
+        page,
+        async (window) => {
+          window.fake.setTheme(theme);
+          const limits = limitsIn(window);
+          const cost = limits.getByLabel(LIMITS[1]);
+          const amount = limits.getByLabel("Own amount in dollars");
+          const shot = async (name: string) => {
+            await limits.scrollIntoViewIfNeeded();
+            await aMoment(page);
+            await page.screenshot({ path: info.outputPath(`limits-${name}-${size}-${theme}.png`) });
+          };
+          await expect(cost).toHaveValue("50");
+          await shot("list");
+          await cost.selectOption({ label: "Own amount" });
+          await expect(amount).toBeFocused();
+          await expect(amount).toHaveValue("50");
+          await amount.press("ControlOrMeta+a");
+          await amount.press("Backspace");
+          await amount.press("Backspace");
+          await expect(amount.locator("..")).toHaveText("$");
+          await amount.press("Enter");
+          await expect(cost).toHaveValue("50");
+          await expect(amount).toHaveCount(0);
+          for (const wrong of ["0", "ten", "-5", "12.345"]) {
+            await cost.selectOption({ label: "Own amount" });
+            await amount.fill(wrong);
+            // Two presses of a key in a moment are one for Crew.
+            await aMoment(page);
+            await amount.press("Enter");
+            await expect(limits.getByRole("alert")).toHaveText("This is no amount in dollars, such as 75 or 12.50. $50 still holds.");
+            await expect(amount).toHaveValue(wrong);
+          }
+          await shot("wrong");
+          expect(existsSync(settingsFile(window))).toBe(false);
+          await amount.fill("12.5");
+          await expect(limits.getByRole("alert")).toHaveCount(0);
+          await amount.blur();
+          await expect(amount).toHaveValue("12.50");
+          await expect.poll(() => saved(window)).toEqual({ taskCostLimit: 12.5 });
+          await shot("own");
+          await amount.fill("");
+          await amount.press("Tab");
+          await expect(amount).toHaveValue("12.50");
+          expect(saved(window)).toEqual({ taskCostLimit: 12.5 });
+          await amount.fill("100");
+          await aMoment(page);
+          await amount.press("Enter");
+          await expect(cost).toHaveValue("100");
+          await expect(amount).toHaveCount(0);
+        },
+        { who: NORA },
+      );
+    });
+
+test("a limit that could not be saved stays as it was, and its row says why", async ({ page }) => {
+  await withCrewSettings(
+    page,
+    async (window) => {
+      const limits = limitsIn(window);
+      await expect(limits).toBeVisible();
+      writeSettings(window, "{ half a file");
+      await limits.getByLabel(LIMITS[0]).selectOption("6");
+      await expect(limits.getByRole("alert")).toContainText("It was not changed: Apps/pomade-crew/settings.json was left as it is");
+      await expect(limits.getByLabel(LIMITS[0])).toHaveValue("4");
+      expect(readFileSync(settingsFile(window), "utf8")).toBe("{ half a file");
+    },
+    { who: NORA },
+  );
+});
 
 const openRunbooks = async ({ settings }: CrewSettings) => {
   await settings.getByRole("button", { name: "Runbooks" }).click();

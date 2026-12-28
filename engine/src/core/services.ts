@@ -130,6 +130,7 @@ import { type CardResolution, CardStore } from "./storage/cardStore";
 import { assertSavedDataCompatible, openCheckedDatabase } from "./storage/db";
 import { DecisionStore } from "./storage/decisionStore";
 import { usageReads } from "./storage/homeUsage";
+import { followLimits } from "./storage/hostLimits";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "./storage/inboxStore";
 import { JobStore } from "./storage/jobStore";
 import { startHomeTailscale } from "./tailscale/homeTailscale";
@@ -1544,6 +1545,7 @@ export async function createServices(
     sweep: () => void supervisor.watch.sweepGates(ticker.now()),
   });
   followPlaces(host, () => void supervisor.watch.sweepGates(ticker.now()));
+  followLimits(host, () => supervisor.costLimits.appLimitChanged());
   setKeepGoingOnCredits = credits.setKeepGoingOnCredits;
   savedResets = credits.savedResets;
   if (!host.account) onSpentAt = credits.onSpentAt;

@@ -88,7 +88,7 @@
 }
 
 .unsent .gone {
-  color: var(--warning);
+  color: var(--warning-text);
   font-size: var(--fs-sm);
 }
 
@@ -97,7 +97,7 @@
   align-items: center;
   gap: 2px;
   margin: var(--space-1) -6px 0 0;
-  color: var(--git-modified);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
 }
 

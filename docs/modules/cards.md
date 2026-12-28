@@ -232,7 +232,8 @@ Which model, reasoning effort and agents a crewmate may start with, for every pr
 ### The body's frame
 
 A body is an agent's markup, shown in a sandboxed frame of no origin, in the page's theme (`src/ui/cards/body/`, after
-Infinitary's, whose notice is beside it). Its policy loads nothing but `data:` pictures and runs two scripts, each by
+Infinitary's, whose notice is beside it). The theme's colours stand in the document as data, and Crew's bridge puts them
+on the root one by one; a change of the theme is told to the frame, never loads it again, so what the user typed stays. Its policy loads nothing but `data:` pictures and runs two scripts, each by
 its hash. Crew's bridge reports the body's height, clicks on links and pictures, the answers, and shortcuts pressed in
 the body. In an open card the kit's page script (`body/pageScript.ts`, `pomade-kit/page-comments`) runs before it and
 reports what is selected and picked; an answered card has the bridge alone. The page around it allows no framed address (`frame-src` in

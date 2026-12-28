@@ -18,7 +18,7 @@
 
 .tag {
   flex: none;
-  color: var(--warning);
+  color: var(--warning-text);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   letter-spacing: 0.06em;

@@ -7,7 +7,7 @@
   padding: 6px 6px 6px var(--space-3);
   border-radius: var(--radius-md);
   background: var(--panel);
-  color: var(--text-muted);
+  color: var(--muted-on-tint);
   font-size: var(--fs-sm);
   line-height: 18px;
 }

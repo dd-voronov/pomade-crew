@@ -41,6 +41,13 @@ describe("the document of a card's body", () => {
     expect(made({ picks: [{ name: 'a"><b>', values: ["x"], changed: false }] })).toContain('data-crew-picks="[{&quot;name&quot;:&quot;a\\&quot;&gt;&lt;b&gt;&quot;');
   });
 
+  it("carries the theme escaped, for the bridge to put on", () => {
+    const theme = { base: "dark", tokens: { "--bg": `red"><script>steal()</script>` } } as const;
+    const document = made({ theme });
+    expect(document).toContain(`data-theme="dark" data-crew-theme="{&quot;base&quot;:&quot;dark&quot;,&quot;tokens&quot;:{&quot;--bg&quot;:&quot;red\\&quot;&gt;&lt;script&gt;steal()&lt;/script&gt;&quot;}}"`);
+    expect(document).not.toContain("<script>steal()");
+  });
+
   it("draws a body without a tag as paragraphs", () => {
     expect(made({ body: "One bag < two\nleft\n\nBuy?" })).toContain("<p>One bag &lt; two<br>left</p><p>Buy?</p>");
   });
@@ -76,7 +83,7 @@ it("dresses the parts of a card an engine draws by itself", () => {
   const drawn = "inf-facts inf-fact inf-foot-line inf-check-name inf-merge-closes inf-followup inf-plan-parts inf-plan-steps inf-gantt-rows inf-call-line inf-ask inf-asks-buttons inf-quote-k";
   expect(drawn.split(" ").filter((name) => !new RegExp(`\\.${name}[ .,:>{]`).test(BODY_STYLE))).toEqual([]);
   // A name of Infinitary's that no token stands for would leave the part without its colour. The kit's own names:
-  const kit = ["--accent", "--danger", "--font-mono", "--ok", "--space-1", "--space-2", "--space-3", "--space-4", "--space-5"];
+  const kit = ["--accent", "--badge-fg", "--danger", "--danger-text", "--font-mono", "--ok", "--space-1", "--space-2", "--space-3", "--space-4", "--space-5", "--warning-text"];
   const defined = new Set([...kit, ...[...BODY_STYLE.matchAll(/(--[a-z\d-]+):/g)].map(([, name]) => name)]);
   expect([...ENGINE_PARTS.matchAll(/var\((--[a-z\d-]+)/g)].map(([, name = ""]) => name).filter((name) => !defined.has(name))).toEqual([]);
 });

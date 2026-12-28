@@ -128,7 +128,7 @@
 }
 
 .result[data-error] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .fold {
@@ -293,7 +293,7 @@
 
 .waits {
   margin-left: 8px;
-  color: var(--warning);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
   line-height: 0;
   white-space: nowrap;
@@ -483,7 +483,7 @@
 }
 
 .note[data-bad] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .new {
@@ -549,7 +549,7 @@
 }
 
 .standing[data-is="waiting"] :is(.sign, [role="status"]) {
-  color: var(--git-modified);
+  color: var(--warning-text);
 }
 
 .standing[data-is="paused"] .sign {
@@ -664,7 +664,7 @@
 }
 
 .under [data-bad] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .count {

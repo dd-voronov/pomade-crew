@@ -5,7 +5,7 @@ import type { CardAnswer } from "pomade-kit/cards";
 import { type HostMessage, type PageMark, type PageMessage, pageCommentsPost, readPageMessages } from "pomade-kit/page-comments";
 import { type ReactElement, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { useTheme } from "../core/useTheme";
+import { pageTheme, useTheme } from "../core/theme";
 import type { BodyCommand, BodyMessage, BodyReading } from "./body/bridge";
 import { FRAME_SANDBOX } from "./body/containment";
 import { bodyDocument, type BodyParts } from "./body/document";
@@ -65,7 +65,8 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
   const { width: insetWidth = 0, height: insetHeight = 0 } = inset ?? {};
   const theme = useTheme();
 
-  // The document is made once a body and theme: the inset's size is told to the frame, never reloads it.
+  // The document is made once a body, in the theme of that moment. A new theme and the inset's size are told to the frame:
+  // to load it again would lose what the user typed in it.
   const document = useMemo(
     () =>
       bodyDocument({
@@ -76,9 +77,9 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
         picks,
         pictures,
         links,
-        theme,
+        theme: pageTheme(),
       }),
-    [body, lead, trail, locked, isInset, picks, pictures, links, theme],
+    [body, lead, trail, locked, isInset, picks, pictures, links],
   );
 
   const tell = (command: BodyCommand) => {
@@ -88,6 +89,7 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
   useLayoutEffect(() => {
     if (isInset) tell({ type: "inset", width: insetWidth, height: insetHeight });
   }, [isInset, insetWidth, insetHeight]);
+  useLayoutEffect(() => tell({ type: "theme", theme }), [theme]);
 
   const tellPage = (message: HostMessage) => {
     frame.current?.contentWindow?.postMessage(pageCommentsPost(message), "*");
@@ -208,6 +210,8 @@ export function CardBody({ title, ref, body, strip, inset, locked, picks, pictur
       srcDoc={document}
       style={{ height }}
       onLoad={() => {
+        // It may have changed while the document loaded.
+        tell({ type: "theme", theme });
         if (isInset) tell({ type: "inset", width: insetWidth, height: insetHeight });
         if (!locked) tell({ type: "fill", answers: [...given] });
       }}

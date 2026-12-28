@@ -12,4 +12,11 @@ describe("a script of a card's body", () => {
     expect(hash).toBe(`sha256-${btoa(String.fromCharCode(...digest))}`);
     expect(script).not.toMatch(/<\/script|<!--/i);
   });
+
+  it("draws the comments' marks in the theme's accent, not in the kit's blue", () => {
+    expect(PAGE_SCRIPT).toContain("var(--accent) 14%");
+    // What is left names the colour and draws nothing with it.
+    expect(PAGE_SCRIPT.match(/79, 184, 216/g)).toHaveLength(1);
+    expect(PAGE_SCRIPT).not.toContain("${BLUE}");
+  });
 });

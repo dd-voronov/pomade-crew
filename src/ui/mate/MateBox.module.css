@@ -32,7 +32,7 @@
 .queued {
   flex: none;
   padding-right: var(--space-3);
-  color: var(--warning);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
@@ -63,14 +63,14 @@
 .more {
   margin: 0;
   padding: 0 var(--space-3);
-  color: var(--warning);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
 }
 
 .waits {
   margin: 0;
   padding: 0 var(--space-3) 2px;
-  color: var(--warning);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
 }
 

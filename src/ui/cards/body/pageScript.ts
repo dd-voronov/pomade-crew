@@ -8,13 +8,14 @@ import { SELECT_WORDS_SCRIPT } from "./selectWords";
 
 /** What the kit's script has → what stands there in a card: the comments' marks in the app's accent with 2 px around the words, no name on a part that is pointed at, and what its place in a frame asks for. */
 const IN_A_CARD: readonly (readonly [string, string])[] = [
-  ["border: 2px solid rgb(${ORANGE}); border-radius: 3px; background: rgba(${ORANGE}, .1);", "border-radius: 3px; background: rgba(${BLUE}, .14); box-shadow: 0 0 0 2px rgba(${BLUE}, .14); outline: 0 solid rgb(${BLUE}); outline-offset: 2px;"],
+  ["border: 2px solid rgb(${ORANGE}); border-radius: 3px; background: rgba(${ORANGE}, .1);", "border-radius: 3px; background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); outline: 0 solid var(--accent); outline-offset: 2px;"],
   [".active { background: rgba(${ORANGE}, .25) }", ".active { outline-width: 2px }"],
   [".draft, .hover { border-color: rgb(${BLUE}); background: rgba(${BLUE}, .12) }", ".draft, .hover { outline-width: 2px; background: none; box-shadow: none } .hover { outline-width: 1px }"],
   [".name { position: absolute;", ".name { display: none;"],
   ["max-height: none; margin: 0; border: 0; padding: 0; overflow: hidden; overscroll-behavior: contain;\n    background: none; outline: none; cursor: crosshair;", "max-height: none; margin: 0; border: 0; padding: 0; overflow: hidden; overscroll-behavior: contain;\n    background: none; outline: none; cursor: pointer;"],
-  ["background-color: rgba(217, 138, 31, 0.2)", "background-color: rgba(79, 184, 216, 0.24)"],
-  ["background-color: rgba(217, 138, 31, 0.42)", "background-color: rgba(79, 184, 216, 0.48)"],
+  ["background-color: rgba(217, 138, 31, 0.2)", "background-color: color-mix(in srgb, var(--accent) 24%, transparent)"],
+  ["background-color: rgba(217, 138, 31, 0.42)", "background-color: color-mix(in srgb, var(--accent) 48%, transparent)"],
+  ["background-color: rgba(79, 184, 216, 0.3)", "background-color: color-mix(in srgb, var(--accent) 30%, transparent)"],
   ["text-decoration: underline; text-decoration-color: rgb(217, 138, 31)", "text-decoration: none"],
   // Taking the focus again after the comment's box had it, the script would shut the page off as for a page that holds on
   // to it, and words of a page that is shut off can be neither found under the pointer nor selected.
@@ -34,4 +35,4 @@ export function inACard(script: string): string {
 export const PAGE_SCRIPT = `${SELECT_WORDS_SCRIPT}\n${inACard(pageCommentsScript({ host: "parent" }))}`;
 
 /** `PAGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change here or in the kit. */
-export const PAGE_SCRIPT_HASH = "sha256-H2V5zALC+1oSIN5bhnQ7S+1rmj5iya1a+2CXAsbwqwo=";
+export const PAGE_SCRIPT_HASH = "sha256-/Atrgpuj1IJn6oWgAcMeCJU44sm/OsiB+s5gkrZJk4A=";

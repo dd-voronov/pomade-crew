@@ -5,6 +5,8 @@
 
 import type { CardAnswer } from "pomade-kit/cards";
 
+import type { PageTheme } from "../../core/theme";
+
 import { QUESTIONS_SCRIPT } from "./questions";
 
 /** The body's questions as they are answered now. */
@@ -37,6 +39,8 @@ export type BodyMessage =
 export type BodyCommand =
   /** How much room the risk chart takes. */
   | { type: "inset"; width: number; height: number }
+  /** The page's theme is this one now. */
+  | { type: "theme"; theme: PageTheme }
   /** Answers given before the body was drawn; the frame then says what it holds. */
   | { type: "fill"; answers: CardAnswer[] }
   | { type: "read"; seq: number }
@@ -47,12 +51,21 @@ export type BodyCommand =
 
 /**
  * The script. `data-crew-locked` on the root turns the body's controls off, and `data-crew-picks` holds the
- * saved answers to draw as chosen.
+ * saved answers to draw as chosen. `data-crew-theme` holds the theme: its colours go onto the root's style one by one,
+ * where a value that is more than a colour's sets nothing else.
  */
 export const BRIDGE_SCRIPT = `(() => {
   const root = document.documentElement;
   const locked = root.hasAttribute("data-crew-locked");
   const send = (message) => parent.postMessage({ crewCard: message }, "*");
+  let worn = [];
+  const wear = ({ base, tokens }) => {
+    root.dataset.theme = base;
+    for (const name of worn) if (!(name in tokens)) root.style.removeProperty(name);
+    for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
+    worn = Object.keys(tokens);
+  };
+  if (root.dataset.crewTheme) wear(JSON.parse(root.dataset.crewTheme));
 ${QUESTIONS_SCRIPT}
   addEventListener("DOMContentLoaded", () => {
     startQuestions();
@@ -73,7 +86,8 @@ ${QUESTIONS_SCRIPT}
         inset.style.width = command.width + "px";
         inset.style.height = command.height + "px";
       }
-    } else if (command?.type === "fill") {
+    } else if (command?.type === "theme") wear(command.theme);
+    else if (command?.type === "fill") {
       fill(command.answers);
       report();
     } else if (command?.type === "read") report(command.seq);
@@ -144,4 +158,4 @@ ${QUESTIONS_SCRIPT}
 })();`;
 
 /** `BRIDGE_SCRIPT`'s SHA-256; the unit test prints the new one after a change. */
-export const BRIDGE_HASH = "sha256-NhM7LgvTkh96IGIc4ZUKAFns6BVGRXOuTfPNnwADQmY=";
+export const BRIDGE_HASH = "sha256-RE4seaCe+MgBEb2maMnZkYCLB+xpw30ZkDMHfHcbKv8=";

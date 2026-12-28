@@ -95,7 +95,7 @@
 
 .bad {
   margin: var(--space-3) 0 0;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
@@ -130,7 +130,7 @@
 }
 
 [data-share="instructions"] {
-  background: var(--badge-fg);
+  background: var(--syntax-property);
 }
 
 [data-share="tools"] {
@@ -248,7 +248,7 @@
   padding: 0 6px;
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
-  color: var(--git-modified);
+  color: var(--warning-text);
   font-size: var(--fs-xs);
   line-height: 18px;
   white-space: nowrap;

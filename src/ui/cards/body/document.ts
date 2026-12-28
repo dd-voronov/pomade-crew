@@ -5,6 +5,7 @@ import type { CardAnswered } from "pomade-kit/cards";
 
 import type { CardFileLink } from "../../../cards/api";
 import { withFileLinks } from "../../../cards/fileNames";
+import type { PageTheme } from "../../core/theme";
 
 import { BRIDGE_HASH, BRIDGE_SCRIPT } from "./bridge";
 import { bodyPolicy } from "./containment";
@@ -28,7 +29,7 @@ export type BodyParts = {
   pictures?: CardPictures | undefined;
   /** The names in the body and the strip that files were found for. */
   links?: readonly CardFileLink[] | undefined;
-  theme?: string;
+  theme?: PageTheme;
 };
 
 /** On each part of the body that is new since the Owner looked (`news.ts`): a bar stands beside it. */
@@ -49,7 +50,8 @@ export function withPictures(markup: string, pictures: CardPictures): string {
 export function bodyDocument({ body, strip, inset, locked, picks, pictures, links = [], theme }: BodyParts): string {
   const root = [
     'lang="en"',
-    ...(theme ? [`data-theme="${escapeHtml(theme)}"`] : []),
+    // The bridge puts the colours on, before the body is drawn.
+    ...(theme ? [`data-theme="${theme.base}"`, `data-crew-theme="${escapeHtml(JSON.stringify(theme))}"`] : []),
     ...(locked ? ["data-crew-locked"] : []),
     ...(body.includes(NEW_PART) ? ["data-crew-bars"] : []),
     ...(picks ? [`data-crew-picks="${escapeHtml(JSON.stringify(picks))}"`] : []),

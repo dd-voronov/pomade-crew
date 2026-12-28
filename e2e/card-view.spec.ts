@@ -771,7 +771,7 @@ test("the settings follow the limits: a used-up model gives way to another level
       ["No start until 6:40 PM", "Fable and Opus are used up"],
       ["No start until Thu 9:00 AM", "Fable is used up"],
     ]);
-    await expect(window.settings.getByText("No start until Thu 9:00 AM")).toHaveCSS("color", "rgb(209, 73, 91)");
+    await expect(window.settings.getByText("No start until Thu 9:00 AM")).toHaveCSS("color", "rgb(186, 65, 81)");
   });
 });
 

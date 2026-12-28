@@ -6,6 +6,15 @@
   box-sizing: border-box;
 }
 
+/* Muted words on a soft fill, which takes contrast from them in a dark theme. */
+:root {
+  --muted-on-tint: var(--text-muted);
+}
+
+:root[data-theme="dark"] {
+  --muted-on-tint: color-mix(in srgb, var(--text) 35%, var(--text-muted));
+}
+
 html,
 body,
 #root {
@@ -42,6 +51,11 @@ textarea {
 /* What has just come takes no press yet, and a frame in it does not tell the page of one (`core/presses.ts`). */
 [data-unseen] iframe {
   pointer-events: none;
+}
+
+/* Pomade's own side panel shows through; every other surface is solid. */
+:root[data-surface="panel"] body {
+  background: none;
 }
 
 ::selection {

@@ -46,7 +46,7 @@
 }
 
 .button[data-look="danger"] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .button[data-look="danger"]:hover {

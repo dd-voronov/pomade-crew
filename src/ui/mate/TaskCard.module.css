@@ -101,7 +101,7 @@
   width: auto;
   height: auto;
   border: 0;
-  color: var(--ok);
+  color: var(--ok-text);
   font-weight: var(--fw-bold);
 }
 

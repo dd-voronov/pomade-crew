@@ -119,13 +119,15 @@
   font: var(--fw-bold) 9px/1 var(--font-ui);
 }
 
-/* White reads on the darker amber and grey. */
+/* The accent's own label colour does not read on these two in every theme; the surface's does. */
 .face[data-colour="amber"] .mark {
-  background: var(--git-modified);
+  background: var(--warning-text);
+  color: var(--panel-raised);
 }
 
 .face[data-held] .mark {
   background: var(--text-muted);
+  color: var(--panel-raised);
 }
 
 .state {

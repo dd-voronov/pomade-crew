@@ -15,7 +15,7 @@ const AUTHOR_TOKENS = `
     --bg-0: var(--panel-raised); --bg-1: var(--bg); --bg-2: var(--panel); --bg-3: var(--active-bg);
     --line-1: var(--border); --line-2: var(--border-strong); --idle: var(--text-faint);
     --accent-dim: var(--accent-soft); --accent-strong: var(--accent-active); --on-accent: var(--accent-contrast);
-    --ok-dim: color-mix(in srgb, var(--ok) 14%, transparent); --warn: var(--warning); --warn-dim: var(--warning-soft); --danger-dim: var(--danger-soft);
+    --ok-dim: var(--ok-soft); --warn: var(--warning); --warn-dim: var(--warning-soft); --danger-dim: var(--danger-soft);
     --text-xs: var(--fs-xs); --text-sm: var(--fs-sm); --text-base: var(--fs-base); --text-body: var(--text);
     --text-md: var(--fs-lg); --text-lg: var(--fs-lg); --text-xl: var(--fs-xl); --text-display: 28px;
     --font-text: var(--font-ui); --leading-body: 20px; --leading-tight: 1.3;
@@ -24,6 +24,9 @@ const AUTHOR_TOKENS = `
     --surface-card: var(--panel-raised); --surface-input: var(--panel-raised);
     --dur-quick: var(--dur-fast); --dur-med: 360ms; --dur-slow: 700ms; --ease-out: var(--ease);
   }
+  /* Muted words on a soft fill, which takes contrast from them in a dark theme. */
+  :root { --muted-on-tint: var(--text-muted); }
+  :root[data-theme="dark"] { --muted-on-tint: color-mix(in srgb, var(--text) 35%, var(--text-muted)); }
   @media (prefers-reduced-motion: reduce) { :root { --dur-fast: 0ms; --dur-med: 0ms; --dur-slow: 0ms; } }
 `;
 
@@ -58,8 +61,8 @@ const MARKUP = `
   small { font-size: var(--fs-sm); }
   hr { margin: var(--space-4) 0; border: 0; border-top: 1px solid var(--border); }
   a { color: var(--badge-fg); text-decoration: underline; text-underline-offset: 2px; }
-  del { background: var(--danger-soft); color: var(--danger); }
-  ins { background: var(--ok-dim); color: var(--ok); text-decoration: none; }
+  del { background: var(--danger-soft); color: var(--danger-text); }
+  ins { background: var(--ok-soft); color: var(--ok-text); text-decoration: none; }
   mark { padding: 0 var(--space-1); border-radius: 2px; background: var(--accent-soft); color: var(--text); }
   code, .inf-mono { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text); }
   code { padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--active-bg); }
@@ -158,8 +161,10 @@ const QUESTIONS = `
   label > :is([type="radio"], [type="checkbox"]) { float: inline-start; margin-inline: -28px 0; }
 
   label:has(> :is([type="radio"], [type="checkbox"]):checked) { border-color: var(--accent); background: var(--accent-soft); }
+  label:has(> :is([type="radio"], [type="checkbox"]):checked) :is(small, .inf-muted) { color: var(--muted-on-tint); }
   [type="radio"]:checked { border: 5px solid var(--accent); }
-  [type="checkbox"]:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.5 6 10.5 11 4.5'/%3E%3C/svg%3E"); }
+  [type="checkbox"]:checked { border-color: var(--accent); background: var(--accent); }
+  [type="checkbox"]:checked::before { content: ""; display: block; width: 100%; height: 100%; background: var(--accent-contrast); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.5 6 10.5 11 4.5'/%3E%3C/svg%3E"); }
   /* The ring goes around the row: on the control it would look like a default's. */
   label > :is([type="radio"], [type="checkbox"]):focus-visible { outline: none; }
   label:has(> :is([type="radio"], [type="checkbox"]):focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
@@ -179,7 +184,7 @@ const QUESTIONS = `
   label + .crew-write-in { width: calc(100% - 39px); margin-inline-start: 39px; }
   .crew-write-in[hidden] { display: none; }
   .crew-write-in + label { margin-top: var(--space-2); }
-  fieldset[data-crew-wanted] > legend::after, label[data-crew-wanted]::before { content: "Needs an answer"; margin-inline: var(--space-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--warning); }
+  fieldset[data-crew-wanted] > legend::after, label[data-crew-wanted]::before { content: "Needs an answer"; margin-inline: var(--space-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--warning-text); }
   label[data-crew-wanted]::before { float: inline-end; margin-inline-end: 0; }
   select + .crew-written { margin-top: var(--space-1); }
   .crew-written { display: block; color: var(--text-muted); white-space: pre-wrap; }
@@ -191,7 +196,7 @@ const QUESTIONS = `
 `;
 
 const AFTER_MERGE = `
-  [data-crew-after-merge] { display: flow-root; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--warning-soft); }
+  [data-crew-after-merge] { display: flow-root; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--warning-soft); color: var(--muted-on-tint); }
   [data-crew-after-merge="end"] { margin-top: var(--space-4); }
   [data-crew-after-merge="start"] { margin-bottom: var(--space-3); }
   [data-crew-after-merge] :is(p, ul) { margin: 0; }
@@ -200,7 +205,7 @@ const AFTER_MERGE = `
   [data-crew-after-merge] li > span { color: var(--text); }
   [data-crew-after-merge] section + section { margin-top: var(--space-3); }
   [data-crew-lead] { font-weight: var(--fw-medium); color: var(--text); }
-  [data-crew-lead="captain"] { color: var(--warning); }
+  [data-crew-lead="captain"] { color: var(--warning-text); }
 `;
 
 export const BODY_STYLE = [tokens, AUTHOR_TOKENS, MARKUP, QUESTIONS, AFTER_MERGE, ENGINE_PARTS].join("\n");

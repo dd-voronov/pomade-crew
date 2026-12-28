@@ -481,7 +481,7 @@ Nobody edits `engine/` for good by hand: `npm run engine:take` makes it, always 
    `reason`.
 3. **Words**: Crew's names for the product, the commands and the folders, from the map of the ported texts
    (`src/process/wordMap.ts`) and a few of the engine's own (`scripts/engine/engineWords.ts`). Tests are included.
-4. **Patches**, in the order of their folders' names: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
+4. **Patches**, in the order of their numbers: `engine-patches/H<nn>-<slug>/`, each a `change.patch` and a `README.md`
    that says what, why, and which of Infinitary's files. There is no list of them, so branches that add patches merge.
 
 Some words stay Infinitary's because another program holds them too, such as what a phone's letters are sealed with; a changed

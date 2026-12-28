@@ -1,6 +1,6 @@
 // Makes the engine's tree from Infinitary at the pinned commit: the files `taken.mjs` names, with the texts of
-// `engine-exceptions/`, in Crew's words, with the patches of `engine-patches/` over them in the order of their folders'
-// names. The other commands of this folder work on what `makeTree` gives: a git repository of its own with a commit for
+// `engine-exceptions/`, in Crew's words, with the patches of `engine-patches/` over them in the order of their
+// numbers. The other commands of this folder work on what `makeTree` gives: a git repository of its own with a commit for
 // the taken files and one per patch.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -92,10 +92,14 @@ function inCrewsWords(dir) {
   }
 }
 
+const numberOf = (patch) => Number(/^H(\d+)/.exec(patch)?.[1] ?? 0);
+/** The order patches apply in: by number, H100 after H99, and by name where two have the same. */
+export const byNumber = (a, b) => numberOf(a) - numberOf(b) || (a < b ? -1 : Number(a > b));
+
 /** The patches' folders in the order they apply. */
 export function patchNames() {
   if (!existsSync(PATCHES)) return [];
-  return readdirSync(PATCHES, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name).sort();
+  return readdirSync(PATCHES, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name).sort(byNumber);
 }
 
 export class PatchDoesNotApply extends Error {

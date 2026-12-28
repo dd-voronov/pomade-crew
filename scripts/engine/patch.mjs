@@ -5,12 +5,12 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { commit, differences, ENGINE, git, makeTree, PATCH_FILE, PatchDoesNotApply, PATCHES, patchNames, readArgs, tryGit } from "./tree.mjs";
+import { byNumber, commit, differences, ENGINE, git, makeTree, PATCH_FILE, PatchDoesNotApply, PATCHES, patchNames, readArgs, tryGit } from "./tree.mjs";
 
 const { repo, rest } = readArgs(process.argv);
 const [name] = rest;
-if (!name || !/^H\d\d-[a-z0-9-]+$/.test(name)) {
-  console.error("usage: npm run engine:patch -- <H and two digits>-<slug>, such as H14-directions");
+if (!name || !/^H\d{2,3}-[a-z0-9-]+$/.test(name)) {
+  console.error("usage: npm run engine:patch -- <H and a number>-<slug>, such as H14-directions");
   process.exit(2);
 }
 
@@ -38,7 +38,7 @@ try {
     }
   }
   const edit = commit(dir, "edit");
-  const order = [...new Set([...patchNames(), name])].sort();
+  const order = [...new Set([...patchNames(), name])].sort(byNumber);
   const before = order.slice(0, order.indexOf(name)).findLast((each) => commits.has(each)) ?? "";
   const later = order.slice(order.indexOf(name) + 1);
   const pick = (what, words) => {

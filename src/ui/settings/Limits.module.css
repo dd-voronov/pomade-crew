@@ -37,9 +37,9 @@
 
 /* One frame around the number and its two buttons, as wide whatever the number is. */
 .count {
-  justify-self: end;
+  justify-self: start;
   display: flex;
-  width: 92px;
+  width: 98px;
   height: 26px;
   overflow: hidden;
   border: 1px solid var(--border-strong);
@@ -61,7 +61,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 25px;
+  width: 28px;
   padding: 0;
   border: 0;
   background: none;
@@ -145,7 +145,7 @@
 
 @container (max-width: 599px) {
   .limit {
-    grid-template-columns: minmax(0, 1fr) 92px;
+    grid-template-columns: minmax(0, 1fr) 98px;
   }
 
   .limit[data-long] {

@@ -1,10 +1,11 @@
-// A crewmate's task in the main popup: what it does, its steps, times and session, what was asked, and the buttons to
-// hold it, end it and go to it.
+// The task of one of the crew in the main popup: what it does, its steps, times and session, what was asked, and the
+// buttons to hold it, end it and go to it. A team lead's has its crew too (`LeadParts.tsx`), which these buttons cover.
 
 import type { PopupItem } from "pomade-kit/protocol";
 import type { HostClient } from "pomade-kit/sdk";
 import { type ReactElement, type ReactNode, useState } from "react";
 
+import { withoutCodeMarks } from "../../cards/codeMarks";
 import { effortName, modelName } from "../../tasks/modelTexts";
 import type { SessionFacts } from "../../tasks/onScreen";
 import { pageItem, pageLine } from "../cards/taskPage";
@@ -20,11 +21,12 @@ import type { CrewState } from "./crewState";
 import { Difficulty } from "./Difficulty";
 import { Face, StateWords } from "./Face";
 import { KeptOfTask } from "./KeptWork";
+import { CrewList, LeadFigures, Programs } from "./LeadParts";
 import { PopupFrame } from "./PopupFrame";
 import styles from "./TaskCard.module.css";
-import { type Crewmate, type CrewProject, useTask } from "./useCrew";
+import { type Crewmate, type CrewProject, type LeadOf, useTask } from "./useCrew";
 import { useSession } from "./useSession";
-import { fullModelName, noTerminal, timeWords, tokenWords } from "./words";
+import { dollarWords, exactDollars, fullModelName, noTerminal, roleWords, timeWords, tokenWords } from "./words";
 
 export type TaskCardProps = {
   host: HostClient;
@@ -34,6 +36,8 @@ export type TaskCardProps = {
   taskId: string;
   /** What the crew's list knows of it, until the task itself is read. */
   known: Crewmate | undefined;
+  /** A team lead's open crew. */
+  crew: readonly Crewmate[];
   now: number;
   tools: ReactNode;
   /** Undefined beside another popup: as wide as its place. */
@@ -42,6 +46,11 @@ export type TaskCardProps = {
   confirming: boolean;
   onConfirm: (confirming: boolean) => void;
   onOpenCard: (crewmate: Crewmate) => void;
+  /** Back to its team lead, whose popup it was opened from. */
+  onBack: (() => void) | undefined;
+  onOpenLead: (lead: LeadOf) => void;
+  /** One of its own crew. */
+  onOpenMember: (taskId: string) => void;
   onOpenTerminal: () => void;
   onOpenInProject: (crewmate: Crewmate) => Promise<string | undefined>;
   onOpenPage: (page: PopupItem) => void;
@@ -49,7 +58,7 @@ export type TaskCardProps = {
   onChanged: () => void;
 };
 
-const HELD: ReadonlySet<CrewState> = new Set(["paused", "stopped", "broken", "cut-off", "closed", "ended", "held"]);
+const HELD: ReadonlySet<CrewState> = new Set(["paused", "stopped", "broken", "cut-off", "closed", "ended", "held", "paused-crew", "paused-lead"]);
 
 export function TaskCard(props: TaskCardProps): ReactElement {
   const { host, project, taskId, known, now, tools, width } = props;
@@ -66,8 +75,10 @@ export function TaskCard(props: TaskCardProps): ReactElement {
   return <Shown {...props} crewmate={crewmate} reload={reload} />;
 }
 
-function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfirm, onOpenCard, onOpenTerminal, onOpenInProject, onOpenPage, onChanged, reload }: TaskCardProps & { crewmate: Crewmate; reload: () => void }): ReactElement {
-  const { project, task, state, steps, card } = crewmate;
+function Shown({ host, groupId, crewmate, crew, now, tools, width, confirming, onConfirm, onOpenCard, onBack, onOpenLead, onOpenMember, onOpenTerminal, onOpenInProject, onOpenPage, onChanged, reload }: TaskCardProps & { crewmate: Crewmate; reload: () => void }): ReactElement {
+  const { project, task, state, steps, card, lead, gaveTo } = crewmate;
+  const isLead = task.role === "lead";
+  const withCrew = isLead && crew.length > 0;
   const told = useSession(host, task.crewmate?.sessionId);
   const { own } = crewmate;
   const session = crewmate.session ?? told;
@@ -88,7 +99,11 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
   const foot = confirming ? (
     <>
       <span className={styles.question}>
-        <b>Stop {task.key} now?</b> Its session ends at once. The task and its files stay.
+        <b>
+          Stop {task.key}
+          {withCrew && ` and its crew of ${crew.length}`} now?
+        </b>{" "}
+        {withCrew ? "Their sessions end at once. The tasks and their files stay." : "Its session ends at once. The task and its files stay."}
       </span>
       <Button onPress={() => onConfirm(false)}>Cancel</Button>
       <Button
@@ -103,8 +118,8 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
     </>
   ) : (
     <>
-      <Hold crewmate={crewmate} busy={busy} onPause={() => run(() => pauseCrewmate(host, crewmate))} onContinue={() => run(() => continueCrewmate(host, crewmate))} />
-      <Button look="danger" square name="Stop" hint={crewmate.isOpen ? "Stop now and end the session" : crewmate.canStop ? "Stop it, so that it does not go on" : "Its session is not open"} onPress={crewmate.canStop && !busy ? () => onConfirm(true) : undefined}>
+      <Hold crewmate={crewmate} withCrew={withCrew} busy={busy} onPause={() => run(() => pauseCrewmate(host, crewmate))} onContinue={() => run(() => continueCrewmate(host, crewmate))} />
+      <Button look="danger" square name="Stop" hint={withCrew && crewmate.canStop ? "Stop it and its crew now" : crewmate.isOpen ? "Stop now and end the session" : crewmate.canStop ? "Stop it, so that it does not go on" : "Its session is not open"} onPress={crewmate.canStop && !busy ? () => onConfirm(true) : undefined}>
         <StopIcon />
       </Button>
       <span className={styles.gap} />
@@ -119,7 +134,7 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
     </>
   );
   return (
-    <PopupFrame tag="Task" name={`${task.key} · ${project.name}`} tools={tools} width={width} collapses={own} foot={foot}>
+    <PopupFrame tag={tagOf(crewmate)} name={[...(task.specialist === undefined ? [] : [roleWords(task.specialist)]), task.key, project.name].join(" · ")} back={onBack && lead && { to: `${lead.key}, ${withoutCodeMarks(lead.title)}`, onPress: onBack }} tools={tools} width={width} collapses={own} foot={foot}>
       <h1 className={styles.title}>
         <CodeText>{task.title}</CodeText>
       </h1>
@@ -142,7 +157,10 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
           )}
         </div>
         {own && state === "dropped" && <KeptOfTask host={host} groupId={groupId} project={project} task={task.id} />}
-        <h2>Steps</h2>
+        {isLead && <LeadFigures task={task} crew={crew} />}
+        {isLead && <CrewList crew={crew} finished={gaveTo.filter((each) => each.state === "done" || each.state === "dropped")} project={project} state={state} onOpen={onOpenMember} />}
+        {task.programs && task.programs.length > 0 && <Programs programs={task.programs} />}
+        <h2>{isLead ? "Plan" : "Steps"}</h2>
         {steps.length === 0 ? (
           <p className={styles.faint}>It has not said its steps yet.</p>
         ) : (
@@ -154,28 +172,33 @@ function Shown({ host, groupId, crewmate, now, tools, width, confirming, onConfi
             ))}
           </ol>
         )}
+        {task.specialist !== undefined && <p className={styles.may}>A specialist reads, searches the web and writes documents in its project. It asks on a card before it sends, deletes or changes anything else.</p>}
         <h2>Time</h2>
         <Times crewmate={crewmate} now={now} />
         <h2>Session</h2>
-        <Session crewmate={crewmate} session={session} page={page && web ? { line: pageLine(web), onPress: () => onOpenPage(pageItem(page)) } : undefined} />
-        <h2>What you asked</h2>
-        {task.intent.userWords.trim() === "" ? <p className={styles.faint}>An agent filed it, with no words of yours.</p> : <p className={styles.asked}>“{task.intent.userWords.trim()}”</p>}
+        <Session crewmate={crewmate} session={session} onOpenLead={onBack ?? onOpenLead} page={page && web ? { line: pageLine(web), onPress: () => onOpenPage(pageItem(page)) } : undefined} />
+        <h2>{lead ? "What its team lead asked" : "What you asked"}</h2>
+        {lead ? <p className={styles.faint}>Its brief is at the start of its session.</p> : task.intent.userWords.trim() === "" ? <p className={styles.faint}>An agent filed it, with no words of yours.</p> : <p className={styles.asked}>“{task.intent.userWords.trim()}”</p>}
       </div>
     </PopupFrame>
   );
 }
 
+/** One that stands under nobody and leads nobody is a task as in a crew of the terminals. */
+const tagOf = ({ task, lead }: Crewmate): string => (task.role === "lead" ? "Team lead" : task.specialist !== undefined ? "Specialist" : lead ? "Crewmate" : "Task");
+
 /** Pause while it works or would go on by itself; Continue once something holds it. */
-function Hold({ crewmate: { state, canPause }, busy, onPause, onContinue }: { crewmate: Crewmate; busy: boolean; onPause: () => void; onContinue: () => void }): ReactElement {
+function Hold({ crewmate: { state, canPause }, withCrew, busy, onPause, onContinue }: { crewmate: Crewmate; withCrew: boolean; busy: boolean; onPause: () => void; onContinue: () => void }): ReactElement {
   if (HELD.has(state) && !canPause) {
     return (
-      <Button square name="Continue" hint={state === "broken" ? "Start it again" : "Continue"} onPress={busy ? undefined : onContinue}>
+      <Button square name="Continue" hint={state === "broken" ? "Start it again" : withCrew ? "Continue, with its crew" : "Continue"} onPress={busy ? undefined : onContinue}>
         <PlayIcon />
       </Button>
     );
   }
+  const works = state === "working" || state === "crew" || state === "program";
   return (
-    <Button square name="Pause" hint={state === "working" ? "Pause after the step it is on" : state === "pausing" ? "It pauses after this step" : canPause ? "Pause it, so that it does not go on by itself" : "It is not at work"} onPress={canPause && !busy ? onPause : undefined}>
+    <Button square name="Pause" hint={withCrew && works ? "Pause it and its crew, each after the step it is on" : state === "working" ? "Pause after the step it is on" : state === "pausing" ? "It pauses after this step" : canPause ? "Pause it, so that it does not go on by itself" : "It is not at work"} onPress={canPause && !busy ? onPause : undefined}>
       <PauseIcon />
     </Button>
   );
@@ -207,14 +230,33 @@ function Times({ crewmate: { times }, now }: { crewmate: Crewmate; now: number }
   );
 }
 
-function Session({ crewmate: { task, own }, session, page }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined; page: { line: string; onPress: () => void } | undefined }): ReactElement {
+/** What it spent of what it may; of a lead with a crew, who spent it: the limit stands with the plan. */
+function costWords({ cost, programs, role }: Crewmate["task"], hadCrew: boolean): string | undefined {
+  if (!cost) return undefined;
+  const { ownUsd, totalUsd, limitUsd } = cost;
+  if (role === "lead" && hadCrew) return `${exactDollars(ownUsd)} itself, ${exactDollars(Math.max(0, totalUsd - ownUsd))} its crew`;
+  return `about ${exactDollars(totalUsd)}${limitUsd === null ? "" : ` of ${dollarWords(limitUsd)}`}${programs?.length ? ", its program included" : ""}`;
+}
+
+function Session({ crewmate: { task, own, lead, gaveTo }, session, onOpenLead, page }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined; onOpenLead: (lead: LeadOf) => void; page: { line: string; onPress: () => void } | undefined }): ReactElement {
   const facts = session === "off" ? undefined : session;
   const none = facts === undefined && task.crewmate?.sessionId === undefined ? "It has no session yet" : session === undefined ? "" : session === "off" ? "The Agents app does not tell" : "Not known yet";
   const model = facts?.model ? fullModelName(facts.model) : task.model === undefined ? undefined : modelName(task.model);
   const effort = facts?.effort ?? task.effort;
   const used = facts?.context && Math.min(100, Math.round((100 * facts.context.used) / facts.context.window));
+  const inCrew = task.role === "lead" || lead || task.specialist !== undefined || task.programs?.length ? costWords(task, gaveTo.length > 0) : undefined;
   return (
     <dl className={styles.session}>
+      {lead && (
+        <>
+          <dt>Team lead</dt>
+          <dd>
+            <button type="button" className={styles.page} title={`Show ${lead.key}`} onClick={() => onOpenLead(lead)}>
+              {withoutCodeMarks(lead.title)}
+            </button>
+          </dd>
+        </>
+      )}
       {page && (
         <>
           <dt>Page</dt>
@@ -244,7 +286,7 @@ function Session({ crewmate: { task, own }, session, page }: { crewmate: Crewmat
         </>
       )}
       <dt>Cost</dt>
-      <dd>{typeof facts?.costUsd === "number" ? `about $${facts.costUsd.toFixed(2)}` : <span className={styles.faint}>{none}</span>}</dd>
+      <dd>{inCrew !== undefined ? inCrew : typeof facts?.costUsd === "number" ? `about $${facts.costUsd.toFixed(2)}` : <span className={styles.faint}>{none}</span>}</dd>
       <dt>Model</dt>
       <dd>{model === undefined ? "The agent’s own" : `${model}${effort === undefined ? "" : `, ${effortName(effort).toLowerCase()} effort`}`}</dd>
       <dt>Difficulty</dt>

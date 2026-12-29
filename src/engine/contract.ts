@@ -148,6 +148,8 @@ export type WaitingLane = {
   held?: LaneHeld;
   /** Its turn has not ended yet. */
   ending?: true;
+  /** One of a team lead's crew, which the Owner chose by itself: its lead's Continue leaves it. */
+  own?: true;
 };
 
 /**
@@ -746,6 +748,8 @@ export type EngineCrewFacts = {
   startedAt: number | null;
   /** The team lead over it. */
   lead?: string;
+  /** Its agent is this specialist, by the name of its folder. */
+  specialist?: string;
   /** It is no crewmate's task of its own: a program, one of its parts, or a review, for the work of `task`. */
   helps?: { task: string; as: "program" | "part" | "review" };
   /** The steps of its plan, without those it skipped; `now` is the short name of the present one. */

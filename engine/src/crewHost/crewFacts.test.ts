@@ -16,6 +16,7 @@ const REVIEW: WorkShape = { kind: "review", kind_source: "host:review" };
 const LEAD: WorkShape = { ...SHAPE, role: "lead" };
 const PROGRAM: WorkShape = { ...SHAPE, program: { script: "return 1;", bound: 6 } };
 const PART: WorkShape = { ...SHAPE, program_part: { call: 0, hash: "h", label: "one" } };
+const LAWYER: WorkShape = { ...SHAPE, specialist: "lawyer" };
 const LIMITS = { task: { usd: 50 }, lead: { usd: 200 } };
 
 /**
@@ -87,6 +88,14 @@ it("says who leads whom, and what only helps with another's work", () => {
   for (const [id, { lead }] of facts) expect([id, lead]).toEqual([id, leadOf(tasks, id)?.id]);
   const crew = crewOf(tasks, "lead").map(({ id }) => id);
   expect(crew).toEqual(expect.arrayContaining(facts.get("lead")?.crew ?? []));
+});
+
+it("names the specialist a task was given to", () => {
+  const { tasks, read } = world();
+  seedTask(tasks, { id: "law", title: "Do law", status: "running", shape: LAWYER, parentId: "lead" });
+  const facts = read();
+  expect(facts.get("law")).toMatchObject({ specialist: "lawyer", lead: "lead" });
+  expect(facts.get("fees")).not.toHaveProperty("specialist");
 });
 
 it("sums what each costs with all under it, and names its limit, as the limit itself does", () => {

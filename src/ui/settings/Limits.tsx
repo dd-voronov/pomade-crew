@@ -12,12 +12,13 @@ import type { LimitsKept } from "./useLimits";
 
 const PLACES = "Agents at work at once";
 const COST = "Cost of a crewmate’s task";
+const LEAD_COST = "Cost of a team lead’s task";
 const SUMMARY = "Sum up a long conversation";
 
 /** The limits of a crew in its own sessions, one choice for all groups. */
 export function Limits({ kept: { limits, failed, change } }: { kept: LimitsKept & { limits: CrewLimits } }): ReactElement {
   const heading = useId();
-  const { crewmates, summaryPoint, taskCostLimit } = limits;
+  const { crewmates, summaryPoint, taskCostLimit, leadCostLimit } = limits;
   const why = (of: keyof CrewLimits): string | undefined => (failed?.of === of ? `It was not changed: ${failed.why}` : undefined);
   return (
     <section className={page.setting} aria-labelledby={heading}>
@@ -25,7 +26,8 @@ export function Limits({ kept: { limits, failed, change } }: { kept: LimitsKept 
       <p className={crew.hint}>For all groups. At its cost limit a task stops at a safe point, and a card asks you whether to go on. Costs are estimates at list prices.</p>
       <div className={crew.block}>
         <Places saved={crewmates} failed={why("crewmates")} onChange={(value) => change("crewmates", value)} />
-        <Cost saved={taskCostLimit} failed={why("taskCostLimit")} onChange={(value) => change("taskCostLimit", value)} />
+        <Cost name={COST} about="Each task has a limit of its own, its review and its programs included." saved={taskCostLimit} failed={why("taskCostLimit")} onChange={(value) => change("taskCostLimit", value)} />
+        <Cost name={LEAD_COST} about="For the lead and its whole crew together. Each crewmate’s own limit holds too." saved={leadCostLimit} failed={why("leadCostLimit")} onChange={(value) => change("leadCostLimit", value)} />
         <Row long name={SUMMARY} about="The agent then goes on from the summary. Sooner costs less, later forgets less." bad={why("summaryPoint")}>
           <Select
             label={SUMMARY}
@@ -70,15 +72,14 @@ const Row = ({ name, about, long, bad, children }: RowProps): ReactElement => (
 
 type PlacesProps = { saved: number; failed: string | undefined; onChange: (value: number) => void };
 
-/** How many crewmates work at once: a number to type, with a button for one less and one more. What is no such number changes nothing. */
+/** How many agents work at once: a number to type, with a button for one less and one more. What is no such number changes nothing. */
 function Places({ saved, failed, onChange }: PlacesProps): ReactElement {
   /** The field's words from when it was typed in until they are saved or dropped. */
   const [typed, setTyped] = useState<string>();
   const [wrong, setWrong] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  const count = typed === undefined ? saved : countOf(typed);
   /** What a step goes on from. */
-  const from = count !== undefined && count <= MOST_CREWMATES ? count : saved;
+  const from = (typed === undefined ? undefined : countOf(typed)) ?? saved;
   const drop = (): void => {
     setTyped(undefined);
     setWrong(false);
@@ -88,13 +89,13 @@ function Places({ saved, failed, onChange }: PlacesProps): ReactElement {
     if (value !== saved) onChange(value);
   };
   const step = (by: 1 | -1): void => {
-    const next = from + by;
-    if (next >= 1 && next <= MOST_CREWMATES) save(next);
+    save(Math.min(MOST_CREWMATES, Math.max(1, from + by)));
   };
   const done = (): void => {
     if (typed === undefined) return;
-    if (typed.trim() === "") drop();
-    else if (count === undefined || count > MOST_CREWMATES) setWrong(true);
+    if (typed.trim() === "" || typed.trim() === String(saved)) return drop();
+    const count = countOf(typed);
+    if (count === undefined) setWrong(true);
     else save(count);
   };
   /** A press leaves the keyboard in the field, whose arrows do the same. */
@@ -102,9 +103,8 @@ function Places({ saved, failed, onChange }: PlacesProps): ReactElement {
     event.preventDefault();
     field.current?.focus();
   };
-  const problem = count === undefined ? "Only a whole number from 1 up can be saved." : `The most is ${MOST_CREWMATES.toLocaleString("en-US")}.`;
   return (
-    <Row name={PLACES} about="Crewmates; Group Leaders don’t count. The next one waits for a free place." bad={wrong ? `${problem} ${saved} still holds.` : failed}>
+    <Row name={PLACES} about="Team leads, specialists and crewmates; Group Leaders don’t count. The next one waits for a free place." bad={wrong ? `This is no whole number from 1 to ${MOST_CREWMATES}. ${saved} still ${saved === 1 ? "holds" : "hold"}.` : failed}>
       <div className={styles.count} data-wrong={wrong || undefined} {...PRESSED_IN_A_ROW}>
         <button type="button" tabIndex={-1} aria-label="One less" title="One less" disabled={from <= 1} onMouseDown={toField} onClick={() => step(-1)}>
           <MinusIcon />
@@ -117,6 +117,7 @@ function Places({ saved, failed, onChange }: PlacesProps): ReactElement {
           autoComplete="off"
           aria-label={PLACES}
           aria-valuemin={1}
+          aria-valuemax={saved > MOST_CREWMATES ? undefined : MOST_CREWMATES}
           aria-valuenow={from}
           aria-invalid={wrong || undefined}
           value={typed ?? String(saved)}
@@ -143,10 +144,10 @@ function Places({ saved, failed, onChange }: PlacesProps): ReactElement {
   );
 }
 
-type CostProps = { saved: CrewLimits["taskCostLimit"]; failed: string | undefined; onChange: (value: CrewLimits["taskCostLimit"]) => void };
+type CostProps = { name: string; about: string; saved: CrewLimits["taskCostLimit"]; failed: string | undefined; onChange: (value: CrewLimits["taskCostLimit"]) => void };
 
-/** The cost limit: a list, and beside it the field for an amount of one's own. What is no amount changes nothing. */
-function Cost({ saved, failed, onChange }: CostProps): ReactElement {
+/** A cost limit: a list, and beside it the field for an amount of one's own. What is no amount changes nothing. */
+function Cost({ name, about, saved, failed, onChange }: CostProps): ReactElement {
   /** The field's words from when it was opened or typed in until they are saved or dropped. */
   const [typed, setTyped] = useState<string>();
   const [wrong, setWrong] = useState(false);
@@ -170,10 +171,10 @@ function Cost({ saved, failed, onChange }: CostProps): ReactElement {
     if (amount !== undefined && amount !== saved) onChange(amount);
   };
   return (
-    <Row long={isOwn} name={COST} about="Each task has a limit of its own, its review included." bad={wrong ? `This is no amount in dollars, such as 75 or 12.50. ${costWords(saved)} still holds.` : failed}>
+    <Row long={isOwn} name={name} about={about} bad={wrong ? `This is no amount in dollars, such as 75 or 12.50. ${costWords(saved)} still holds.` : failed}>
       <div className={styles.cost}>
         <Select
-          label={COST}
+          label={name}
           value={isOwn ? OWN_AMOUNT : costChoice(saved)}
           name={costWords(saved)}
           options={[...COST_CHOICES]}

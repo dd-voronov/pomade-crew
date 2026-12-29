@@ -8,10 +8,14 @@ import { ANSWER_DONE_LABEL, NOTE_DONE_ACTION_ID, NOTE_GOT_IT_LABEL } from "../pr
 
 export type AppButton = { id: string; label: string };
 
+/** Whether a team lead asks on it to test its merged work. */
+export const isTestCard = ({ actions }: Pick<Card, "actions">): boolean => actions.some(isTested);
+export const isTested = ({ effect }: Card["actions"][number]): boolean => effect?.kind === "host" && (effect as { op?: unknown }).op === "owner-tested";
+
 /** The app's Decline, for a card that takes one: a decision with no way to say no of its own, but for a team lead's test card. */
 export function declineButtonOf(card: Pick<Card, "author" | "actions">): AppButton | undefined {
   // Words under a team lead's test card say what is wrong; the engine takes no Decline on it.
-  if (card.actions.some(({ effect }) => effect?.kind === "host" && (effect as { op?: unknown }).op === "owner-tested")) return undefined;
+  if (isTestCard(card)) return undefined;
   const added = withAppDecline(card).actions[card.actions.length];
   return added && { id: added.id, label: added.label };
 }

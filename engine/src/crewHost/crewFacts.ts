@@ -30,6 +30,7 @@ type Row = CostStanding & {
   createdAt: number;
   startedAt: number | null;
   usd: number;
+  specialist: string | null;
   /** The newest note of its progress that has a plan. */
   noteKind: string | null;
   noteAt: number | null;
@@ -67,6 +68,8 @@ function rowsOf(db: AppDatabase, also: string | undefined, since: number): Row[]
             t.started_at AS startedAt, ${COST_STANDING},
             (SELECT COALESCE(SUM(CASE WHEN cost > 0 THEN cost END), 0)
              FROM usage_events WHERE task_id = t.id) AS usd,
+            (SELECT json_extract(value_json, '$.specialist') FROM task_contracts
+             WHERE task_id = t.id) AS specialist,
             e.kind AS noteKind, e.at AS noteAt, e.data_json AS noteData
      FROM note JOIN tasks t ON t.id = note.task LEFT JOIN task_events e ON e.id = note.event
      ORDER BY COALESCE(t.started_at, t.created_at), t.created_at, t.id`,
@@ -166,7 +169,7 @@ function readAll(
       });
 
   const factsOf = (row: Row): EngineCrewFacts => {
-    const { id, key, title, status, createdAt, startedAt, helps, usd } = row;
+    const { id, key, title, status, createdAt, startedAt, helps, usd, specialist } = row;
     const up = upFrom(row);
     const lead = leadOver(row);
     const worksFor = up.find((each) => !each.helps);
@@ -186,6 +189,7 @@ function readAll(
       createdAt,
       startedAt,
       ...(lead ? { lead } : {}),
+      ...(specialist ? { specialist } : {}),
       ...(helps && worksFor ? { helps: { task: worksFor.id, as: helps } } : {}),
       ...(plan ? { plan } : {}),
       ...(crew

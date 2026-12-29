@@ -45,9 +45,10 @@ it("goes back one step at a time: the one that covers, the open one beside, the 
   model = { ...model, expanded: null };
   expect(stepBack(stateOf(model))).toEqual({ does: "close", item: file });
   model = closePopups(model, { item: file });
-  expect(stepBack(stateOf(model))).toEqual({ does: "close", item: terminal });
+  expect(stepBack(stateOf(model), true)).toEqual({ does: "close", item: terminal });
   model = closePopups(model, { item: terminal });
   expect(stepBack(stateOf(model))).toEqual({ does: "close" });
+  expect(stepBack(stateOf(model), true)).toEqual({ does: "return" });
   expect(stepBack(stateOf(closePopups(model, {})))).toBeUndefined();
 });
 

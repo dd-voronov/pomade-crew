@@ -136,7 +136,7 @@ export function groupHold({ file, pomadeRun, say }: { file: string; pomadeRun: s
       engine?.halt(changed, as);
       return true;
     },
-    waiting: () => engine?.waiting() ?? [],
+    waiting: () => (engine?.waiting() ?? []).map((each) => (waiting.get(each.lane)?.own ? { ...each, own: true } : each)),
     freeze: (isFrozen) => void (frozen = isFrozen),
   };
 }

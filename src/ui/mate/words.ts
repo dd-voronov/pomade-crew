@@ -13,6 +13,17 @@ export function timeWords(ms: number): string {
 
 export const tokenWords = (tokens: number): string => (tokens < 1000 ? String(tokens) : `${Math.round(tokens / 1000)}k`);
 
+/** `$50`, `$37.90`. */
+export const dollarWords = (usd: number): string => `$${usd.toFixed(2).replace(/\.00$/, "")}`;
+
+/** `$50.00`, `$37.90`: where sums stand beside each other. */
+export const exactDollars = (usd: number): string => `$${usd.toFixed(2)}`;
+
+export const planWords = (plan: { done: number; of: number } | undefined): string => (plan ? `${plan.done} of ${plan.of} done` : "No plan yet");
+
+/** A specialist's role by its folder's name: `tax-advisor` as "Tax advisor". */
+export const roleWords = (specialist: string): string => specialist.replace(/[-_]+/g, " ").trim().replace(/^./, (first) => first.toUpperCase());
+
 /** A Claude model's full id as its name, `claude-opus-5-6` as "Opus 5.6"; another's id stays as it is. */
 export function fullModelName(id: string): string {
   const [, family, major, minor] = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*\])?$/.exec(id) ?? [];

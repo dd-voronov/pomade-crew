@@ -41,14 +41,15 @@ export function itemOf(main: PopupMain | null): MainItem | undefined {
 
 export const isMain = ({ main }: PopupsState, item: MainItem): boolean => main !== null && samePopup(main, popupOf(item));
 
-export type StepBack = { does: "shrink" } | { does: "close"; item?: PopupItem };
+export type StepBack = { does: "shrink" } | { does: "return" } | { does: "close"; item?: PopupItem };
 
-/** What Esc does: the popup that covers the other gives way, then the one beside closes, then the main one. */
-export function stepBack({ main, beside, open, expanded }: PopupsState): StepBack | undefined {
+/** What Esc does: the popup that covers the other gives way, then the one beside closes, then the main one, which goes back first where it `cameFrom` another. */
+export function stepBack({ main, beside, open, expanded }: PopupsState, cameFrom = false): StepBack | undefined {
   if (main === null) return undefined;
   if (expanded !== null) return { does: "shrink" };
   const item = beside[open];
-  return item ? { does: "close", item } : { does: "close" };
+  if (item) return { does: "close", item };
+  return cameFrom ? { does: "return" } : { does: "close" };
 }
 
 /** The one after or before a card among those that wait, around the end. */

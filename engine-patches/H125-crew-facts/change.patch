@@ -24,10 +24,10 @@ index 7279bbdeb439d8a086d4ecb9fd920be3f87ecbeb..8e0a4c74bb6fc914eda29ae341a30c64
      return taskDetailOf(this.options, id, (record) => this.liveFacts(record));
 diff --git a/src/crewHost/crewFacts.test.ts b/src/crewHost/crewFacts.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c33854a11f87fb61c66805429a3f88cb1348c505
+index 0000000000000000000000000000000000000000..73e5b77ea4b6eaac0a37704c60c471e989a1900d
 --- /dev/null
 +++ b/src/crewHost/crewFacts.test.ts
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,180 @@
 +/** What the screens are told of leads and costs, held against the engine's own rules for each. */
 +import { crewOf, leadOf } from "@core/orchestrator/chain";
 +import { CostLimitStore } from "@core/storage/costLimitStore";
@@ -45,6 +45,7 @@ index 0000000000000000000000000000000000000000..c33854a11f87fb61c66805429a3f88cb
 +const LEAD: WorkShape = { ...SHAPE, role: "lead" };
 +const PROGRAM: WorkShape = { ...SHAPE, program: { script: "return 1;", bound: 6 } };
 +const PART: WorkShape = { ...SHAPE, program_part: { call: 0, hash: "h", label: "one" } };
++const LAWYER: WorkShape = { ...SHAPE, specialist: "lawyer" };
 +const LIMITS = { task: { usd: 50 }, lead: { usd: 200 } };
 +
 +/**
@@ -116,6 +117,14 @@ index 0000000000000000000000000000000000000000..c33854a11f87fb61c66805429a3f88cb
 +  for (const [id, { lead }] of facts) expect([id, lead]).toEqual([id, leadOf(tasks, id)?.id]);
 +  const crew = crewOf(tasks, "lead").map(({ id }) => id);
 +  expect(crew).toEqual(expect.arrayContaining(facts.get("lead")?.crew ?? []));
++});
++
++it("names the specialist a task was given to", () => {
++  const { tasks, read } = world();
++  seedTask(tasks, { id: "law", title: "Do law", status: "running", shape: LAWYER, parentId: "lead" });
++  const facts = read();
++  expect(facts.get("law")).toMatchObject({ specialist: "lawyer", lead: "lead" });
++  expect(facts.get("fees")).not.toHaveProperty("specialist");
 +});
 +
 +it("sums what each costs with all under it, and names its limit, as the limit itself does", () => {
@@ -201,10 +210,10 @@ index 0000000000000000000000000000000000000000..c33854a11f87fb61c66805429a3f88cb
 +});
 diff --git a/src/crewHost/crewFacts.ts b/src/crewHost/crewFacts.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..af85622d1fc04799a0a6f41381b4db38b9fa2eb9
+index 0000000000000000000000000000000000000000..c9e26af21ee5c7546b1ee909f7e900a3da91d2b5
 --- /dev/null
 +++ b/src/crewHost/crewFacts.ts
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,232 @@
 +import type { Core } from "@core/index";
 +import { type CostLimitScope, followedLimit } from "@core/storage/costLimitStore";
 +import type { AppDatabase } from "@core/storage/db";
@@ -236,6 +245,7 @@ index 0000000000000000000000000000000000000000..af85622d1fc04799a0a6f41381b4db38
 +  createdAt: number;
 +  startedAt: number | null;
 +  usd: number;
++  specialist: string | null;
 +  /** The newest note of its progress that has a plan. */
 +  noteKind: string | null;
 +  noteAt: number | null;
@@ -273,6 +283,8 @@ index 0000000000000000000000000000000000000000..af85622d1fc04799a0a6f41381b4db38
 +            t.started_at AS startedAt, ${COST_STANDING},
 +            (SELECT COALESCE(SUM(CASE WHEN cost > 0 THEN cost END), 0)
 +             FROM usage_events WHERE task_id = t.id) AS usd,
++            (SELECT json_extract(value_json, '$.specialist') FROM task_contracts
++             WHERE task_id = t.id) AS specialist,
 +            e.kind AS noteKind, e.at AS noteAt, e.data_json AS noteData
 +     FROM note JOIN tasks t ON t.id = note.task LEFT JOIN task_events e ON e.id = note.event
 +     ORDER BY COALESCE(t.started_at, t.created_at), t.created_at, t.id`,
@@ -361,7 +373,7 @@ index 0000000000000000000000000000000000000000..af85622d1fc04799a0a6f41381b4db38
 +      });
 +
 +  const factsOf = (row: Row): EngineCrewFacts => {
-+    const { id, key, title, status, createdAt, startedAt, helps, usd } = row;
++    const { id, key, title, status, createdAt, startedAt, helps, usd, specialist } = row;
 +    const up = upFrom(row);
 +    const lead = leadOver(row);
 +    const worksFor = up.find((each) => !each.helps);
@@ -381,6 +393,7 @@ index 0000000000000000000000000000000000000000..af85622d1fc04799a0a6f41381b4db38
 +      createdAt,
 +      startedAt,
 +      ...(lead ? { lead } : {}),
++      ...(specialist ? { specialist } : {}),
 +      ...(helps && worksFor ? { helps: { task: worksFor.id, as: helps } } : {}),
 +      ...(plan ? { plan } : {}),
 +      ...(crew

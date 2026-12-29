@@ -25,18 +25,19 @@ export const LIMIT_DEFAULTS: CrewLimits = { crewmates: 4, taskCostLimit: 50, lea
 export const SUMMARY_POINTS: readonly EngineSummaryPoint[] = ["automatic", 150_000, 200_000, 300_000, 400_000, 500_000, "model"];
 
 export const isCrewmates = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-/** The most agents a file can say, and so a limit: a higher number is not kept exactly. */
-export const MOST_CREWMATES = Number.MAX_SAFE_INTEGER;
+/** The most the settings' page takes. A file that says more holds as it is. */
+export const MOST_CREWMATES = 999;
+export const isChoosableCrewmates = (value: unknown): value is number => isCrewmates(value) && value <= MOST_CREWMATES;
 /** Whole dollars and cents, above 0. */
 export const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0 && value === Math.round(value * 100) / 100;
 export const isCostLimit = (value: unknown): value is number | "none" => value === "none" || isAmount(value);
 export const isSummaryPoint = (value: unknown): value is EngineSummaryPoint => (SUMMARY_POINTS as readonly unknown[]).includes(value);
 
-/** The number of agents somebody typed, also one over `MOST_CREWMATES`. Undefined when it is no whole number above 0. */
+/** The number of agents somebody typed; undefined when it is none that can be chosen. */
 export function countOf(typed: string): number | undefined {
   const words = typed.trim();
   const count = /^\d+$/.test(words) ? Number(words) : 0;
-  return count > 0 ? count : undefined;
+  return isChoosableCrewmates(count) ? count : undefined;
 }
 
 /** The amount somebody typed: `75`, `12.50`, `12,5` or `1,000`. Undefined when it is none. */

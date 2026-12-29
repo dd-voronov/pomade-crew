@@ -12,6 +12,8 @@ export type Held = {
   since: number;
   /** While `pausing`: why the crewmate has not been told yet, a sentence. */
   waits?: string;
+  /** One of a team lead's crew, paused or stopped with its lead and sent on with it. */
+  withLead?: true;
 };
 
 /** Held with nothing to ask of it and nobody to tell: whoever holds it knows. */

@@ -21,6 +21,34 @@
   user-select: none;
 }
 
+.head[data-back] {
+  padding-left: 10px;
+}
+
+.back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.back:hover {
+  background: var(--hover-bg);
+}
+
+.back:active {
+  background: var(--active-bg);
+}
+
 .name {
   flex: 1;
   min-width: 0;

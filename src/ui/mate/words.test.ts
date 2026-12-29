@@ -3,13 +3,18 @@ import { describe, expect, it } from "vitest";
 import { blocksOf } from "./document";
 import { FACE_HEIGHT, ringOf } from "./ring";
 import { factsOf } from "./useSession";
-import { fullModelName, lettersOf, timeWords, tokenWords } from "./words";
+import { dollarWords, fullModelName, lettersOf, roleWords, timeWords, tokenWords } from "./words";
 
 const MINUTE = 60_000;
 
 describe("the words and numbers of the Group Leader's screen", () => {
   it("says a time in its two largest units", () => {
     expect([0, 59_999, 8 * MINUTE, 60 * MINUTE, 72 * MINUTE, 1440 * MINUTE, 1500 * MINUTE].map(timeWords)).toEqual(["0 min", "0 min", "8 min", "1 h", "1 h 12 min", "1 d", "1 d 1 h"]);
+  });
+
+  it("says an amount and a specialist's role", () => {
+    expect([50, 37.9, 1.234].map(dollarWords)).toEqual(["$50", "$37.90", "$1.23"]);
+    expect(["lawyer", "tax-advisor", "UX_writer"].map(roleWords)).toEqual(["Lawyer", "Tax advisor", "UX writer"]);
   });
 
   it("names a model by its full id, and leaves an id it does not read", () => {

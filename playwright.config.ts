@@ -22,6 +22,7 @@ export default defineConfig({
     { name: "landing", testMatch: "landing.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "pull-requests", testMatch: "pull-requests.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "group-leader-screen", testMatch: "group-leader-screen.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
+    { name: "crew-map", testMatch: "crew-map.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "group-leader-place", testMatch: "group-leader-place.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "group-leader-session", testMatch: "group-leader-session.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
     { name: "project-icons", testMatch: "project-icons.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1288, height: 820 } } },
@@ -40,7 +41,7 @@ export default defineConfig({
     { name: "card-view", testMatch: "card-view.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "both-ways", testMatch: "both-ways.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
     { name: "theme", testMatch: "theme.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
-    { name: "own-cards", testMatch: ["own-cards.spec.ts", "card-parts.spec.ts", "options-chart.spec.ts", "card-conversation.spec.ts", "own-crew.spec.ts", "own-pages.spec.ts", "own-work.spec.ts"], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
+    { name: "own-cards", testMatch: ["own-cards.spec.ts", "card-parts.spec.ts", "options-chart.spec.ts", "card-conversation.spec.ts", "own-crew.spec.ts", "lead-popups.spec.ts", "own-pages.spec.ts", "own-work.spec.ts"], use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 880 } } },
   ],
   webServer: [
     {

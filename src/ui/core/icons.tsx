@@ -106,6 +106,15 @@ export const PlayIcon = (): ReactElement => (
   </Solid>
 );
 
+/** A team. */
+export const CrewIcon = ({ size = 16 }: { size?: number }): ReactElement => (
+  <Line size={size}>
+    <circle cx="6" cy="5.2" r="2.4" />
+    <path d="M1.8 13c.3-2.5 2-3.9 4.2-3.9s3.9 1.4 4.2 3.9" />
+    <path d="M10.6 3.1a2.3 2.3 0 0 1 0 4.3M12.2 9.5c1.2.6 1.9 1.8 2.1 3.5" />
+  </Line>
+);
+
 export const CaretIcon = (): ReactElement => (
   <svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">
     <path d="M2 .5 6 4 2 7.5Z" />
@@ -128,5 +137,11 @@ export const PlusIcon = (): ReactElement => (
 export const SelectIcon = (): ReactElement => (
   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
     <path d="M3 4.5 6 7.5 9 4.5" />
+  </svg>
+);
+
+export const BackIcon = (): ReactElement => (
+  <svg width="8" height="10" viewBox="0 0 8 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5.5 1.5 2 5l3.5 3.5" />
   </svg>
 );

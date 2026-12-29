@@ -136,6 +136,17 @@ it("tells of one of its crew who leads it and which program it runs", async () =
   expect(members).toBeUndefined();
 });
 
+it("says who is a specialist, and which of a crew was paused with its lead and not by itself", async () => {
+  const { engine, facts, read } = team();
+  facts("fees", { specialist: "tax-advisor" });
+  engine.waiting = [{ lane: "fees", crashed: false, held: "paused" }, { lane: "taxes", crashed: false, held: "paused", own: true }, { lane: "lead", crashed: false, held: "paused" }];
+  expect(await read("fees")).toMatchObject({ task: { specialist: "tax-advisor" }, held: { state: "paused", withLead: true } });
+  for (const id of ["taxes", "lead"]) expect((await read(id)).held).not.toHaveProperty("withLead");
+  engine.waiting = [{ lane: "fees", crashed: false }];
+  expect((await read("fees")).held).toMatchObject({ state: "cut-off" });
+  expect((await read("fees")).held).not.toHaveProperty("withLead");
+});
+
 it("has one state for a team lead", async () => {
   const { engine, facts, change, state } = team();
   const spent = { ownUsd: 1, totalUsd: 200, limitUsd: 200, heldBy: "lead" };

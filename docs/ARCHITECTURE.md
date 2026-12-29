@@ -280,7 +280,7 @@ answers them in the same types. The page learns the way from the answers (`own` 
 | `groups.*`, `directions.list`, `keep`, `dismiss`, `delete`, `edit`, `move` | `ownersFiles.ts` | Crew's own files, by the services of `terminals`; the engines follow them |
 | `mates.fresh`, `directions.change`, `directions.read`, `projects.prepare` | refused, in plain words | the engine's Group Leader has tools of its own for the last three |
 
-**A lead, its crew and a program, as `tasks.read` tells them.** All these fields are optional (`TaskInCrew` in `src/tasks/onScreen.ts`), and one that doesn't apply is absent. On `task`: `role` (`"lead"`), `lead` (the id of the lead over it), `helps` (it is a program, a part of one or a review for the work of another task), `plan` (`done` of `of` steps), `programs` (those that run for it: `name`, `parts` filed so far, `done`), `cost` (`totalUsd` with everything under it, against `limitUsd`; null is no limit), and for a lead `team`: its one `state`, the `size` of its crew without those that finished, how many are `atWork`, `needYou` and `done`. The read of a lead also has `crew`: each crewmate's `state`, its `line`, plan, programs and cost, in the order they started. Those that finished stay in it as `done` or `dropped`. The states are `CrewUnitState`; `waits-for-test` is a lead whose card asks the Owner to test what it merged; once they wrote under that card it is the lead's turn. The engine reads all of this for its whole board at once (`Engine.crew`, `engine/src/crewHost/crewFacts.ts`) and gives it again until something is written, for a second at most, so a screen that reads every task costs one read. How much one task costs and what its limit is come from the same rule as the limit itself (`costLineBy`).
+**A lead, its crew and a program, as `tasks.read` tells them.** All these fields are optional (`TaskInCrew` in `src/tasks/onScreen.ts`), and one that doesn't apply is absent. On `task`: `role` (`"lead"`), `lead` (the id of the lead over it), `specialist` (the name of its folder in `Agents/Crew-specialists`), `helps` (it is a program, a part of one or a review for the work of another task), `plan` (`done` of `of` steps), `programs` (those that run for it: `name`, `parts` filed so far, `done`), `cost` (`totalUsd` with everything under it, against `limitUsd`; null is no limit), and for a lead `team`: its one `state`, the `size` of its crew without those that finished, how many are `atWork`, `needYou` and `done`. The read of a lead also has `crew`: each crewmate's `state`, its `line`, plan, programs and cost, in the order they started. Those that finished stay in it as `done` or `dropped`. The states are `CrewUnitState`; `waits-for-test` is a lead whose card asks the Owner to test what it merged; once they wrote under that card it is the lead's turn. `held.withLead` tells a crewmate that was paused or stopped with its lead from one the Owner chose by itself, which its lead's Continue leaves. The engine reads all of this for its whole board at once (`Engine.crew`, `engine/src/crewHost/crewFacts.ts`) and gives it again until something is written, for a second at most, so a screen that reads every task costs one read. How much one task costs and what its limit is come from the same rule as the limit itself (`costLineBy`).
 
 `cardShapes.ts` and `taskShapes.ts` turn an engine's card and task into Crew's; nothing else of the backend knows the engine's
 form. The two stores never write into each other: a list joins them, a card's id says whose it is, and an agent's command sees
@@ -400,6 +400,7 @@ was reworded or taken away since stops a merge that still waits. No model decide
   group is read-only, since the sandbox is on only then.
 - Whatever is not understood, or cannot be read, is `nothing`.
 - `engine.mergeAlone.read` answers what counts now, and in `problem` why that is not what the file says.
+- The Owner chooses in the Group popup (`src/ui/mate/MergeAlone.tsx`), where `problem` stands under the choice.
 - A merge card that is up keeps its button when the choice is widened. A merge that waits is not sent once it is narrowed.
 - The Owner is told of each such merge on a card without buttons: the merge card itself, or a note of its own when the Group
   Leader merged with no card of the task up.
@@ -551,6 +552,12 @@ work keeps the one from its brief.
 among the past ones; the new one is given the group's tasks, cards, directions and document, and nothing of what was only said.
 
 ### The session view
+
+The middle of a Group Leader's screen is `src/ui/mate/Stage.tsx`. `useCrew.ts` gives everybody in one flat list, a lead's crew
+naming its lead; helpers of a crewmate are left out. A crew without a team lead stands on an ellipse (`ring.ts`). With one it is
+a map: `mapLayout.ts` gives each its place and size in the room there is, from the titles' widths alone, so it is tested without a
+page. Which leads are unfolded and the size the Owner chose are held by the page (`useMapView.ts`) for as long as the frame lives,
+and saved nowhere. By itself the size is full, or small when not all fit.
 
 `src/ui/session/` draws a session of a crewmate's or a Group Leader's: in a popup of the Group Leader's screen, whose frame Pomade
 draws (`popups.*`, an item of the kind `view`), and in a tab of the kind `session`. `SessionView.tsx` is the same in both.
@@ -796,6 +803,9 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
     lead's note first in its thread. A raised card stays the Owner's for as long as it is open: a note on the task's timeline says so. The
     Owner's answer goes to the crewmate, and ends no task of the crew: the lead closes those.
   - A consent, a page to take over, steps only a person can do, and the engine's own cards about costs, a stuck crewmate or a sign-in never wait for a lead.
+  - On the Group Leader's screen the lead's popup (`LeadParts.tsx` in `src/ui/mate/TaskCard.tsx`) shows its plan, team and cost and lists its crew.
+    One of the crew that is opened there has the way back to the lead, by Back or Esc: `MatePage.tsx` keeps where it came from, since
+    Pomade knows only which popups are open. Any other way to the same popup has no way back.
   - A question goes to the Owner by itself when the lead has left it for 30 minutes and is neither at work nor held, and any card of the crew when
     the lead has closed. What is held is worked out anew at each start.
   - What the Owner or the Group Leader writes to a crewmate, the Owner's answer on its card and the Owner's Stop reach its lead in the same words.
@@ -852,9 +862,9 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
 
   | Key | Value; without one | Holds from |
   |---|---|---|
-  | `crewmates` | a whole number above 0; 4 | the next start. With a higher one, work that waits for a place starts at once |
+  | `crewmates` | a whole number from 1 to 999; 4. A larger one written in the file by hand counts as it is | the next start. With a higher one, work that waits for a place starts at once |
   | `taskCostLimit` | dollars above 0 in whole cents, or `"none"`; 50 | the next answer of a model, so for tasks under way too. A task that already waits at its limit goes on, and its card goes, once the new limit is above what it has spent. A limit set for one task or project comes first |
-  | `leadCostLimit` | the same for a team lead, with everything under it; 50. The settings page has no row for it yet | as `taskCostLimit` |
+  | `leadCostLimit` | the same for a team lead, with everything under it; 50 | as `taskCostLimit` |
   | `summaryPoint` | `"automatic"`, `150000`, `200000`, `300000`, `400000` (patch `H43`), `500000` or `"model"`; `"automatic"`, the engine's own rule of 300,000 tokens | the next time a session's `claude` starts; one that runs keeps the point it started with |
 
   Under a team lead both amounts hold (patch `H124`). The lead's is for the lead and all the work under it: its crewmates, their reviews, and

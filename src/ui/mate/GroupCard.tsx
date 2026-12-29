@@ -1,4 +1,4 @@
-// The group in the main popup: its projects with what the crew may do in each, the discarded work that is kept in them,
+// The group in the main popup: its projects with what the crew may do in each, what merges without the Owner, the discarded work that is kept in them,
 // and its GROUP.md.
 
 import type { HostClient } from "pomade-kit/sdk";
@@ -13,6 +13,7 @@ import { act, makeDocument, setAccess, writeDocument } from "./crewCalls";
 import { blocksOf } from "./document";
 import styles from "./GroupCard.module.css";
 import { KeptOfGroup } from "./KeptWork";
+import { MergeAloneChoice } from "./MergeAlone";
 import { PopupFrame } from "./PopupFrame";
 import type { Crew, GroupDocument } from "./useCrew";
 import { useBrowserChecks } from "./workCalls";
@@ -116,6 +117,7 @@ export function GroupCard({ host, groupId, crew, now, tools, width, onChanged }:
           </ul>
         )}
         {checks && <GuardNote readOnly={checks.readOnly} />}
+        {isOwn && <MergeAloneChoice host={host} groupId={groupId} />}
         {isOwn && <KeptOfGroup host={host} groupId={groupId} projects={projects} now={now} />}
         <hr />
         {draft ? (

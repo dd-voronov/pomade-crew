@@ -1,0 +1,71 @@
+.pips {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pips i {
+  width: 4px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--border-strong);
+}
+
+.pips i[data-done] {
+  background: var(--accent);
+}
+
+.pips[data-wide] {
+  display: flex;
+  height: 5px;
+}
+
+.pips[data-wide] i {
+  flex: 1;
+  max-width: 22px;
+  height: 5px;
+}
+
+.bar {
+  flex: 1;
+  display: block;
+  min-width: 30px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ok);
+}
+
+.bar[data-level="near"] i {
+  background: var(--warning);
+}
+
+.bar[data-level="over"] i {
+  background: var(--danger);
+}
+
+.bar[data-level="plain"] i {
+  background: var(--accent);
+}
+
+.role {
+  flex: none;
+  max-width: 50%;
+  padding: 0 5px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

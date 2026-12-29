@@ -141,12 +141,25 @@
   min-width: 0;
 }
 
+.sign {
+  flex: none;
+  display: grid;
+}
+
 .title,
-.now {
+.now > span:last-child {
   display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A tag, a program's steps, and the words, which give way. */
+.now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .title {
@@ -210,4 +223,364 @@
   margin: 9px 0;
   border: 0;
   border-top: 1px solid var(--border);
+}
+
+.measure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tip {
+  margin: 9px 0 0;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+/* ── The map: each stands in the box the layout gives it ── */
+.stage[data-map] .crew > li {
+  transform: none;
+  isolation: isolate;
+  transition:
+    left 180ms var(--ease),
+    top 180ms var(--ease),
+    width 180ms var(--ease),
+    height 180ms var(--ease);
+}
+
+.stage[data-map] .mate {
+  transition:
+    left 180ms var(--ease),
+    top 180ms var(--ease);
+}
+
+.stage[data-map] .crewmate {
+  height: 100%;
+}
+
+.stage[data-map] .title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 2);
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.orbit path {
+  fill: none;
+  stroke: var(--border-strong);
+}
+
+.orbit path[data-from="mate"] {
+  stroke-dasharray: 3 5;
+}
+
+.orbit path[data-from="lead"] {
+  stroke: color-mix(in srgb, var(--text-faint) 80%, var(--bg));
+  stroke-width: 1.5;
+  transition: stroke var(--dur-fast);
+}
+
+.orbit path[data-lit] {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+/* It keeps to the Group Leader's own room: the lines pass beside it. A second line does not move the wheel off them. */
+.stage[data-map] .mate:not([data-as="row"]) .doing {
+  width: 124px;
+  height: 1lh;
+  text-align: center;
+}
+
+/* The Group Leader over a crew that stands under it. */
+.mate[data-as="row"] {
+  display: grid;
+  grid-template-columns: 44px auto;
+  gap: 0 12px;
+  justify-items: start;
+  margin-left: 8px;
+  transform: none;
+}
+
+.mate[data-as="row"] .wheel {
+  grid-row: span 2;
+  width: 44px;
+  height: 44px;
+  box-shadow:
+    0 0 0 4px var(--accent-soft),
+    var(--shadow-1);
+}
+
+.mate[data-as="row"] > span {
+  margin: 0;
+}
+
+.mate[data-as="row"] .name {
+  align-self: end;
+}
+
+/* ── A team lead: a fill of its own and a strong edge at the left, which holds without colours ── */
+.lead {
+  --panel-raised: var(--tab-tint-purple);
+  --peek: 5px;
+  --round: 10px;
+  --card-line: color-mix(in srgb, var(--text-muted) 40%, var(--row-tint-purple-strong));
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  border: 1px solid var(--row-tint-purple-strong);
+  border-radius: var(--round);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.lead:not([data-under="0"]) {
+  border-color: var(--card-line);
+}
+
+/* The cards of a folded crew. */
+.lead:is([data-under="1"], [data-under="2"])::before,
+.lead[data-under="2"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 50% 5px calc(-1 * var(--peek) - 1px);
+  border: 1px solid var(--card-line);
+  border-top: 0;
+  border-radius: 0 0 var(--round) var(--round);
+  background: var(--row-tint-purple-medium);
+}
+
+.lead[data-under="2"]::after {
+  z-index: -2;
+  inset: 50% 11px calc(-2 * var(--peek) - 1px);
+}
+
+.lead:has(.leadMain:hover) {
+  border-color: var(--text-muted);
+}
+
+.leadMain {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.leadMain::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 4px;
+  border-radius: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--text) 45%, var(--row-tint-purple-strong));
+}
+
+.leadMain:only-child {
+  padding-right: 10px;
+}
+
+.leadMain > .lines {
+  flex: 1;
+}
+
+.lead .title {
+  font-weight: var(--fw-semibold);
+}
+
+.team {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  margin: 0 8px;
+  padding: 0 8px;
+  border: 1px solid var(--row-tint-purple-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.team:hover {
+  background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--panel);
+  color: var(--text);
+}
+
+.team[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--selection);
+  color: var(--text);
+}
+
+.chevron {
+  transition: transform 180ms var(--ease);
+}
+
+.team[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+/* Upright: the circle and the button in a row, the words under both. */
+.lead[data-upright] .leadMain {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 9px 11px 0 12px;
+}
+
+.lead[data-upright] .leadMain > .lines {
+  flex: none;
+}
+
+.lead[data-upright] .sign {
+  align-self: start;
+  margin-left: -2px;
+}
+
+.lead[data-upright] .team {
+  position: absolute;
+  top: 10px;
+  right: 9px;
+  height: 28px;
+  margin: 0;
+}
+
+/* ── The small size: the title alone ── */
+.sign[data-small] {
+  zoom: 0.7;
+}
+
+.oneLine {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.oneLine > .title {
+  flex: 1;
+}
+
+.stage[data-size="small"] .crewmate {
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 0 var(--space-2);
+}
+
+.stage[data-size="small"] .title {
+  line-height: 16px;
+}
+
+.stage[data-size="small"] .crewmate .title {
+  line-height: 15px;
+}
+
+.stage[data-size="small"] .lead {
+  --peek: 4px;
+}
+
+.stage[data-size="small"] .leadMain {
+  gap: 8px;
+}
+
+.stage[data-size="small"] .team {
+  height: 26px;
+  margin: 0 5px;
+  padding: 0 7px;
+  font-size: var(--fs-sm);
+}
+
+.stage[data-size="small"] .lead[data-upright] .leadMain {
+  gap: 5px;
+  padding-top: 9px;
+}
+
+.stage[data-size="small"] .lead[data-upright] .team {
+  top: 8px;
+  right: 7px;
+  height: 24px;
+  margin: 0;
+}
+
+/* ── The icons size ── */
+.stage[data-size="icons"] .crewmate {
+  grid-template-columns: 1fr;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.stage[data-size="icons"] .lead {
+  --peek: 4px;
+}
+
+.stage[data-size="icons"] .leadMain {
+  gap: 7px;
+  padding-left: 8px;
+}
+
+.stage[data-size="icons"] .team {
+  gap: 3px;
+  height: 30px;
+  margin: 0 5px 0 2px;
+  padding: 0 5px;
+}
+
+.short {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* There is more of the map there. */
+.fade {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 28px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast);
+}
+
+.fade[data-at="top"] {
+  top: 0;
+  background: linear-gradient(var(--bg), transparent);
+}
+
+.fade[data-at="bottom"] {
+  bottom: 0;
+  background: linear-gradient(transparent, var(--bg));
+}
+
+.fade[data-more] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-map] .crew > li,
+  .stage[data-map] .mate,
+  .chevron {
+    transition: none;
+  }
 }

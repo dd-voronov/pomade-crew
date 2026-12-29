@@ -28,8 +28,9 @@ function stateOf({ facts, row, isHeld }: Known): CrewUnitState {
 /** What goes on or is decided without the lead. An idle crewmate has reported, or asks: that is the lead's own move. */
 const GOES_ON: readonly CrewUnitState[] = ["queued", "working", "waits", "needs-you", "paused", "at-limit"];
 
-const inCrewOf = ({ lead, helps, plan, programs, cost: { ownUsd, totalUsd, limitUsd } }: EngineCrewFacts): TaskInCrew => ({
+const inCrewOf = ({ lead, specialist, helps, plan, programs, cost: { ownUsd, totalUsd, limitUsd } }: EngineCrewFacts): TaskInCrew => ({
   ...(lead === undefined ? {} : { lead }),
+  ...(specialist === undefined ? {} : { specialist }),
   ...(helps ? { helps } : {}),
   ...(plan ? { plan: { done: plan.done, of: plan.of } } : {}),
   ...(programs ? { programs } : {}),

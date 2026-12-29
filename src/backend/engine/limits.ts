@@ -6,7 +6,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
 
 import type { EngineAppLimitChoices, EngineAppLimits } from "../../engine/contract.ts";
-import { type CrewLimits, isCostLimit, isCrewmates, isSummaryPoint, LIMIT_DEFAULTS, LIMIT_METHODS } from "../../engine/limits.ts";
+import { type CrewLimits, isChoosableCrewmates, isCostLimit, isCrewmates, isSummaryPoint, LIMIT_DEFAULTS, LIMIT_METHODS, MOST_CREWMATES } from "../../engine/limits.ts";
 import { APP_SETTINGS, readAppSettings, writeAppSetting } from "./sessions.ts";
 
 const RULES: { readonly [K in keyof CrewLimits]: { is: (value: unknown) => boolean; what: string; meaning: string } } = {
@@ -86,6 +86,7 @@ export function limitSettings({ workspace, changed, say }: LimitSettingsOptions)
           const rule = KEYS.includes(key as keyof CrewLimits) ? RULES[key as keyof CrewLimits] : undefined;
           if (!rule) throw new HostError("invalid-params", `There is no limit "${key}".`);
           if (!rule.is(given[key])) throw new HostError("invalid-params", `"${key}" takes ${rule.what}.`);
+          if (key === "crewmates" && !isChoosableCrewmates(given[key])) throw new HostError("invalid-params", `"${key}" takes ${rule.what}, at most ${MOST_CREWMATES}.`);
         }
         save(given as Partial<CrewLimits>);
         return Promise.resolve(read());

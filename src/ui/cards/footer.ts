@@ -1,7 +1,7 @@
 import { type Card, settleEffectOf } from "pomade-kit/cards";
 
 import { heldMerges } from "../../process/ported/shared/mergeHeld";
-import { declineButtonOf, noteButtonOf } from "../../cards/answerButtons";
+import { declineButtonOf, isTested, noteButtonOf } from "../../cards/answerButtons";
 
 export type FooterButton = {
   id: string;
@@ -15,6 +15,7 @@ export type FooterButton = {
 };
 
 const CRITIQUE_HINT = "Another agent reads the plan and says what is weak in it. The card stays open";
+const TESTED_HINT = "The team lead closes the ticket and ends";
 const DECLINE_HINT = "Answer that you will not decide this now; the agent goes on without it";
 
 /**
@@ -34,7 +35,7 @@ export function footerButtons(card: Pick<Card, "author" | "actions" | "noteDone"
     const { id, label, variant, danger, default: isDefault } = action;
     const destroys = danger === true || variant === "danger";
     const main = isDefault === true || variant === "primary";
-    const button: FooterButton = { id, label, look: destroys ? "danger" : main && !recommended ? "primary" : "plain", ...(isDefault === true ? { waits: true } : {}), ...(settleEffectOf(action) ? { wayOut: true } : {}), ...(action.critique ? { hint: CRITIQUE_HINT } : {}) };
+    const button: FooterButton = { id, label, look: destroys ? "danger" : main && !recommended ? "primary" : "plain", ...(isDefault === true ? { waits: true } : {}), ...(settleEffectOf(action) ? { wayOut: true } : {}), ...(action.critique ? { hint: CRITIQUE_HINT } : isTested(action) ? { hint: TESTED_HINT } : {}) };
     if (main && !recommended) recommended = button;
     else (variant === "ghost" ? quiet : own).push(button);
   }

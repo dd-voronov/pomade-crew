@@ -254,7 +254,7 @@ for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
     );
   });
 
-const LIMITS = ["Agents at work at once", "Cost of a crewmate’s task", "Sum up a long conversation"] as const;
+const LIMITS = ["Agents at work at once", "Cost of a crewmate’s task", "Cost of a team lead’s task", "Sum up a long conversation"] as const;
 const limitsIn = ({ settings }: CrewSettings) => settings.getByRole("region", { name: "Limits" });
 const placesIn = (window: CrewSettings) => limitsIn(window).getByRole("spinbutton", { name: LIMITS[0] });
 /** Nothing is there until the first change is written. */
@@ -266,19 +266,24 @@ test("the limits stand at Crew's own values, and each is changed in its row", as
     async (window) => {
       const limits = limitsIn(window);
       const places = placesIn(window);
-      const [cost, summary] = LIMITS.slice(1).map((name) => limits.getByRole("combobox", { name })) as [Locator, Locator];
+      const [cost, leadCost, summary] = LIMITS.slice(1).map((name) => limits.getByRole("combobox", { name })) as [Locator, Locator, Locator];
       await expect(places).toHaveValue("4");
       await expect(cost.getByRole("option", { selected: true })).toHaveText("$50");
+      await expect(leadCost.getByRole("option", { selected: true })).toHaveText("$50");
       await expect(summary.getByRole("option")).toHaveText(["Automatic, at 300,000 tokens", "At 400,000 tokens", "At 500,000 tokens", "At each model’s own limit"]);
       await expect(summary).toHaveValue("automatic");
       await places.fill("6");
       await places.press("Enter");
       await cost.selectOption({ label: "No limit" });
+      await leadCost.selectOption({ label: "$200" });
       await summary.selectOption({ label: "At 400,000 tokens" });
-      await expect.poll(() => saved(window)).toMatchObject({ crewmates: 6, taskCostLimit: "none", summaryPoint: 400_000 });
+      await expect.poll(() => saved(window)).toMatchObject({ crewmates: 6, taskCostLimit: "none", leadCostLimit: 200, summaryPoint: 400_000 });
       await expect(cost).toHaveValue("none");
       await expect(limits.getByLabel("Own amount in dollars")).toHaveCount(0);
-      await expect(limits).not.toContainText("team lead");
+      await leadCost.selectOption({ label: "Own amount" });
+      await limits.getByLabel("Own amount in dollars").fill("320");
+      await limits.getByLabel("Own amount in dollars").blur();
+      await expect.poll(() => saved(window)).toMatchObject({ taskCostLimit: "none", leadCostLimit: 320 });
     },
     { who: NORA },
   );
@@ -290,12 +295,19 @@ test("a limit set by hand or by a Group Leader that the lists do not offer is sh
     async (window) => {
       const limits = limitsIn(window);
       await expect(limits).toBeVisible();
-      writeSettings(window, '{ "crewmates": 7, "taskCostLimit": 12.5, "summaryPoint": 150000 }');
+      writeSettings(window, '{ "crewmates": 1500, "taskCostLimit": 12.5, "summaryPoint": 150000 }');
       window.fake.emitEvent("app.backend", { app: "pomade-crew", state: "started" });
-      await expect(limits.getByLabel(LIMITS[0])).toHaveValue("7");
+      const places = placesIn(window);
+      await expect(places).toHaveValue("1500");
+      await expect(limits.getByRole("button", { name: "One more" })).toBeDisabled();
+      await places.press("Enter");
+      await places.fill("1500");
+      await places.press("Tab");
+      await expect(limits.getByRole("alert")).toHaveCount(0);
+      expect(saved(window)).toMatchObject({ crewmates: 1500 });
       await expect(limits.getByLabel(LIMITS[1]).getByRole("option", { selected: true })).toHaveText("Own amount");
       await expect(limits.getByLabel("Own amount in dollars")).toHaveValue("12.50");
-      await expect(limits.getByLabel(LIMITS[2]).getByRole("option", { selected: true })).toHaveText("At 150,000 tokens");
+      await expect(limits.getByLabel(LIMITS[3]).getByRole("option", { selected: true })).toHaveText("At 150,000 tokens");
     },
     { who: NORA },
   );
@@ -391,21 +403,26 @@ for (const [size, width] of [["wide", 1100], ["narrow", AROUND + 374]] as const)
           await less.click();
           await expect.poll(() => saved(window)).toEqual({ crewmates: 4 });
 
-          for (const wrong of ["0", "ten", "-5", "1.5"]) {
+          for (const wrong of ["0", "ten", "-5", "1.5", "1000"]) {
             await places.fill(wrong);
             await places.press("Enter");
-            await expect(limits.getByRole("alert")).toHaveText("Only a whole number from 1 up can be saved. 4 still holds.");
+            await expect(limits.getByRole("alert")).toHaveText("This is no whole number from 1 to 999. 4 still hold.");
             await expect(places).toHaveValue(wrong);
             await expect(places).toHaveAttribute("aria-invalid", "true");
           }
           await shot("wrong");
-          await places.fill("9007199254740992");
-          await places.press("Enter");
-          await expect(limits.getByRole("alert")).toHaveText("The most is 9,007,199,254,740,991. 4 still holds.");
           await places.press("Escape");
           await expect(limits.getByRole("alert")).toHaveCount(0);
           await expect(places).toHaveValue("4");
           expect(saved(window)).toEqual({ crewmates: 4 });
+
+          await places.fill("998");
+          await more.click();
+          await expect.poll(() => saved(window)).toEqual({ crewmates: 999 });
+          await expect(more).toBeDisabled();
+          await places.fill("4");
+          await places.press("Tab");
+          await expect.poll(() => saved(window)).toEqual({ crewmates: 4 });
 
           await places.fill("12");
           expect(saved(window)).toEqual({ crewmates: 4 });

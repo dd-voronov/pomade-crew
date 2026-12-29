@@ -57,6 +57,14 @@ describe("the limits in the settings file", () => {
     expect(told).toBe(0);
   });
 
+  it("hold as the file says them, also a number of agents no page may set", async () => {
+    const { read, call } = made();
+    write('{"crewmates":1500}');
+    expect([read().crewmates, said]).toEqual([1500, []]);
+    await expect(call(LIMIT_METHODS.set, { crewmates: 1000 })).rejects.toThrow("at most 999");
+    expect(await call(LIMIT_METHODS.set, { crewmates: 999 })).toMatchObject({ crewmates: 999 });
+  });
+
   it("are changed one by one, and the rest of the file stays as it was", async () => {
     const { call, onChange } = made();
     let heard = 0;

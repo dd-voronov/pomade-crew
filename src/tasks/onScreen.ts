@@ -58,6 +58,8 @@ export type TaskInCrew = {
   role?: "lead";
   /** The id of the team lead over it. */
   lead?: string;
+  /** Its agent is this specialist, by the name of its folder in `Agents/Crew-specialists`. */
+  specialist?: string;
   /** It is a program, one of its parts, or a review, for the work of `task`, and no unit of the crew by itself. */
   helps?: { task: string; as: "program" | "part" | "review" };
   /** Steps of its plan; those it skipped don't count. */

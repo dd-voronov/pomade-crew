@@ -150,7 +150,7 @@ export function screenRead(task: EngineTaskWhole, projectId: string, waiting: Wa
     status: "ok",
     task: screenTask(task, projectId, inCrew),
     ...(isActive ? { crewmate: task.activity === null ? "closed" : ACTIVITY[task.activity] } : {}),
-    ...(isActive && waiting ? { held: { state: heldOf(waiting), since: task.updatedAt } } : {}),
+    ...(isActive && waiting ? { held: { state: heldOf(waiting), since: task.updatedAt, ...(inCrew.lead !== undefined && waiting.held && !waiting.own ? { withLead: true as const } : {}) } } : {}),
     ...(queued === undefined ? {} : { queued }),
     history: historyOf(task, now),
     times: timesOf(task, now),

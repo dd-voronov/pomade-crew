@@ -27,11 +27,13 @@ import type * as Screens from "../../src/backend/engine/screens";
 import type * as SessionFiles from "../../src/backend/engine/sessionFiles";
 import type * as SessionView from "../../src/backend/engine/sessionView";
 import type * as Terminals from "../../src/backend/engine/terminalsCrew";
+import { mergeAloneChoice } from "../../src/backend/engine/mergeAlone";
 import { gitOf } from "../../src/backend/git";
 import { groupDocuments } from "../../src/backend/groupDocuments";
 import { CLOCK_CHANGED, type HourCycle } from "../../src/clock";
 import { ENGINE_METHODS } from "../../src/engine/api";
 import { browserKey } from "../../src/engine/browserKeys";
+import { MERGE_ALONE_CHANGED } from "../../src/engine/mergeAlone";
 import { WORK_CHANGED } from "../../src/engine/workApi";
 import { stageClock } from "./clock";
 import { gitEnv } from "./keptRepos";
@@ -164,7 +166,8 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     say: () => {},
   });
   sessions.connected(host);
-  await host.api.serve({ ...clock.handlers, ...screens.handlers, "firstMate.looked": () => null, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, ...sessions.handlers });
+  const mergeAlone = mergeAloneChoice({ workspace: tmp, state, hasGroup: (groupId) => Promise.resolve(groupId === GROUP), changed: () => void host.events.publish(MERGE_ALONE_CHANGED, {}), say: () => {} });
+  await host.api.serve({ ...clock.handlers, ...mergeAlone.handlers, ...screens.handlers, "firstMate.looked": () => null, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, ...sessions.handlers });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
   screens.started();

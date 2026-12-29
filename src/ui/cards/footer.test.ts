@@ -32,6 +32,11 @@ describe("a card's buttons", () => {
     expect(waysOut([{ id: "a", label: "Throw it away", danger: true }, { id: "not-now", label: "Not now" }])).not.toContain("Throw it away");
   });
 
+  it("has one button on a team lead's test card, and says what it does", () => {
+    const tested = { id: "tested", label: "I have tested it, it is done", default: true, effect: { kind: "host", op: "owner-tested", arg: "t-1" } } as unknown as CardAction;
+    expect(footerButtons({ author: "crewmate", actions: [tested] })).toEqual([{ id: "tested", label: "I have tested it, it is done", look: "primary", waits: true, hint: "The team lead closes the ticket and ends" }]);
+  });
+
   it("puts a plan's critique beside its approval, and says what it does", () => {
     const buttons = footerButtons(planCard());
     expect(buttons.map(({ label }) => label)).toEqual(["Decline", "Critique", "Approve plan"]);

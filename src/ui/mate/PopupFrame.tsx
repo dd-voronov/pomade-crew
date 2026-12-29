@@ -3,12 +3,15 @@
 import type { ReactElement, ReactNode } from "react";
 
 import { KindTag } from "../core/Chip";
+import { BackIcon } from "../core/icons";
 import styles from "./PopupFrame.module.css";
 
 export type PopupFrameProps = {
   /** What it holds, in a word: "Task". */
   tag: string;
   name: string;
+  /** The way back to the popup it was opened from; `to` names that one. */
+  back?: { to: string; onPress: () => void } | undefined;
   /** Between the name and the popup's own buttons. */
   actions?: ReactNode;
   tools: ReactNode;
@@ -20,10 +23,16 @@ export type PopupFrameProps = {
   children: ReactNode;
 };
 
-export function PopupFrame({ tag, name, actions, tools, foot, collapses, width, children }: PopupFrameProps): ReactElement {
+export function PopupFrame({ tag, name, back, actions, tools, foot, collapses, width, children }: PopupFrameProps): ReactElement {
   return (
     <section className={styles.popup} data-popup="" data-collapses={collapses || undefined} aria-label={`${tag}: ${name}`} style={{ maxWidth: width }}>
-      <header className={styles.head}>
+      <header className={styles.head} data-back={back !== undefined || undefined}>
+        {back && (
+          <button type="button" className={styles.back} title={`Back to ${back.to}`} aria-label={`Back to ${back.to}`} onClick={back.onPress}>
+            <BackIcon />
+            Back
+          </button>
+        )}
         <KindTag>{tag}</KindTag>
         <span className={styles.name}>{name}</span>
         {actions}

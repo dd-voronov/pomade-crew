@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LaneHeld } from "../../engine/contract.ts";
+import type { LaneHeld, WaitingLane } from "../../engine/contract.ts";
 import { type GroupHold, groupHold } from "./restartHolds.ts";
 
 const LANES = ["firstmate", "t-1", "t-2"];
@@ -150,12 +150,14 @@ describe("what the Owner paused or stopped", () => {
       const under: Record<string, string[] | undefined> = { lead: ["c-1", "c-2", "p-1"], "c-1": ["p-1"] };
       const lanes = ["firstmate", "lead", "c-1", "c-2", "p-1"];
       const hold = start("run-1", lanes);
-      hold.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, under: (lane) => under[lane] ?? [], ofCrew: (lane) => lane.startsWith("c-"), halt: () => {} });
+      const waiting = (): WaitingLane[] => ["lead", "c-1", "c-2"].map((lane) => ({ lane, crashed: false, held: "stopped" }));
+      hold.attach({ goOn: () => {}, waiting, lanes: () => lanes, under: (lane) => under[lane] ?? [], ofCrew: (lane) => lane.startsWith("c-"), halt: () => {} });
       hold.goOn();
       const kept = (which = hold): boolean[] => ["lead", "c-1", "p-1", "c-2"].map((lane) => which.holds(lane));
       hold.halt("paused", "c-1");
       hold.halt("stopped", "lead");
       expect(kept()).toEqual([true, true, true, true]);
+      expect(hold.waiting().filter(({ own }) => own).map(({ lane }) => lane)).toEqual(["c-1"]);
       // Also after a restart of Crew.
       const next = start("run-1", lanes);
       next.attach({ goOn: () => {}, waiting: () => [], lanes: () => lanes, under: (lane) => under[lane] ?? [], ofCrew: (lane) => lane.startsWith("c-"), halt: () => {} });

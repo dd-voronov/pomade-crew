@@ -1,0 +1,39 @@
+/* A class is doubled where the popup's own rules for its texts give way to it. */
+
+.merges label {
+  align-items: flex-start;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  color: var(--text);
+}
+
+.merges input {
+  margin-top: 3px;
+}
+
+.merges b {
+  display: block;
+  font-weight: var(--fw-medium);
+}
+
+.merges small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 17px;
+}
+
+.under.under {
+  margin-top: 6px;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+}
+
+.problem.problem {
+  margin-top: 6px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}

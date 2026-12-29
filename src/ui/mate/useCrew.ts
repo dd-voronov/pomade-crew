@@ -8,7 +8,7 @@ import { type CardOfCrew, groupScope, isOfCrew, isWaiting } from "../../cards/of
 import type { Sessions } from "../../engine/api";
 import { type DocumentAnswer, GROUPS_CHANGED, type GroupProject, type ProjectAccess } from "../../groups/api";
 import { type MateAnswer, MATES_CHANGED } from "../../mates/api";
-import { SCREEN_EVENT, type SessionFacts, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
+import { type CrewMember, SCREEN_EVENT, type SessionFacts, type ScreenTask, type ScreenTaskRead } from "../../tasks/onScreen";
 import type { TaskTimes } from "../../tasks/times";
 import { listCards, type Loaded, useLoaded } from "../core/backend";
 import { listGroupCards, listGroups, listTasks, readAccess, readDocument, readMate, readTask } from "./crewCalls";
@@ -18,6 +18,10 @@ export type CrewProject = Pick<GroupProject, "id" | "name">;
 /** With `project` as a call names whose card it is: the group stands there for the Group Leader's own. */
 export type MateCard = CardOfCrew & { project: CrewProject };
 
+/** The team lead over a crewmate. */
+export type LeadOf = Pick<ScreenTask, "id" | "key" | "title" | "projectId">;
+
+/** One of the crew: a crewmate, a specialist (`task.specialist`) or a team lead (`task.role`). */
 export type Crewmate = {
   project: CrewProject;
   task: ScreenTask;
@@ -41,6 +45,10 @@ export type Crewmate = {
   own: boolean;
   /** What the backend tells of that one. */
   session: SessionFacts | undefined;
+  /** Undefined for one that belongs straight to the group. */
+  lead: LeadOf | undefined;
+  /** Everybody a team lead ever gave work to, in the order they started; nobody for another. */
+  gaveTo: readonly CrewMember[];
 };
 
 export type Crew = {
@@ -49,6 +57,7 @@ export type Crew = {
   projects: readonly (GroupProject & ProjectAccess)[];
   /** Every project of the workspace: work of the group's may be in one that has left it. */
   everywhere: readonly CrewProject[];
+  /** Everybody: single crewmates, team leads and the crews of these (`unitsOf`, `crewOf`). What only helps another's work, such as a review or a part of a program, is nobody of the crew. */
   crewmates: readonly Crewmate[];
   /** Open ones: the newest first, or in the order the crew's own sessions give them. */
   waiting: readonly MateCard[];
@@ -78,17 +87,28 @@ async function queuedWords(host: HostClient, { task, queued }: ReadTask): Promis
   return waitWords(waited.flatMap((read): WaitedTask[] => (read.status === "ok" ? [read.task] : [])));
 }
 
-async function crewmateOf(host: HostClient, read: ReadTask, project: CrewProject, cards: readonly MateCard[]): Promise<Crewmate> {
+/** Those that belong straight to the group; one whose lead is not among them too. */
+export const unitsOf = (crewmates: readonly Crewmate[]): Crewmate[] => crewmates.filter(({ lead }) => !lead || !crewmates.some(({ task }) => task.id === lead.id));
+/** The open crew of a team lead. */
+export const crewOf = (crewmates: readonly Crewmate[], leadId: string): Crewmate[] => crewmates.filter(({ lead }) => lead?.id === leadId);
+
+/** `lead`: the read of the team lead over it, which tells how it stands in that crew. */
+async function crewmateOf(host: HostClient, read: ReadTask, project: CrewProject, cards: readonly MateCard[], lead?: ReadTask): Promise<Crewmate> {
   const { task, times, history, held, crewmate, session } = read;
   const card = cards.find(({ taskId, state, kind }) => taskId === task.id && state === "open" && kind !== "note");
-  const facts = { task: task.status, held, queued: await queuedWords(host, read), now: crewmate, card: decides(card), history };
+  const facts = { task: task.status, held, queued: await queuedWords(host, read), now: crewmate, card: decides(card), history, inCrew: { ...task, unit: lead?.crew?.find(({ id }) => id === task.id)?.state } };
   const state = crewState(facts);
   const own = task.crewmate !== undefined && task.crewmate.tabId === undefined;
   const isEnded = own && (held?.state === "stopped" || held?.state === "cut-off" || held?.state === "broken");
   const isOpen = !isEnded && (crewmate === "working" || crewmate === "needs-you" || crewmate === "idle");
   const canStop = isOpen || (own && task.status === "active" && state !== "stopped" && state !== "ended" && state !== "broken");
-  const canPause = state === "working" || (own && state === "closed");
-  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, canStop, canPause, hasTab: own || isOpen || crewmate === "exited", started: task.crewmate !== undefined, own, session };
+  const canPause = state === "working" || (own && (state === "closed" || state === "crew" || state === "program"));
+  return { project, task, times, steps: stepsOf(history), state, now: nowWords(state, facts), card, isOpen, canStop, canPause, hasTab: own || isOpen || crewmate === "exited", started: task.crewmate !== undefined, own, session, lead: lead && { id: lead.task.id, key: lead.task.key, title: lead.task.title, projectId: lead.task.projectId }, gaveTo: read.crew ?? [] };
+}
+
+async function crewmatesOf(host: HostClient, reads: readonly ScreenTaskRead[], projectOf: (id: string) => CrewProject, cards: readonly MateCard[]): Promise<Crewmate[]> {
+  const known = new Map(reads.flatMap((read) => (read.status === "ok" && !read.task.helps ? [[read.task.id, read]] : [])));
+  return Promise.all([...known.values()].map((read) => crewmateOf(host, read, projectOf(read.task.projectId), cards, known.get(read.task.lead ?? ""))));
 }
 
 /** The project of a task. A crewmate of Crew's own sessions may work in none: its project's id is empty. */
@@ -111,7 +131,7 @@ async function readCrew(host: HostClient, groupId: string): Promise<Crew | "miss
   const cards = cardList.cards.flatMap((row): MateCard[] => (isOfCrew(row) ? [{ ...row, project: row.owner.kind === "group" ? { id: groupScope(groupId), name: group.name } : projectOf(row.owner.id) }] : []));
   const rows = lists.flatMap(({ tasks }) => tasks).filter(({ status }) => status === "ok");
   const reads = await Promise.all(rows.map(({ id }) => readTask(host, { task: id })));
-  const crewmates = await Promise.all(reads.flatMap((read) => (read.status === "ok" ? [crewmateOf(host, read, projectOf(read.task.projectId), cards)] : [])));
+  const crewmates = await crewmatesOf(host, reads, projectOf, cards);
   return {
     name: group.name,
     projects: access.projects,
@@ -131,7 +151,7 @@ export function useCrewmatesOf(host: HostClient, projectId: string): { loaded: L
     const [{ groups, ungrouped }, { tasks }] = await Promise.all([listGroups(host), listTasks(host, { projectId, state: "active" })]);
     const { id, name } = [...groups.flatMap(({ projects }) => projects), ...ungrouped].find((project) => project.id === projectId) ?? { id: projectId, name: "" };
     const reads = await Promise.all(tasks.map((task) => readTask(host, { task: task.id })));
-    const crewmates = await Promise.all(reads.flatMap((read) => (read.status === "ok" ? [crewmateOf(host, read, { id, name }, [])] : [])));
+    const crewmates = await crewmatesOf(host, reads, () => ({ id, name }), []);
     return crewmates.sort((a, b) => a.task.createdAt - b.task.createdAt || a.task.id.localeCompare(b.task.id));
   }, [host, projectId]);
   return useLoaded(host, load, never, undefined, EVENTS);
@@ -150,7 +170,8 @@ export function useTask(host: HostClient, project: CrewProject, taskId: string, 
   const { id, name } = project;
   const load = useCallback(async (): Promise<Crewmate | NoTask> => {
     const [read, { cards }] = await Promise.all([readTask(host, { projectId: id, task: taskId }), listCards(host, id)]);
-    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (isOfCrew(row) && row.taskId === taskId ? [{ ...row, project: { id, name } }] : []))) : { gone: true, off: read.off };
+    const lead = read.status === "ok" && read.task.lead !== undefined ? await readTask(host, { task: read.task.lead }) : undefined;
+    return read.status === "ok" ? crewmateOf(host, read, { id, name }, cards.flatMap((row): MateCard[] => (isOfCrew(row) && row.taskId === taskId ? [{ ...row, project: { id, name } }] : [])), lead?.status === "ok" ? lead : undefined) : { gone: true, off: read.off };
   }, [host, id, name, taskId]);
   const { loaded, reload } = useLoaded(host, load, always, undefined, EVENTS);
   useEffect(reload, [reload, now]);

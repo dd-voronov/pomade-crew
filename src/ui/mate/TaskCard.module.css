@@ -120,6 +120,15 @@
   text-decoration: line-through;
 }
 
+.may.may {
+  margin-top: 10px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
 .times {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

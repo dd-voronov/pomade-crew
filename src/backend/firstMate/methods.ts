@@ -29,6 +29,8 @@ export type FirstMateMethodsOptions = {
   documents: MateDocuments;
   choices: Pick<MateChoices, "read" | "set">;
   looked: Looked;
+  /** As often as the event goes out, and also while Pomade is away. */
+  settled?: () => void;
   say: (words: string) => void;
   settlesMs?: number;
 };
@@ -54,13 +56,14 @@ const idsIn = (value: unknown): string[] => (Array.isArray(value) && value.every
 /** As it was written: spaces and lines too. */
 const writtenIn = ({ text }: Params): string => (typeof text === "string" ? text : invalid("Give a text."));
 
-export function firstMateMethods({ host, list, read, mate, files, abouts, documents, choices, looked, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
+export function firstMateMethods({ host, list, read, mate, files, abouts, documents, choices, looked, settled = () => {}, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
   let settling: NodeJS.Timeout | undefined;
   let stopped = false;
   const changed = (): void => {
     if (stopped) return;
     settling ??= setTimeout(() => {
       settling = undefined;
+      settled();
       host()?.events.publish(FIRST_MATE_CHANGED, {}).catch((error: unknown) => say(`${FIRST_MATE_CHANGED} was not published: ${String(error)}`));
     }, settlesMs);
   };
@@ -88,16 +91,16 @@ export function firstMateMethods({ host, list, read, mate, files, abouts, docume
         [FIRST_MATE_METHODS.send]: (raw) => {
           const params = paramsOf(raw);
           const chosen = sessionFilesOf(params.files as JsonValue);
-          const sent: SendAnswer = mate.send(writtenIn(params), textOf(params, "conversation"), mate.isOn ? files.whole(chosen) : []);
+          const sent: SendAnswer = mate.send(writtenIn(params), textOf(params, "conversation"), mate.isOn() ? files.whole(chosen) : []);
           if (sent.status === "done") files.drop(chosen);
           return Promise.resolve(asJson(sent));
         },
         [FIRST_MATE_METHODS.filePart]: (raw) => {
           const part = filePartOf(raw);
-          if (mate.isOn) files.part(part);
+          if (mate.isOn()) files.part(part);
           return Promise.resolve(null);
         },
-        [FIRST_MATE_METHODS.file]: (raw) => Promise.resolve(asJson((mate.kept?.file(neededText(paramsOf(raw), "id")) ?? { status: "missing" }) satisfies FileAnswer)),
+        [FIRST_MATE_METHODS.file]: (raw) => Promise.resolve(asJson(mate.kept.file(neededText(paramsOf(raw), "id")) satisfies FileAnswer)),
         [FIRST_MATE_METHODS.pick]: async (raw) => {
           const params = paramsOf(raw);
           const [request, group] = [neededText(params, "request"), await groupIn(params)];
@@ -108,14 +111,14 @@ export function firstMateMethods({ host, list, read, mate, files, abouts, docume
           return asJson((await mate.callBack(neededText(params, "request"), stopsWork(params))) satisfies CallBackAnswer);
         },
         [FIRST_MATE_METHODS.request]: (raw) => {
-          const request = mate.kept?.request(neededText(paramsOf(raw), "id"));
+          const request = mate.kept.request(neededText(paramsOf(raw), "id"));
           return Promise.resolve(asJson((request ? { status: "ok", request } : { status: "missing" }) satisfies RequestAnswer));
         },
         [FIRST_MATE_METHODS.conversation]: (raw) => {
-          const conversation = mate.kept?.conversation(neededText(paramsOf(raw), "id"));
+          const conversation = mate.kept.conversation(neededText(paramsOf(raw), "id"));
           return Promise.resolve(asJson((conversation ? { status: "ok", conversation } : { status: "missing" }) satisfies ConversationAnswer));
         },
-        [FIRST_MATE_METHODS.find]: (raw) => Promise.resolve(asJson(mate.kept?.find(writtenIn(paramsOf(raw))) ?? { requests: [], conversations: [] })),
+        [FIRST_MATE_METHODS.find]: (raw) => Promise.resolve(asJson(mate.kept.find(writtenIn(paramsOf(raw))))),
         [FIRST_MATE_METHODS.draft]: (raw) => Promise.resolve(asJson(mate.draft(neededText(paramsOf(raw), "conversation")))),
         [FIRST_MATE_METHODS.dropDraft]: (raw) => Promise.resolve(asJson(mate.dropDraft(neededText(paramsOf(raw), "conversation")))),
         [FIRST_MATE_METHODS.sendDraft]: async (raw) => {
@@ -156,10 +159,11 @@ export function firstMateMethods({ host, list, read, mate, files, abouts, docume
         },
         [FIRST_MATE_METHODS.settings]: async () => asJson(await choices.read()),
         [FIRST_MATE_METHODS.setSettings]: async (raw) => {
-          const { model, instructions } = paramsOf(raw);
+          const { on, model, instructions } = paramsOf(raw);
           const pick = model === undefined || model === null ? model : (pickIn(model) ?? invalid("model has no model and effort."));
           if (instructions !== undefined && typeof instructions !== "boolean") return invalid("instructions is not true or false.");
-          const answer = await choices.set({ ...(pick === undefined ? {} : { model: pick }), ...(instructions === undefined ? {} : { instructions }) });
+          if (on !== undefined && typeof on !== "boolean") return invalid("on is not true or false.");
+          const answer = await choices.set({ ...(on === undefined ? {} : { on }), ...(pick === undefined ? {} : { model: pick }), ...(instructions === undefined ? {} : { instructions }) });
           if (answer.status === "ok") changed();
           return asJson(answer);
         },

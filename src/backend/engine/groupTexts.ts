@@ -59,7 +59,7 @@ export type GroupTextsOptions = {
   /** Those the Group Leader may start; absent, none. */
   specialists?: Pick<EngineSpecialists, "list">;
   /** With the workspace's First Mate: whether it takes messages, the ids of those it brought this group that are open, and what is to be known beside them. */
-  passed?: { isOn: boolean; ids: () => readonly string[]; beside: () => string };
+  passed?: { isOn: () => boolean; ids: () => readonly string[]; beside: () => string };
   say: (words: string) => void;
 };
 
@@ -84,7 +84,7 @@ export function groupTexts({ workspace, documents, groupId, name, others, specia
   };
   const elsewhere = (): EngineGivenPiece[] | undefined => {
     const groups = others();
-    return groups.length > 0 ? [{ from: { kind: "groups" }, text: otherGroups(groups, passed?.isOn ?? false) }] : undefined;
+    return groups.length > 0 ? [{ from: { kind: "groups" }, text: otherGroups(groups, passed?.isOn() ?? false) }] : undefined;
   };
   const roles = (): EngineGivenPiece[] | undefined => {
     const all = specialists?.list() ?? [];
@@ -94,5 +94,5 @@ export function groupTexts({ workspace, documents, groupId, name, others, specia
     const ids = passed?.ids() ?? [];
     return ids.length > 0 ? { passed_on: [{ from: { kind: "groups" }, text: passedOn(ids, passed?.beside() ?? "") }] } : {};
   };
-  return { firstmate: () => ({ your_name: [{ from: { kind: "frame" }, text: calledOnScreens(name(), passed?.isOn ?? false) }], group_document: under(FOR_GROUP_LEADER), other_groups: elsewhere(), specialists: roles(), ...brought() }), crewmate: () => under(FOR_CREWMATE) };
+  return { firstmate: () => ({ your_name: [{ from: { kind: "frame" }, text: calledOnScreens(name(), passed?.isOn() ?? false) }], group_document: under(FOR_GROUP_LEADER), other_groups: elsewhere(), specialists: roles(), ...brought() }), crewmate: () => under(FOR_CREWMATE) };
 }

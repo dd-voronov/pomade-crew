@@ -30,7 +30,8 @@ async function world(engines: FakeEngine[], { failed = [] as string[], lists }: 
   const [workspace, state] = [tempFolder(), tempFolder()];
   const { host } = await testPomade();
   const published = vi.spyOn(host.events, "publish").mockResolvedValue(undefined as never);
-  const at = { now: AT, hindrance: undefined as string | undefined };
+  const at = { now: AT, hindrance: undefined as string | undefined, isOn: lists !== undefined };
+  const turned = vi.fn();
   const names = [...engines.map(({ running }) => running.group), ...failed.map((id) => ({ id, name: id }))];
   const tree: ProjectListResult = {
     workspace: { id: "workspace", name: "Workspace", root: "" } as ProjectListResult["workspace"],
@@ -44,22 +45,23 @@ async function world(engines: FakeEngine[], { failed = [] as string[], lists }: 
   const abouts = aboutsOf({ workspace, documents: groupDocuments(workspace), say: () => {} });
   const looked = lookedIn(state, () => {}, () => at.now);
   const kept = new Map<string, unknown>();
-  const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), say: () => {} });
+  const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), turned, say: () => {} });
   const list = () => Promise.resolve(tree);
-  const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, kept: lists && { lists: () => lists, problem: () => undefined }, say: () => {}, now: () => at.now });
-  const mate = { isOn: true, send: vi.fn((text: string, _conversation?: string, _files?: readonly SentFile[]) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: undefined };
+  const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, isOn: () => at.isOn, kept: { lists: () => lists ?? { sorting: [], requests: [], conversations: [] }, problem: () => undefined }, say: () => {}, now: () => at.now });
+  const mate = { isOn: vi.fn(() => true), send: vi.fn((text: string, _conversation?: string, _files?: readonly SentFile[]) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: { lists: vi.fn(), request: () => undefined, conversation: () => undefined, find: () => ({ requests: [], conversations: [] }), problem: () => undefined, file: () => ({ status: "missing" as const }) } };
   const methods = firstMateMethods({ host: () => host, list, read, mate, files: sessionFiles(), abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
-  return { at, mate, ask, read: () => ask("firstMate.read"), methods, published, state, cards, workspace, choices };
+  return { at, mate, ask, read: () => ask("firstMate.read"), methods, published, state, cards, workspace, choices, turned };
 }
 
 it("shows each group with its cards, the oldest first, and counts the groups that need the Owner", async () => {
   const shop = fakeEngine();
   shop.open = [MERGE, { ...FEE, createdAt: AT - HOUR }, { ...PLAN, createdAt: AT + HOUR }] as typeof shop.open;
   const { read, at } = await world([shop, fakeEngine("g-quiz", "QuizLab")], { failed: ["g-money"] });
+  at.isOn = true;
   const answer = await read();
-  expect(answer).toMatchObject({ on: false, number: 1, sorting: [], requests: [], conversations: [], lookedAt: AT });
+  expect(answer).toMatchObject({ on: true, number: 1, sorting: [], requests: [], conversations: [], lookedAt: AT });
   expect(answer.groups.map(({ id, engine, reason, leader }) => [id, engine, reason, leader])).toEqual([["g-shop", "running", undefined, true], ["g-quiz", "running", undefined, true], ["g-money", "failed", "No room.", false]]);
   expect(answer.groups[0]).toMatchObject({ name: "Shop", icon: { kind: "emoji" }, about: null, projects: [{ id: "p-shop", name: "Shop", icon: null, about: null }], working: [], finished: [] });
   expect(answer.groups[0]?.cards).toEqual([
@@ -70,6 +72,9 @@ it("shows each group with its cards, the oldest first, and counts the groups tha
   // A sign-out is one hindrance, and no group needs the Owner for it.
   at.hindrance = "signed out";
   expect(await read()).toMatchObject({ hindrance: "signed out", number: 1 });
+  // Switched off, nothing is counted on its line, and the groups are told as before.
+  at.isOn = false;
+  expect(await read()).toMatchObject({ on: false, number: 0, groups: [{ cards: [{}, {}, {}] }, {}, {}] });
 });
 
 it("counts each question to the Owner once, and not a card of a request again beside its group", async () => {
@@ -147,7 +152,7 @@ it("goes on when one group cannot be read", async () => {
   shop.answers["inf:tasks:board"] = () => {
     throw new Error("busy");
   };
-  expect(await (await world([shop, fakeEngine("g-quiz", "QuizLab")])).read()).toMatchObject({ number: 1, groups: [{ id: "g-shop", working: [], cards: [{}] }, { id: "g-quiz" }] });
+  expect(await (await world([shop, fakeEngine("g-quiz", "QuizLab")])).read()).toMatchObject({ groups: [{ id: "g-shop", working: [], cards: [{}] }, { id: "g-quiz" }] });
 });
 
 it("writes the Owner's sentence about a group or a project, and answers no other app", async () => {
@@ -226,7 +231,7 @@ it("takes the files of a message as they arrived, the way those of a session do"
   expect(await ask("firstMate.file", { id: "f" })).toEqual({ status: "missing" });
   for (const method of ["file", "filePart"]) await expect(ask(`firstMate.${method}`, { id: "f", at: 0, data: "eA==" }, "pomade-notes")).rejects.toMatchObject({ code: "capability-denied" });
   // Switched off, nothing is held and the refusal is the First Mate's own.
-  mate.isOn = false;
+  mate.isOn.mockReturnValue(false);
   await part(0, "bread");
   expect(await ask("firstMate.send", { text: "Look", files })).toMatchObject({ status: "done" });
   expect(mate.send).toHaveBeenLastCalledWith("Look", undefined, []);
@@ -251,16 +256,23 @@ it("reads and writes its two documents, over the version that was read alone", a
   await expect(ask("firstMate.document", { name: "CAPTAIN.md" }, "pomade-notes")).rejects.toMatchObject({ code: "capability-denied" });
 });
 
-it("keeps the model and the switch for the workspace's instructions, and leaves the other settings", async () => {
-  const { ask, workspace, choices } = await world([fakeEngine()]);
+it("keeps whether it is on, the model and the switch for the workspace's instructions, and leaves the other settings", async () => {
+  const { ask, workspace, choices, turned } = await world([fakeEngine()]);
   const file = join(workspace, "Apps/pomade-crew/settings.json");
-  expect(await ask<MateSettings>("firstMate.settings")).toEqual({ model: { model: "haiku", effort: "low" }, ran: null, instructions: false });
+  expect(await ask<MateSettings>("firstMate.settings")).toEqual({ on: false, model: { model: "haiku", effort: "low" }, ran: null, instructions: false });
   mkdirSync(join(workspace, "Apps/pomade-crew"), { recursive: true });
   writeFileSync(file, '{ "sessions": "own" }\n');
   expect(await ask("firstMate.setSettings", { model: { model: "sonnet", effort: "medium" } })).toMatchObject({ status: "ok", settings: { model: { model: "sonnet" }, instructions: false } });
   expect(await ask("firstMate.setSettings", { instructions: true })).toMatchObject({ settings: { model: { model: "sonnet" }, instructions: true } });
   expect(choices.readsInstructions()).toBe(true);
-  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: "own", firstMateInstructions: true });
+  expect(turned).not.toHaveBeenCalled();
+  for (const on of [true, true, false]) {
+    expect(await ask("firstMate.setSettings", { on })).toMatchObject({ status: "ok", settings: { on, instructions: true } });
+    expect(choices.isOn()).toBe(on);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ firstMate: on });
+  }
+  expect(turned).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: "own", firstMate: false, firstMateInstructions: true });
   choices.ran({ model: "opus", effort: "medium" });
   expect(await ask("firstMate.setSettings", { model: null })).toMatchObject({ settings: { model: { model: "haiku" }, ran: { model: "opus" } } });
   for (const wrong of [{ model: "haiku" }, { model: { model: "haiku" } }, { instructions: "yes" }]) await expect(ask("firstMate.setSettings", wrong)).rejects.toMatchObject({ code: "invalid-params" });

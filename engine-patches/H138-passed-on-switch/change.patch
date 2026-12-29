@@ -1,0 +1,129 @@
+diff --git a/src/core/orchestrator/firstmateSeat.ts b/src/core/orchestrator/firstmateSeat.ts
+index 255fffe86c2920a57880f324a35ff969813d1748..f5f013031cedfcc3d312d5836b97ce99bd5deaca 100644
+--- a/src/core/orchestrator/firstmateSeat.ts
++++ b/src/core/orchestrator/firstmateSeat.ts
+@@ -32,6 +32,7 @@ import {
+   preflightModel,
+   resolveModel,
+ } from "./firstmateModelPick";
++import { takesPassed } from "./passedRequests";
+ import { hasSpecialists } from "./specialists";
+ import type { buildFirstmateTools } from "./firstmateTools";
+ import {
+@@ -151,6 +152,8 @@ export class FirstmateSeat {
+   private seatChanged = false;
+   /** Whether the attached session was given the tool that starts a specialist. */
+   private servedSpecialists = false;
++  /** Whether it was given the tool that sends a passed-on message back. */
++  private servedPassed = false;
+   /** A Settings model change waiting for the current turn's idle boundary. */
+   private modelChanged = false;
+ 
+@@ -402,6 +405,7 @@ export class FirstmateSeat {
+     // Set before the tools and instructions are built, whose words follow it.
+     this.commands = commands;
+     this.servedSpecialists = hasSpecialists();
++    this.servedPassed = takesPassed(this.options.passedRequests);
+     const typed = this.host.tools(
+       commands ? undefined : answerWhole,
+       () => writer?.writingModel?.(),
+@@ -731,6 +735,8 @@ export class FirstmateSeat {
+     // idle boundary is where the rolling session moves onto it, or off it.
+     // The first specialist of the group, or its last one gone, gives or takes the tool that starts them.
+     if (this.servedSpecialists !== hasSpecialists()) this.seatChanged = true;
++    // The host's switch gives or takes the tool that sends its messages back.
++    if (this.servedPassed !== takesPassed(this.options.passedRequests)) this.seatChanged = true;
+     while (this.seatChanged) {
+       this.seatChanged = false;
+       this.detach();
+diff --git a/src/core/orchestrator/firstmateTools.ts b/src/core/orchestrator/firstmateTools.ts
+index 07fe01a9fed509fc80b9878188a0fffc8f7dc938..b21b261c10ab62af6c96db4d7b25163f9765e3bd 100644
+--- a/src/core/orchestrator/firstmateTools.ts
++++ b/src/core/orchestrator/firstmateTools.ts
+@@ -70,7 +70,13 @@ import {
+ } from "./cancelledOnCard";
+ import { captainWordsIn, heardDirection, OVERRIDE_REFUSED } from "./captainOverrides";
+ import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
+-import { createSendBackTool, SEND_BACK_TOOL, sentBackOf, sentBackRefusalText } from "./passedRequests";
++import {
++  createSendBackTool,
++  SEND_BACK_TOOL,
++  sentBackOf,
++  sentBackRefusalText,
++  takesPassed,
++} from "./passedRequests";
+ import { leadNote } from "./leadStamp";
+ import { ownCardLineWords } from "./cardMutationText";
+ import { escapeCardText } from "./cardText";
+@@ -1174,7 +1180,7 @@ export function buildFirstmateTools(
+         )
+       : []),
+     ...projectReads(),
+-    ...(passed
++    ...(passed && takesPassed(passed)
+       ? [
+           createSendBackTool({
+             passed,
+diff --git a/src/core/orchestrator/passedRequests.test.ts b/src/core/orchestrator/passedRequests.test.ts
+index 6ba9018cddbb2deb0b25dc846feeec86741570c9..dc9e370a950ea7339a76d27e5cfaefa7ec6c7c7f 100644
+--- a/src/core/orchestrator/passedRequests.test.ts
++++ b/src/core/orchestrator/passedRequests.test.ts
+@@ -124,6 +124,34 @@ describe("a message the host brings", () => {
+     expect(await back(f)).toContain("is sent back");
+   });
+ 
++  it("has its way back only while the host serves it, from the next turn on", async () => {
++    const own = host();
++    let isServed = false;
++    own.passed.isServed = () => isServed;
++    const f = setup({ silent: true, passedRequests: own.passed });
++    const newest = () => toolsOf(f.specs.slice(-1)).get("send_back_request");
++    const turn = async (words: string, askId?: string) => {
++      const before = f.session.prompts.length;
++      await f.agent.converse({ text: words, ...(askId === undefined ? {} : { askId }) });
++      await vi.waitFor(() => expect(f.session.prompts.slice(before).join()).toContain(words));
++    };
++    await turn("Look at the build logs.");
++    expect(newest()).toBeUndefined();
++    await finish(f);
++    // The one retry of an answer.
++    await finish(f);
++    const sessions = f.specs.length;
++    isServed = true;
++    await turn(WORDS, ID);
++    expect(f.specs).toHaveLength(sessions + 1);
++    await newest()?.execute("t", { ask_id: ID, reason: "It is another group's." });
++    expect(own.kept).toHaveLength(1);
++    await finish(f, "");
++    isServed = false;
++    await turn("Thanks.");
++    expect(newest()).toBeUndefined();
++  });
++
+   it("is refused for a message of the captain's own, an unknown one, and without a reason", async () => {
+     const own = host({});
+     const { f, kept } = await reading({}, own);
+diff --git a/src/core/orchestrator/passedRequests.ts b/src/core/orchestrator/passedRequests.ts
+index 4dc6ff3eff206b4111ae9186da09215fb910c39a..a1803de805253fcb358105524d2a917945a84a9e 100644
+--- a/src/core/orchestrator/passedRequests.ts
++++ b/src/core/orchestrator/passedRequests.ts
+@@ -11,6 +11,8 @@ import { takenBackRefusalText } from "./takeBack";
+  * back to the host with `send_back_request`, and nothing more is done for it.
+  */
+ export type HostPassedRequests = {
++  /** Whether one may come or go back now; absent, always. While it says no, the first mate has no tool for it. */
++  isServed?(): boolean;
+   /**
+    * `back`: this first mate sent it back. `called-back`: the captain took it from this crew, and the host closes
+    * the work it began. Undefined: the captain wrote it here.
+@@ -20,6 +22,10 @@ export type HostPassedRequests = {
+   sendBack(askId: string, reason: string): void;
+ };
+ 
++/** Whether the first mate is given the tool that sends one back. */
++export const takesPassed = (passed: HostPassedRequests | undefined): boolean =>
++  passed !== undefined && (passed.isServed?.() ?? true);
++
+ export const SEND_BACK_TOOL = "send_back_request";
+ const REASON_MAX = 300;
+ 

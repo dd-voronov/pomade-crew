@@ -24,11 +24,12 @@ import { closedToOthers } from "../closedToOthers.ts";
 import { answererOf } from "../firstMate/answer.ts";
 import { mateDocuments } from "../firstMate/documents.ts";
 import { aboutsOf, knowledgeOf, openWorkOf, workspaceFacts } from "../firstMate/knows.ts";
-import { waitingOn } from "../firstMate/lines.ts";
+import { numberOf, questionsIn, waitingOn } from "../firstMate/lines.ts";
 import { lookedIn } from "../firstMate/looked.ts";
 import { firstMateMethods } from "../firstMate/methods.ts";
 import { workspaceMate } from "../firstMate/mate.ts";
 import { overviewOf } from "../firstMate/overview.ts";
+import { firstMateRow } from "../firstMate/row.ts";
 import { readingOf } from "../firstMate/readingLock.ts";
 import { routerOf } from "../firstMate/router.ts";
 import { mateModels, modelRuns } from "../firstMate/runs.ts";
@@ -44,7 +45,7 @@ import { crewAgent } from "./crewAgent.ts";
 import { enginesOf, STARTED_NEWS } from "./engines.ts";
 import { engineFiles } from "./files.ts";
 import { engineFolders } from "./folders.ts";
-import { awakeSetting, firstMateIsOn, generalSetting } from "./fileSwitch.ts";
+import { awakeSetting, generalSetting } from "./fileSwitch.ts";
 import { groupTexts } from "./groupTexts.ts";
 import { crewInstructions } from "./instructions.ts";
 import { keptWorks } from "./keptWork.ts";
@@ -172,16 +173,16 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     if (channel === STARTED_NEWS) works.started(groupId);
     if (closedTaskNews(engines.running(), groupId, channel, payload)) workChanged();
   }, say });
-  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, files: sentFiles, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, changed: () => firstMate.changed(), say });
+  const screens = crewScreens({ workspace, state, git, host: () => connected, running: engines.running, terminals, endedAt: mates.endedAt, isPassed: (groupId, askId) => mate.passedOf(groupId).state(askId) !== undefined, files: sentFiles, account: { read: agent.account.state, tryAgain: agent.account.tryAgain }, changed: () => firstMate.changed(), say });
   const abouts = aboutsOf({ workspace, documents, say });
   const looked = lookedIn(state, say);
   const mateTexts = mateDocuments(workspace);
-  const settings = mateChoices({ workspace, state: () => connected?.state, say });
+  const settings = mateChoices({ workspace, state: () => connected?.state, turned: () => mate.turned(), say });
   const facts = workspaceFacts({ workspace, documents: mateTexts, instructions: crewInstructions({ workspace, agentFolder: join(workspace, AGENT_FOLDER), say }), readsInstructions: settings.readsInstructions, say });
   const mateRuns = { ask: modelRuns({ folder: join(state, "first-mate-run"), configDir: join(workspace, AGENT_FOLDER), ended: ({ code }, pick) => void (code === 0 && settings.ran(pick)) }), models: mateModels(() => connected?.state) };
   const mate = workspaceMate({
     workspace,
-    isOn: firstMateIsOn({ workspace, say }),
+    isOn: settings.isOn,
     router: routerOf(mateRuns),
     answerer: answererOf({ ...mateRuns, documents: mateTexts, readingOf: (groups) => readingOf(workspace, groups) }),
     groups: listed,
@@ -192,7 +193,16 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     changed: () => firstMate.changed(),
     say,
   });
-  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, kept: mate.kept, say }), mate, files: sentFiles, abouts, documents: mateTexts, choices: settings, looked, say });
+  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, isOn: mate.isOn, kept: mate.kept, say }), mate, files: sentFiles, abouts, documents: mateTexts, choices: settings, looked, settled: () => row.follow(), say });
+  const row = firstMateRow({
+    host: () => connected,
+    now() {
+      if (!mate.isOn()) return { number: 0, questions: [] };
+      const questions = questionsIn(mate.kept.lists());
+      return { number: numberOf(screens.cards(), questions), questions };
+    },
+    say,
+  });
   const written = engineFiles({ workspace, running: engines.running, say });
   const reports = sessionReports({ running: engines.running, say });
   const workChanged = (): void => void connected?.events.publish(WORK_CHANGED, {}).catch((error: unknown) => say(`the change of the kept work was not told: ${String(error)}`));
@@ -215,6 +225,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     followed = true;
     screens.started();
     mate.groupsAre(groupsNow);
+    row.setAgain();
     firstMate.changed();
   };
   const follow = (): void => void followNow().catch((error: unknown) => say(`the groups were not read: ${String(error)}`));
@@ -227,7 +238,10 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
       return Promise.resolve({ letGo: () => engines.freeze(false) });
     },
     now: () => Promise.resolve(() => ownNow(engines.running(), enginesNow().starting)),
-    end: () => void setTimeout(stop, ANSWERED_WITHIN_MS),
+    end() {
+      row.leave();
+      setTimeout(stop, ANSWERED_WITHIN_MS);
+    },
     say,
   });
   const pomade = stayConnected(
@@ -261,11 +275,13 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         await agent.connected(host);
         const sayWhoIsLeft = async (): Promise<void> => leftWords(terminals.left(await host.agentTabs.list())).forEach(sayOnce);
         // Pomade opens the tabs of its last run again after the backend may have connected.
-        await screens.connected(host, () => {
+        await screens.connected(host, (startId) => {
+          row.ready(startId);
           follow();
           ended.ready();
           void sayWhoIsLeft().catch((error: unknown) => say(`the tabs were not read: ${String(error)}`));
         });
+        await row.connected(host);
         await reports.connected(host);
         await browsers.connected(host);
         for (const event of ["project.updated", "project.created", "project.removed", "project.renamed"] as const) await host.events.subscribe(event, follow);
@@ -279,6 +295,7 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
         sessions.connected(undefined);
         files.connected(undefined);
         screens.away();
+        row.away();
         void reports.connected(undefined);
         void browsers.connected(undefined);
       },

@@ -5,7 +5,7 @@
 import { type CSSProperties, type ReactElement, type RefObject, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { withoutCodeMarks } from "../../cards/codeMarks";
-import { WheelIcon } from "../core/icons";
+import { FlagIcon } from "../core/icons";
 import { Menu, type MenuItem } from "../core/Menu";
 import { partsOf } from "./crewState";
 import { type MapItem, type MapUnit, NARROW, placeAll, type Room } from "./mapLayout";
@@ -119,7 +119,7 @@ export function Stage({ crewmates, view, doing, screen, covered, onOpenMate, onO
           </svg>
           <div className={styles.mate} data-as={mate?.as} style={mate && { left: mate.x, top: mate.y }}>
             <button type="button" className={styles.wheel} disabled={!onOpenMate} aria-label="Open the Group Leader’s conversation" title={onOpenMate && "Open the conversation"} onClick={onOpenMate}>
-              <WheelIcon size={mate?.as === "row" ? 24 : 44} />
+              <FlagIcon size={mate?.as === "row" ? 24 : 42} />
             </button>
             <span className={styles.name}>
               <strong>Group Leader</strong>

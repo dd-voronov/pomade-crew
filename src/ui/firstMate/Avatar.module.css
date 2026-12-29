@@ -1,0 +1,143 @@
+.avatar {
+  position: absolute;
+  top: -100px;
+  left: -100px;
+  z-index: 1;
+  width: 200px;
+  height: 200px;
+  pointer-events: none;
+  transition: transform 460ms cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+.avatar[data-form="mini"] {
+  z-index: 3;
+}
+
+.floats {
+  width: 100%;
+  height: 100%;
+  animation: breathes 7s ease-in-out infinite;
+}
+
+.floats svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.glow {
+  position: absolute;
+  inset: -22%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 26%, transparent) 30%, color-mix(in srgb, var(--accent) 10%, transparent) 62%, color-mix(in srgb, var(--accent) 3%, transparent) 84%, transparent);
+  opacity: 0.75;
+  transition: opacity 400ms;
+}
+
+.avatar[data-form="mini"] .glow {
+  opacity: 0.3;
+}
+
+.avatar[data-thinks] .glow {
+  animation: thinks 1.3s ease-in-out infinite alternate;
+}
+
+.ballA {
+  stop-color: color-mix(in srgb, var(--accent) 62%, var(--border-strong));
+}
+
+.ballB {
+  stop-color: color-mix(in srgb, var(--accent) 45%, var(--text));
+}
+
+.ballC {
+  stop-color: color-mix(in srgb, var(--accent) 22%, var(--text));
+}
+
+.ringA {
+  stop-color: var(--accent);
+  stop-opacity: 0.35;
+}
+
+.ringB {
+  stop-color: var(--accent);
+  stop-opacity: 1;
+}
+
+:global(:root[data-theme="dark"]) .ballA {
+  stop-color: color-mix(in srgb, var(--accent) 62%, var(--panel));
+}
+
+:global(:root[data-theme="dark"]) .ballB {
+  stop-color: color-mix(in srgb, var(--accent) 30%, var(--panel));
+}
+
+:global(:root[data-theme="dark"]) .ballC {
+  stop-color: color-mix(in srgb, var(--accent) 9%, var(--panel));
+}
+
+.ring {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.avatar[data-form="mini"] .ring {
+  stroke-width: 8;
+}
+
+.eyes {
+  fill: var(--panel-raised);
+  transition: transform 380ms cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+:global(:root[data-theme="dark"]) .eyes {
+  fill: var(--text);
+}
+
+.lids {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blinks 6.4s infinite;
+}
+
+.avatar[data-form="mini"] .lids {
+  scale: 1.3;
+}
+
+.avatar[data-asleep] {
+  filter: saturate(0.3);
+  opacity: 0.6;
+}
+
+.avatar[data-asleep] .lids {
+  animation: none;
+  transform: scaleY(0.14);
+}
+
+.avatar[data-asleep] .floats {
+  animation: none;
+}
+
+@keyframes breathes {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes blinks {
+  0%, 95.5%, 100% {
+    transform: none;
+  }
+
+  97.5% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes thinks {
+  to {
+    opacity: 0.25;
+  }
+}

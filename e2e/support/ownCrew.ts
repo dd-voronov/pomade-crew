@@ -71,8 +71,8 @@ export type OwnCrew = {
   panel: FrameLocator;
   /** The tab in front, once there is one. */
   tab: FrameLocator;
-  /** The screen of the group's leader, brought to the front. */
-  screen(): Promise<FrameLocator>;
+  /** The screen of the group's leader, brought to the front, at the route if one is given. */
+  screen(route?: string): Promise<FrameLocator>;
   /** A crewmate opens a page in Pomade; with `ask` it stops there and asks the Owner for help. */
   opensPage(task: string, url: string, ask?: { reason: string; after: string }): Promise<BrowserHandle>;
   /** The task is over, and its page with it. */
@@ -85,7 +85,7 @@ export type OwnCrew = {
   news(channel?: string, payload?: unknown): void;
 };
 
-export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine, workspace: string) => void | Promise<void>, browsers: FakeBrowserOptions | false = {}): Promise<void> {
+export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<void>, before: (engine: FakeEngine, workspace: string) => void | Promise<void>, browsers: FakeBrowserOptions | false = {}, isPassed: (groupId: string, askId: string) => boolean = () => false): Promise<void> {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), "crew-own-")));
   const engine = fakeEngine(GROUP, "Side projects");
   await before(engine, tmp);
@@ -112,7 +112,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
   const state = join(tmp, "app-state", manifest.id);
   const mates = ownMates({ state, shelf: { put: () => {}, go: () => {} }, say: () => {} });
   const sentFiles = sessionFiles();
-  const screens = crewScreens({ workspace: tmp, state, files: sentFiles, terminals: terminalsCrew({ workspace: tmp, mates: { groups: () => [], read: () => ({ waiting: [], told: [], answered: {} }) } }), endedAt: mates.endedAt, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
+  const screens = crewScreens({ workspace: tmp, state, files: sentFiles, terminals: terminalsCrew({ workspace: tmp, mates: { groups: () => [], read: () => ({ waiting: [], told: [], answered: {} }) } }), endedAt: mates.endedAt, isPassed, git: gitOf(), host: () => host, running: () => [engine.running], account: { read: () => Promise.resolve(engine.account), tryAgain: () => {} }, say: () => {} });
   const lock = readOnlyLock({ workspace: tmp, engineFolder: join(tmp, engine.running.data), state: join(state, "read-only"), projects: () => projects, git: gitOf(), say: () => {} });
   await lock.refresh();
   /** The choice as `clearing.ts` keeps it, for a branch that has none of these files yet. */
@@ -184,7 +184,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
       page,
       panel: page.frameLocator('[data-testid="panel-frame-crew"]'),
       tab: page.frameLocator('[data-testid^="tab-frame-"]:visible'),
-      screen: async () => (await screenPlace(page, fake)).open(GROUP),
+      screen: async (route) => (await screenPlace(page, fake)).open(GROUP, route),
       async opensPage(task, url, ask) {
         const key = browserKey(GROUP, task);
         await host.browsers.run({ key, op: "navigate", input: { url }, title: engine.tasks[task]?.title ?? task, projectId: "p-shop", saveTo: join(tmp, "Apps/pomade-crew/pages", task) });

@@ -1,9 +1,14 @@
 // A text an agent was given, laid out as the document it is.
 
-import { Fragment, memo, type ReactElement, useMemo } from "react";
+import { createContext, memo, type ReactElement, type ReactNode, useContext, useMemo } from "react";
 
 import { type Block, blocksOf, directionsIn, spansOf } from "./documentBlocks";
 import styles from "./DocumentText.module.css";
+
+/** How the plain words of a text are drawn, for a page that finds something of its own in them. */
+export const PlainWords = createContext<(words: string) => ReactNode>((words) => words);
+
+const Plain = ({ words }: { words: string }): ReactElement => <>{useContext(PlainWords)(words)}</>;
 
 const Words = ({ words }: { words: string }): ReactElement => (
   <>
@@ -22,7 +27,7 @@ const Words = ({ words }: { words: string }): ReactElement => (
             <Words words={span.text} />
           </span>
         );
-      return <Fragment key={at}>{span.text}</Fragment>;
+      return <Plain key={at} words={span.text} />;
     })}
   </>
 );

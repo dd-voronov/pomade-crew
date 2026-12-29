@@ -80,6 +80,13 @@ export const WheelIcon = ({ size = 16 }: { size?: number }): ReactElement => (
   </svg>
 );
 
+/** The sign of a Group Leader: the wheel is the First Mate's alone. */
+export const FlagIcon = ({ size = 16 }: { size?: number }): ReactElement => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={size > 24 ? 1.4 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5.5 21.5v-19M5.5 4l14 5-14 5" />
+  </svg>
+);
+
 /** Solid signs for what is pressed to hold a crewmate, end it or let it go on. */
 const Solid = ({ children }: { children: ReactNode }): ReactElement => (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

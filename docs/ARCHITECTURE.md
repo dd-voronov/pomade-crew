@@ -13,7 +13,7 @@ process and three commands for agents. Each talks to Pomade only through the Hos
 
 | Part | Runs | Does |
 |---|---|---|
-| the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab; shows a Group Leader's screen in the whole area beside the Projects panel (the manifest's `screens`, `first-mate`), opened by Crew's row in each top-level group (`groupRow`) |
+| the UI (`src/ui/`) | in Pomade's frames | lists the project's cards in the side panel; shows one card, with its answer buttons, or the settings in the tab; shows a Group Leader's screen in the whole area beside the Projects panel (the manifest's `screens`, `first-mate`), opened by Crew's row in each top-level group (`groupRow`), and the First Mate's (`workspace`), one for the workspace, opened by its row under Workspace (`workspaceRow`) |
 | the backend (`src/backend/`) | with Pomade, one process | the one writer of the cards folder and the tasks folder, and of what the crew may do in each project; makes a group's document and writes it for the screen; keeps their indexes; serves Crew's API; raises the open cards' notices; takes answers to the agents; raises a put-off card again at its time; keeps a session for each group's leader, gives it its context and the Owner's messages and wakes it for its crew, starts it fresh from a summary and keeps its past conversations; starts crewmates and takes messages to them; takes their reports to the agents that started them, and wakes them; tells the Agents app which sessions are the crew's; writes down what each crewmate's time goes to, and how long the Owner has a card in front of them; carries out Merge, Discard and Done on a crewmate's card, here or through a pull request on GitHub |
 | the command `pomade-crew-card` (`src/command/`) | in an agent's terminal | puts cards up, takes them back, writes under them and reads them, by asking the backend |
 | the command `pomade-crew` (`src/command/`) | in an agent's terminal | starts and stops crewmates, files, changes, links and closes tasks, reads them and sends messages, keeps the standing directions, by asking the backend |
@@ -43,6 +43,8 @@ that a frame hears, is one the manifest's `events` lists.
 | UI | `pomade-crew:session.changed` | read the session again ("The session view") | none |
 | UI | `pomade-crew:directions.changed` | read a group's directions again | none |
 | UI | `pomade-crew:mates.changed` | read the Group Leader's exchange again | none |
+| UI, a screen frame | `pomade-crew:firstMate.changed` | read again what the First Mate's screen shows | none |
+| UI, a screen frame | `screen.open` | from the First Mate's screen to a Group Leader's | none; the First Mate's screen stays and says so |
 | UI, a screen frame | `project.list`, `project.updated` | the projects' icons on the Group Leader's screen; read there alone, and in none of Crew's files or events | `project.read`; without an icon the project's letters |
 | UI | `agentTabs.focus` | "Open in project": a crewmate's tab comes to the front | `tabs.open` |
 | UI, a screen frame | `popups.get`, `open`, `close`, `arrange`, `forget`, `popups.changed` | a card, its terminal, sessions and files on the Group Leader's screen | `tabs.open` |
@@ -85,7 +87,8 @@ that a frame hears, is one the manifest's `events` lists.
 | backend | `agentTabs.interrupt` | Stop cuts a crewmate's turn short before its session ends | `agentTabs.write` |
 | backend | `agentTabs.close` | a crewmate's session ends, for a landing, a settled task or Stop: only in a tab Crew opened, never on a turn; Stop ends what runs in the background too (`endBackgroundWork`) | `agentTabs.write` |
 | backend | `groupRow.setCount` | the cards that wait on the Owner, on the Group Leader's row of their group; a Pomade without the call has no such row | none |
-| backend | `notices.post`, `notices.withdraw` | an open card's notice, by the card's id | none |
+| backend | `workspaceRow.setCount`, `workspaceRow.get`, `workspaceRow.changed` | the number on the First Mate's row under Workspace, and whether the Owner hid it; a Pomade without the calls has no such row | none |
+| backend | `notices.post`, `notices.withdraw` | an open card's notice, by the card's id; the First Mate's question while its row is hidden, by the question's | none |
 | backend | `pomade.ready` | a new run of Pomade has no notices: the open cards are posted again; starts that were cut short are finished or undone, landings go on | none |
 | backend | `host.info` | whether this is a new run of Pomade, which cut off the crewmates at work ([modules/tasks](modules/tasks.md), "Pause, Continue and a restart") | none |
 | backend | `agentTab.exited` | how a crewmate's session ended: by an error, by hand, or as Pomade quit | none |
@@ -104,7 +107,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 |---|---|
 | `app/` | the app's static files: `manifest.json`, the icon, the skill for ordinary agents (`skills/pomade-crew-cards/`, generated: "The pages" below) |
 | `src/app.ts` | Crew's name and version, read from the manifest |
-| `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows (`App.tsx` picks by surface); `cards/`: the list and the card, with the body's frame in `cards/body/` and the comments on its parts in `cards/notes/`; `mate/`: a Group Leader's screen; `core/`: the shared elements and hooks |
+| `src/ui/` | `panel/`, `tab/` and `settings/`: what each frame shows (`App.tsx` picks by surface, and of the two screens by `welcome.screen`); `cards/`: the list and the card, with the body's frame in `cards/body/` and the comments on its parts in `cards/notes/`; `mate/`: a Group Leader's screen; `firstMate/`: the First Mate's; `core/`: the shared elements and hooks |
 | `src/clock.ts` | the forms of a time of day, 12 or 24 hours, for the backend and the UI ("Times of day") |
 | `src/cards/` | what the backend, the command and the UI share about cards: the API's types, a card's route, the words for an answer's delivery, the card call and the check of its shape, the buttons the app adds to a card (`answerButtons.ts`), the lines Crew writes on a merge card (`heldMerge.ts`, `pullRequestLine.ts`), when a put-off card comes back (`putOff.ts`), a card's times from the facts kept of it (`times.ts`), the names of files in its prose and the text with the found ones as links (`fileNames.ts`, over the tags of its html from `htmlTags.ts`), what an agent is told of paths no file has (`notThereText.ts`), the Owner's notes on a card's parts (`notes.ts`), and the texts an answer and a comment reach their agent in (`answerText.ts`, `commentText.ts`, Node only, since the ported wakes read Node's modules when they load) |
 | `src/tasks/` | what the backend and the commands share about tasks: the record and its file, the API's types, the start call and a crewmate's calls, the levels of difficulty with their models (`models.ts`), what the Agents app answers (`projectRoster.ts`), which report is told to whom (`reportSort.ts`), a task's times from its history and its cards' reviews (`times.ts`), the words for times (`timeWords.ts`), what the screen reads of a task (`onScreen.ts`, held to the API's types by its test), and the texts a crewmate reads and an agent is answered or told (Node only) |
@@ -126,7 +129,7 @@ commands run on Pomade's runtime (Node 24), each bundled into one file.
 | `src/engine/` | all that Crew knows of the engine: what it is started with and may be asked (`contract.ts`), what of it Crew's agents aren't offered (`leftOut.ts`), and the API's types (`api.ts`, `runbooks.ts`, `limits.ts`; `sessionApi.ts` and `insideApi.ts` for the session view; `toolWords.ts`, what each tool is for) |
 | `src/backend/engine/` | the setting `sessions` (`sessions.ts`), the engines of the groups (`engines.ts`), their agents' sessions for the session view (`sessionView.ts`, `sessionLines.ts`, `sessionFiles.ts`, `inside.ts`; "The session view" below), the standing directions an engine is given (`directions.ts`, `directionNames.ts`), what waits after a restart (`restartHolds.ts`), how their work lands (`landing.ts`), what merges without the Owner (`mergeRules.ts`, `mergeAlone.ts`), what they are told of a project's folder (`folders.ts`), their lists of projects (`projects.ts`) and the new ones their Group Leaders ask for (`newProjects.ts`), the crew's own agent with its account, instructions and models (`crewAgent.ts`), the runbooks' switches and texts (`runbooks.ts`, `runbookText.ts`), what Crew's screens get from the engines (`screens.ts`; "The screens over the engine"), the files of their cards and tasks (`files.ts`; "Cards and tasks as files"), their sessions for the Agents app (`sessionReports.ts`), and the backend that runs them (`own.ts`) |
 | `scripts/first-mate/` | made-up messages for the First Mate with the group each part belongs to (`messages.ts`), and the run of its prompt on them (`measure.ts`); questions to it in a made-up workspace with closed folders (`ask.ts`). Both by hand and on the real model |
-| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a Group Leader's screen over a scripted Crew (`support/mateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
+| `e2e/` | the specs, the harness that hosts Crew's tab in the kit's fake host (`harness/`), and Crew's built backend and commands as processes against it (`support/crew.ts`), also with its real frames in the kit's window (`support/window.ts`), and a Group Leader's screen and the First Mate's over a scripted Crew (`support/mateStage.ts`, `support/firstMateStage.ts`), in a stand-in for Pomade's full-screen place and its popups, which the kit's window does not draw (`support/screenPlace.ts`, `support/popupLayer.ts`); the stand-ins for `pomade-git` (`support/pomade-git.mjs`), for the Agents app (`support/agentsApp.ts`) and for GitHub's `gh` over repositories on the disk (`support/gh.mjs`, set up by `support/github.ts`) |
 | `src/process/` | the ported process: Infinitary's agent-facing text, held unchanged but for Crew's names ("Ported process" below) |
 | `upstream/infinitary/` | the verbatim copy of every ported Infinitary file, with the pinned commit and Infinitary's MIT notice |
 | `src/process/runbooks/` | Crew's own code for the ported runbooks (not ported): the catalog of Infinitary's 18 with each one's state, and the reading of a `runbook.json` |
@@ -165,7 +168,7 @@ The engine is Infinitary's core, which runs agents in sessions of its own instea
 
 Four more keys are the Owner's limits ("The Owner's limits" below): `crewmates`, `taskCostLimit`, `leadCostLimit` and `summaryPoint`.
 `firstMate` says whether the workspace's First Mate takes messages ("The workspace's First Mate" below): `false` without it, and with a value or a
-file that can't be read, which the log says once. It is read once when the backend starts.
+file that can't be read, which the log says once. The First Mate's own settings turn it at once; a change by hand counts from the next start.
 `firstMateInstructions` says whether it reads the workspace's `CLAUDE.md`: `false` by the same rule. It is read before each of its runs.
 `generalInstructions` says whether the crew in its own sessions reads the workspace's instructions ("Instructions" below): `true`
 without it, and with a value or a file that can't be read, which the log says once. It is read each time an agent is given instructions.
@@ -439,14 +442,28 @@ it, however many tasks there are.
   each. A group without one has the lines under "What this group is for" of its `GROUP.md`. A file that can't be read is left as it is.
 - **Two documents** lie beside them, `WORKSPACE.md` on the workspace and its folders and `CAPTAIN.md` on the Owner (`firstMate.document`,
   `firstMate.writeDocument`). They are written over the version that was read alone, as `GROUP.md` is. Crew makes neither by itself.
-- **The settings** (`firstMate.settings`, `firstMate.setSettings`): its model, `workspaceMateModel` in Crew's state in Pomade, and
-  `firstMateInstructions` above. The answer names the model of the last run too. No page shows them.
+- **The settings** (`firstMate.settings`, `firstMate.setSettings`): the switch `firstMate`, its model, `workspaceMateModel` in Crew's state in Pomade, and
+  `firstMateInstructions` above. The answer names the model of the last run too. Its own screen shows them, and no page of the settings.
+- **Its row** under Workspace in Pomade (the manifest's `workspaceRow`, `row.ts`) has that number, set when it is another, on each connection
+  and with the group rows. While the Owner has the row hidden, or Pomade has none, each question it asks is a notice that opens its screen. The notice
+  goes with the answer, once the row is shown and when the First Mate is switched off.
+- **Its screen** (`src/ui/firstMate/`) reads `firstMate.read` again at each `firstMate.changed`, and the request or conversation that is open beside it.
+  - It tells `firstMate.looked` when it comes in front, after that read, and when it leaves: `lookedAt` is the look before. Each look publishes
+    a change, so none is told on a change.
+  - A message leaves the field at once, one after the other with its files. A refused one comes back before what was written meanwhile. The screen
+    follows the ids of what the Owner sent or answered; each request that came of them has a receipt, at most three.
+  - Of what is open only the panels are kept, `firstMatePanels` in Crew's state in Pomade. Drafts and documents that are being changed live as long as the frame.
+- **The way to a group.** Its screen opens a Group Leader's with a route (`src/ui/mate/arrival.ts`): `card/<cardId>` opens that card, `from-first-mate`
+  none, each with an end of its own, since Pomade tells a frame only of a route that is another than the last. A card that waits no more leaves
+  the screen as it is, which says so. A line of the leader's that the First Mate brought has `via` in `mates.read`.
 - `firstMate.changed` carries nothing and says that any of this may be another, once for a burst.
 
 **From a message to a group.** `mate.ts` joins the parts below with the groups' engines. The switch is `firstMate` in
-`Apps/pomade-crew/settings.json`, read once when the backend starts, and off without it; no page of the settings shows it. Off, `firstMate.send` is refused,
-no model runs, `firstMate.read` says `on: false`, and the leaders have no tool and no text of it. A group that still has an open request
-from before has both until it ends; the tool goes at the next start.
+`Apps/pomade-crew/settings.json`, off without it. It is read when the backend starts, and `firstMate.setSettings` writes it and turns it at once; a
+change by hand counts from the next start. Off, `firstMate.send` is refused, no new model run starts and one under way ends, `firstMate.read` says
+`on: false` and has all that is kept, its number is 0, and the leaders have no tool and no text of it. A group that still has an open request keeps both
+until it ends. What waits to be sorted goes on once it is on again. The engine asks before each turn of a leader whether the tool belongs to it, and
+begins its process anew on the same session when that has changed (patch `H138`).
 
 - `segments.ts` cuts the message into numbered pieces: at lines, sentences and the pauses inside one. A block of code or a quoted one is one piece.
 - `router.ts` has a model fill in a form: which pieces make a request, and which groups it could be for. The model has no tools and writes no

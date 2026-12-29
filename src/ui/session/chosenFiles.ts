@@ -1,14 +1,17 @@
-// The files chosen for a session's box: what cannot go is refused at once, and the rest goes to Crew's backend in parts,
+// The files chosen for a session's box or the First Mate's: what cannot go is refused at once, and the rest goes to Crew's backend in parts,
 // since a connection carries no message as large as a file may be.
 
 import type { HostClient } from "pomade-kit/sdk";
 
-import { FILE_BYTES, FILE_PART_BYTES, type SessionFile, type SessionKey } from "../../engine/sessionApi";
+import { FILE_BYTES, FILE_PART_BYTES, type SessionFile, type SessionFilePartRequest, type SessionKey } from "../../engine/sessionApi";
 import { pictureAt } from "./parts";
 import { sendPart } from "./sessionCalls";
 
 /** `src`: it is a picture that can be shown. */
 export type Chosen = { id: string; name: string; file: File; src?: string };
+
+/** `at`: where in the file it begins. */
+export type FilePart = Omit<SessionFilePartRequest, keyof SessionKey>;
 
 const NAME_LONG = 120;
 const MB = 1024 * 1024;
@@ -66,9 +69,12 @@ const base64 = (part: Blob): Promise<string> =>
     reader.readAsDataURL(part);
   });
 
-/** Hands the files over, one part after the other. Rejects when one cannot be read or was not taken. */
-export async function handOver(host: HostClient, key: SessionKey, chosen: readonly Chosen[]): Promise<SessionFile[]> {
+/** Hands the files over by `send`, one part after the other. Rejects when one cannot be read or was not taken. */
+export async function handOverBy(send: (part: FilePart) => Promise<unknown>, chosen: readonly Chosen[]): Promise<SessionFile[]> {
   for (const { id, file } of chosen)
-    for (let at = 0; at < file.size; at += FILE_PART_BYTES) await sendPart(host, key, { id, at, data: await base64(file.slice(at, at + FILE_PART_BYTES)) });
+    for (let at = 0; at < file.size; at += FILE_PART_BYTES) await send({ id, at, data: await base64(file.slice(at, at + FILE_PART_BYTES)) });
   return chosen.map(({ id, name }) => ({ id, name }));
 }
+
+/** The same, to a session. */
+export const handOver = (host: HostClient, key: SessionKey, chosen: readonly Chosen[]): Promise<SessionFile[]> => handOverBy((part) => sendPart(host, key, part), chosen);

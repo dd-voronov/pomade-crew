@@ -97,7 +97,7 @@ test("a workspace in which Crew was never used starts on Crew's own sessions, an
         expect(readFileSync(settingsOf(crew), "utf8")).toBe('{\n  "sessions": "own"\n}\n');
         // The First Mate above the groups tells how they stand, and takes no messages. No engine's code is there to start.
         await expect.poll(() => crew.fake.callApi("firstMate.read", null, AS_CREW)).toMatchObject({ on: false, number: 0, sorting: [], requests: [], conversations: [], groups: [{ id: "g-side", engine: "failed", cards: [], working: [], finished: [] }] });
-        expect(await crew.fake.callApi("firstMate.settings", null, AS_CREW)).toEqual({ model: { model: "haiku", effort: "low" }, ran: null, instructions: false });
+        expect(await crew.fake.callApi("firstMate.settings", null, AS_CREW)).toEqual({ on: false, model: { model: "haiku", effort: "low" }, ran: null, instructions: false });
         expect(await crew.fake.callApi("firstMate.document", { name: "CAPTAIN.md" }, AS_CREW)).toEqual({ status: "ok", path: "Apps/pomade-crew/first-mate/CAPTAIN.md", text: null, version: null });
         await crew.stopBackend();
         await crew.startBackend();

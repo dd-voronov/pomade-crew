@@ -70,7 +70,13 @@ import {
 } from "./cancelledOnCard";
 import { captainWordsIn, heardDirection, OVERRIDE_REFUSED } from "./captainOverrides";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
-import { createSendBackTool, SEND_BACK_TOOL, sentBackOf, sentBackRefusalText } from "./passedRequests";
+import {
+  createSendBackTool,
+  SEND_BACK_TOOL,
+  sentBackOf,
+  sentBackRefusalText,
+  takesPassed,
+} from "./passedRequests";
 import { leadNote } from "./leadStamp";
 import { ownCardLineWords } from "./cardMutationText";
 import { escapeCardText } from "./cardText";
@@ -1174,7 +1180,7 @@ export function buildFirstmateTools(
         )
       : []),
     ...projectReads(),
-    ...(passed
+    ...(passed && takesPassed(passed)
       ? [
           createSendBackTool({
             passed,

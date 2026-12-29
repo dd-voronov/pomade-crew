@@ -1,0 +1,58 @@
+.words {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  z-index: var(--z-toast);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% - 24px);
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: told 2400ms ease both;
+}
+
+.words svg {
+  flex: none;
+}
+
+.words i {
+  font-style: normal;
+  opacity: 0.6;
+}
+
+.words b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+}
+
+@keyframes told {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  8%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .words {
+    animation: none;
+  }
+}

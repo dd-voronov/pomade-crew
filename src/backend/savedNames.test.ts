@@ -47,7 +47,7 @@ it("runs on the model that `firstMateModel` names", () => {
 
 it("has the screen that was open, and is the same member to the Agents app", () => {
   expect(manifest.screens["first-mate"]).toEqual({ title: "Group Leader" });
-  expect(manifest.groupRow).toEqual({ title: "Group Leader", screen: "first-mate" });
+  expect(manifest.groupRow).toEqual({ title: "Group Leader", icon: "flag.svg", screen: "first-mate" });
   expect(mateScreen("g-study")).toEqual({ screen: { screen: "first-mate", key: "g-study" } });
   expect([groupLeaderOf("g-study"), GROUP_LEADER.id]).toEqual(["first-mate:g-study", "first-mate"]);
 });

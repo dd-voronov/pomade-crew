@@ -55,11 +55,11 @@ export function MateBox({ mate, onSend, onCancel }: MateBoxProps): ReactElement 
   return (
     <div className={styles.say}>
       {more > 0 && <p className={styles.more}>{more} more queued</p>}
-      {mate.exchange.slice(-LINES).map(({ who, text: said, waits, queued, cancel: id }, at) => (
+      {mate.exchange.slice(-LINES).map(({ who, via, text: said, waits, queued, cancel: id }, at) => (
         <div key={id ?? at}>
           <div className={styles.row}>
             <p className={styles.line} title={withoutCodeMarks(said)}>
-              <b>{WHO[who]}</b>
+              <b>{via ? "you, via First Mate" : WHO[who]}</b>
               <CodeText>{said}</CodeText>
             </p>
             {queued && (

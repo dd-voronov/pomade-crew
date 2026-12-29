@@ -1,6 +1,7 @@
 // The switches of the crew in its own sessions that stand in the workspace's `Apps/pomade-crew/settings.json`, on when
 // it says nothing. Each is read whenever it is asked for, so a change needs no restart, by a page or by hand. The First Mate's two
-// are off when the file says nothing, and whether it takes messages is read once, when the backend starts.
+// are off when the file says nothing. Whether it takes messages is read when the backend starts and turned in its own settings
+// (`firstMate/settings.ts`), so a change by hand holds from the next start on.
 
 import type { JsonValue } from "pomade-kit/protocol";
 import { HostError } from "pomade-kit/sdk";
@@ -66,8 +67,9 @@ export const generalSetting = (given: Given): SwitchSetting => switchSetting({ .
 /** Whether the Mac is kept awake while the crew works. */
 export const awakeSetting = (given: Given): SwitchSetting => switchSetting({ ...given, key: "keepAwake", methods: KEEP_AWAKE, meaning: "the Mac is kept awake while the crew works" });
 
-/** Whether the workspace's First Mate takes messages. No page turns it. */
-export const firstMateIsOn = ({ workspace, say }: Pick<Given, "workspace" | "say">): boolean => reader({ workspace, say, key: "firstMate", meaning: "the First Mate takes no messages", startsAs: false })();
+/** Whether the workspace's First Mate takes messages. */
+export const FIRST_MATE_ON = "firstMate";
+export const firstMateIsOn = ({ workspace, say }: Pick<Given, "workspace" | "say">): boolean => reader({ workspace, say, key: FIRST_MATE_ON, meaning: "the First Mate takes no messages", startsAs: false })();
 
 /** Whether the workspace's First Mate reads the workspace's instructions. Its own settings write it (`firstMate/settings.ts`). */
 export const FIRST_MATE_INSTRUCTIONS = "firstMateInstructions";

@@ -24,9 +24,10 @@ export type MateSendRequest = MateRequest & { text: string };
 
 /**
  * `waits`: why the message has not reached the Group Leader, a sentence for the Owner. `queued`: the Group Leader has not heard
- * it yet and will by itself; until then it can be cancelled by the id `cancel` (`sessions.cancel`).
+ * it yet and will by itself; until then it can be cancelled by the id `cancel` (`sessions.cancel`). `via`: the Owner wrote it to
+ * the First Mate, which brought it here.
  */
-export type MateLine = { who: "you" | "mate"; text: string; waits?: string; queued?: true; cancel?: string };
+export type MateLine = { who: "you" | "mate"; text: string; waits?: string; queued?: true; cancel?: string; via?: "first-mate" };
 export type MateAnswer = {
   /** In a few words. */
   doing: string;

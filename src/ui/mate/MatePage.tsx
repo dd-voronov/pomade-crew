@@ -3,10 +3,10 @@
 
 import type { PopupItem } from "pomade-kit/protocol";
 import type { ErrorCode, HostClient } from "pomade-kit/sdk";
-import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { withoutCodeMarks } from "../../cards/codeMarks";
-import { groupScope } from "../../cards/ofCrew";
+import { groupScope, isOfCrew, isWaiting } from "../../cards/ofCrew";
 import { MATE_LANE } from "../../engine/sessionApi";
 import { plural } from "../session/heldLines";
 import { CardList, type ListedCard } from "../cards/CardList";
@@ -21,8 +21,10 @@ import { openSessionTab, sessionOpener } from "../session/openSession";
 import { cancelLine } from "../session/sessionCalls";
 import { SessionPopups } from "../session/SessionPopups";
 import { CardPage } from "../tab/CardPage";
+import type { Arrival } from "./arrival";
+import { Arrived, useArrival } from "./Arrived";
 import { isBusy } from "./crewState";
-import { continueAll, continueCrewmate, readTask, startFresh, tellMate } from "./crewCalls";
+import { continueAll, continueCrewmate, listGroupCards, readTask, startFresh, tellMate } from "./crewCalls";
 import { CutOff, cutOffWords, waitingWords } from "./CutOff";
 import { useDirections } from "./directionCalls";
 import { DirectionsButton, DirectionsCard } from "./DirectionsCard";
@@ -52,6 +54,7 @@ const DIRECTIONS_WIDTH = 560;
 const PAST_WIDTH = 560;
 const TOLD_MS = 2600;
 
+const CARD_GONE = "This card does not wait for you any more.";
 const NO_TAB = "Its session is not open in any tab.";
 
 const mainOf = ({ cardId }: MateCard): MainItem => ({ kind: "card", cardId });
@@ -61,11 +64,12 @@ export function MatePage({ host, groupId }: { host: HostClient; groupId: string 
   const { loaded, reload } = useCrew(host, groupId);
   const icons = useProjectIcons(host);
   const view = useMapView();
+  const arrival = useArrival(host);
   if (loaded.status === "loading") return null;
   if (loaded.status === "ready" && loaded.value !== "missing") {
     return (
       <ProjectIcons value={icons}>
-        <Screen host={host} groupId={groupId} crew={loaded.value} view={view} reload={reload} />
+        <Screen host={host} groupId={groupId} crew={loaded.value} view={view} arrival={arrival} reload={reload} />
       </ProjectIcons>
     );
   }
@@ -82,7 +86,7 @@ export function MatePage({ host, groupId }: { host: HostClient; groupId: string 
   );
 }
 
-function Screen({ host, groupId, crew, view, reload }: { host: HostClient; groupId: string; crew: Crew; view: MapView; reload: () => void }): ReactElement {
+function Screen({ host, groupId, crew, view, arrival, reload }: { host: HostClient; groupId: string; crew: Crew; view: MapView; arrival: Arrival | undefined; reload: () => void }): ReactElement {
   const area = useRef<HTMLDivElement>(null);
   const { state: popups, card: cardAt, now: popupsNow, ask } = usePopups(host, area);
   /** Whether "Waiting on you" is shown, and in it the cards that were answered. */
@@ -117,6 +121,17 @@ function Screen({ host, groupId, crew, view, reload }: { host: HostClient; group
     setConfirming(undefined);
     void ask((to) => to.open({ main: popupOf(item) })).then((refused) => refused && tell(refused === "not-found" ? NO_TAB : "Pomade could not open it."));
   }, [ask, tell]);
+  // The card it came for may be newer than the list here, or answered since.
+  const arrive = useEffectEvent(async ({ cardId }: Arrival): Promise<void> => {
+    if (cardId === undefined) return;
+    const { cards } = await listGroupCards(host, groupId).catch(() => ({ cards: crew.waiting }));
+    if (!cards.some((card) => card.cardId === cardId && isOfCrew(card) && isWaiting(card))) return tell(CARD_GONE);
+    if (!waiting.some((card) => card.cardId === cardId)) reload();
+    open({ kind: "card", cardId });
+  });
+  useEffect(() => {
+    if (arrival) void arrive(arrival);
+  }, [arrival]);
   /** Back to the lead's popup, while the one of its crew that was opened from it is in front. */
   const backTo = main?.kind === "task" && cameFrom?.taskId === main.taskId ? cameFrom.lead : undefined;
   const clearAll = () => {
@@ -319,7 +334,8 @@ function Screen({ host, groupId, crew, view, reload }: { host: HostClient; group
   const cutOff = (isOwn ? waitingWords : cutOffWords)(crewmates.filter(({ state }) => state === "cut-off").length, crew.mate.cutOff === true);
   const { doing, tabId: mateTab } = crew.mate;
   return (
-    <div ref={screen} className={styles.screen}>
+    <div ref={screen} className={styles.screen} data-arrives={arrival && ""}>
+      {arrival && <Arrived group={crew.name} />}
       <header className={styles.top}>
         <h1>{crew.name}</h1>
         <span className={styles.sum}>{crewmates.length === 0 ? "no crewmates" : `${working} working · ${crewmates.length} in the crew`}</span>

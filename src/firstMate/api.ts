@@ -61,13 +61,13 @@ export const MATE_DOCUMENTS = ["WORKSPACE.md", "CAPTAIN.md"] as const;
 export type MateDocument = (typeof MATE_DOCUMENTS)[number];
 
 export type FirstMateAnswer = {
-  /** Whether it takes messages. */
+  /** Whether it takes messages. While it does not, all that is there is still told. */
   on: boolean;
   /** What keeps every session from its work, in a few words. */
   hindrance?: string;
   /** What of its own files could not be read, a sentence. */
   problem?: string;
-  /** The number on its line: the groups that need the Owner, and one for each question of its own. */
+  /** The number on its line: the groups that need the Owner, and one for each question of its own; 0 while it is off. */
   number: number;
   /** In Pomade's order. */
   groups: GroupLine[];
@@ -215,14 +215,16 @@ export type WriteMateDocumentRequest = { name: MateDocument; text: string; versi
 export type MateDocumentAnswer = { status: "ok" | "changed"; path: string; text: string | null; version: string | null };
 
 export type MateSettings = {
+  /** Whether it takes messages; what it took before goes on to its end without it. */
+  on: boolean;
   model: ModelPick;
   /** What its last run since the start of Crew was made with: another model when the account does not have the chosen one, or used it up. */
   ran: ModelPick | null;
   /** Whether it reads the workspace's `CLAUDE.md` with what that imports. */
   instructions: boolean;
 };
-/** `model`: null is the one it starts with. */
-export type SetMateSettingsRequest = { model?: ModelPick | null; instructions?: boolean };
+/** All of it holds at once. `model`: null is the one it starts with. */
+export type SetMateSettingsRequest = { on?: boolean; model?: ModelPick | null; instructions?: boolean };
 export type SetMateSettingsAnswer = { status: "ok"; settings: MateSettings } | { status: "refused"; reason: string };
 
 /** `files`: handed over before with `firstMate.filePart`; with some, `text` may be blank. */

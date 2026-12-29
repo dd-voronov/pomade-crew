@@ -86,7 +86,7 @@ export type EnginesOptions = {
   /** Pomade's present run (`runsOf`), known before the first group is. */
   pomadeRun: () => string;
   /** The requests the workspace's First Mate brings a group; undefined: none can come. */
-  passedOf?: (groupId: string) => EnginePassedRequests | undefined;
+  passedOf?: (groupId: string) => EnginePassedRequests;
   /** What Crew does itself on a press on a group's cards. */
   cardsOf?: (groupId: string) => EngineCardChoices;
   /** A list of standing directions may have changed. */

@@ -12,7 +12,7 @@ import type { RunningGroup } from "../engine/engines.ts";
 import { goingOn } from "../engine/leadShapes.ts";
 import type { EngineTask } from "../engine/taskShapes.ts";
 import type { Abouts } from "./knows.ts";
-import type { Lists } from "./lines.ts";
+import { type Lists, numberOf, questionsIn } from "./lines.ts";
 import type { Looked } from "./looked.ts";
 
 export type OverviewOptions = {
@@ -26,15 +26,17 @@ export type OverviewOptions = {
   hindrance: () => string | undefined;
   abouts: Pick<Abouts, "group" | "project">;
   looked: Looked;
-  /** Requests and conversations, once the First Mate takes messages. */
-  kept?: { lists: () => Lists; problem: () => string | undefined } | undefined;
+  /** Whether the First Mate takes messages. */
+  isOn: () => boolean;
+  /** Requests and conversations. */
+  kept: { lists: () => Lists; problem: () => string | undefined };
   say: (words: string) => void;
   now?: () => number;
 };
 
 type Work = Pick<GroupLine, "working" | "finished" | "leader">;
 
-export function overviewOf({ list, states, running, cards, hindrance, abouts, looked, kept, say, now = Date.now }: OverviewOptions): () => Promise<FirstMateAnswer> {
+export function overviewOf({ list, states, running, cards, hindrance, abouts, looked, isOn, kept, say, now = Date.now }: OverviewOptions): () => Promise<FirstMateAnswer> {
   const workOf = async ({ group, engine, projectOf, waiting }: RunningGroup): Promise<Work> => {
     const { tasks: board } = (await engine.ask("inf:tasks:board", [])) as { tasks: EngineTask[] };
     const facts = engine.crew();
@@ -86,13 +88,14 @@ export function overviewOf({ list, states, running, cards, hindrance, abouts, lo
         ...works.get(id),
       };
     });
-    const lists = kept?.lists() ?? { sorting: [], requests: [], conversations: [] };
-    const [hinders, problem] = [hindrance(), kept?.problem()];
+    const lists = kept.lists();
+    const [hinders, problem] = [hindrance(), kept.problem()];
+    const on = isOn();
     return {
-      on: kept !== undefined,
+      on,
       ...(hinders === undefined ? {} : { hindrance: hinders }),
       ...(problem === undefined ? {} : { problem }),
-      number: groups.filter((group) => group.cards.length > 0).length + lists.requests.filter(({ asks }) => asks).length + lists.sorting.filter(({ stage }) => stage === "asks").length,
+      number: on ? numberOf(cards(), questionsIn(lists)) : 0,
       groups,
       ...lists,
       lookedAt: looked.own(),

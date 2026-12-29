@@ -1,5 +1,6 @@
 // The workspace's First Mate as a whole: its record, its desk, and the ways between it and the groups' engines. While it
-// is switched off it takes no message and asks no model, but what it took before goes on to its end.
+// is switched off it takes no message and begins no run of a model. A run that goes on ends, what groups have goes on to its
+// end and can be called back, and all that waits is there when it is on again.
 
 import { relative } from "node:path";
 
@@ -24,7 +25,7 @@ const GOES_ON: readonly string[] = [STARTED_NEWS, HOLDS_NEWS, FAILED_NEWS];
 
 export type WorkspaceMateOptions = DeliveryOptions & {
   workspace: string;
-  isOn: boolean;
+  isOn: () => boolean;
   router: Router;
   answerer: Answerer;
   groups: () => Promise<GroupList>;
@@ -35,12 +36,14 @@ export type WorkspaceMateOptions = DeliveryOptions & {
 };
 
 export type WorkspaceMate = Pick<Desk, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "look" | "groupsAre" | "stop"> & {
-  isOn: boolean;
-  /** What it keeps, for the screens; undefined while it is off. */
-  kept: (Lines & { problem: () => string | undefined; /** A file of the Owner's, with its bytes when it is a picture. */ file: (id: string) => FileAnswer }) | undefined;
+  isOn: () => boolean;
+  /** It was switched on or off. */
+  turned: () => void;
+  /** What it keeps, for the screens. */
+  kept: Lines & { problem: () => string | undefined; /** A file of the Owner's, with its bytes when it is a picture. */ file: (id: string) => FileAnswer };
   hindrance: () => string | undefined;
-  /** For a group's engine as it starts; undefined when no request can come to it. */
-  passedOf: (groupId: string) => EnginePassedRequests | undefined;
+  /** For a group's engine as it starts. */
+  passedOf: (groupId: string) => EnginePassedRequests;
   /** The messages a group's leader is told came this way: those it has not taken up yet. */
   openIn: (groupId: string) => string[];
   /** What those messages mention, and the conversations they were written in, for the leader to know; "" without any. */
@@ -52,8 +55,13 @@ export type WorkspaceMate = Pick<Desk, "send" | "pick" | "callBack" | "switchTo"
 export function workspaceMate({ workspace, isOn, router, answerer, groups, knows, waiting, states, engineOf, changed, say }: WorkspaceMateOptions): WorkspaceMate {
   const record = requestsIn({ workspace, changed, say });
   const none = (): Promise<{ ok: false; why: string }> => Promise.resolve({ ok: false, why: OFF });
-  const off: Router & Answerer = { sort: none, again: none, answer: none };
-  const desk = deskOf({ record, router: isOn ? router : off, answerer: isOn ? answerer : off, delivery: deliveryTo({ states, engineOf }), groups, knows, waiting, changed, say });
+  /** What begins runs, while it is on. */
+  const asked: Router & Answerer = {
+    sort: (...given) => (isOn() ? router.sort(...given) : none()),
+    again: (...given) => (isOn() ? router.again(...given) : none()),
+    answer: (...given) => (isOn() ? answerer.answer(...given) : none()),
+  };
+  const desk = deskOf({ record, router: asked, answerer: asked, delivery: deliveryTo({ states, engineOf }), groups, knows, waiting, changed, say });
   const legsIn = (groupId: string): Leg[] => record.requests().flatMap(({ legs }) => legs.filter(({ group }) => group === groupId));
   const isCalledBack = ({ state }: Leg): boolean => state === "calling-back" || state === "called-back";
   const isOpen = ({ state }: Leg): boolean => state === "sending" || state === "there";
@@ -75,7 +83,8 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
   };
   const isOff: { status: "refused"; reason: string } = { status: "refused", reason: OFF };
 
-  const passed = (groupId: string): EnginePassedRequests => ({
+  const passedOf = (groupId: string): EnginePassedRequests => ({
+    isServed: () => isOn() || legsIn(groupId).some((leg) => isOpen(leg) || leg.state === "calling-back"),
     state(id) {
       const leg = legsIn(groupId).find(({ askId }) => askId === id);
       if (leg?.state === "back") return "back";
@@ -88,16 +97,23 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
   return {
     ...desk,
     isOn,
-    send: (...given) => (isOn ? desk.send(...given) : isOff),
-    pick: (...given) => (isOn ? desk.pick(...given) : Promise.resolve(isOff)),
-    callBack: (...given) => (isOn ? desk.callBack(...given) : Promise.resolve(isOff)),
-    switchTo: (...given) => (isOn ? desk.switchTo(...given) : Promise.resolve(isOff)),
-    draft: (...given) => (isOn ? desk.draft(...given) : isOff),
-    sendDraft: (...given) => (isOn ? desk.sendDraft(...given) : isOff),
-    dropDraft: (...given) => (isOn ? desk.dropDraft(...given) : isOff),
-    kept: isOn ? { ...desk.lines, problem: record.problem, file } : undefined,
-    hindrance: () => (isOn ? desk.hindrance() : undefined),
-    passedOf: (groupId) => (isOn || legsIn(groupId).some((leg) => isOpen(leg) || leg.state === "calling-back") ? passed(groupId) : undefined),
+    send: (...given) => (isOn() ? desk.send(...given) : isOff),
+    pick: (...given) => (isOn() ? desk.pick(...given) : Promise.resolve(isOff)),
+    switchTo: (...given) => (isOn() ? desk.switchTo(...given) : Promise.resolve(isOff)),
+    draft: (...given) => (isOn() ? desk.draft(...given) : isOff),
+    sendDraft: (...given) => (isOn() ? desk.sendDraft(...given) : isOff),
+    dropDraft: (...given) => (isOn() ? desk.dropDraft(...given) : isOff),
+    turned() {
+      desk.look();
+      changed();
+    },
+    kept: { ...desk.lines, problem: record.problem, file },
+    hindrance() {
+      const why = desk.hindrance();
+      // Right after it was switched on, the last look still says that it is off.
+      return isOn() && why !== OFF ? why : undefined;
+    },
+    passedOf,
     openIn,
     besideIn: (groupId) => openIn(groupId).map(beside).filter((text) => text !== "").join("\n\n"),
     heard(groupId, channel) {

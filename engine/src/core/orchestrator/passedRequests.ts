@@ -11,6 +11,8 @@ import { takenBackRefusalText } from "./takeBack";
  * back to the host with `send_back_request`, and nothing more is done for it.
  */
 export type HostPassedRequests = {
+  /** Whether one may come or go back now; absent, always. While it says no, the first mate has no tool for it. */
+  isServed?(): boolean;
   /**
    * `back`: this first mate sent it back. `called-back`: the captain took it from this crew, and the host closes
    * the work it began. Undefined: the captain wrote it here.
@@ -19,6 +21,10 @@ export type HostPassedRequests = {
   /** Kept by the host once it returns; a throw keeps nothing. */
   sendBack(askId: string, reason: string): void;
 };
+
+/** Whether the first mate is given the tool that sends one back. */
+export const takesPassed = (passed: HostPassedRequests | undefined): boolean =>
+  passed !== undefined && (passed.isServed?.() ?? true);
 
 export const SEND_BACK_TOOL = "send_back_request";
 const REASON_MAX = 300;

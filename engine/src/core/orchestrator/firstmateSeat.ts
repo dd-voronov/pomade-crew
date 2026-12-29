@@ -32,6 +32,7 @@ import {
   preflightModel,
   resolveModel,
 } from "./firstmateModelPick";
+import { takesPassed } from "./passedRequests";
 import { hasSpecialists } from "./specialists";
 import type { buildFirstmateTools } from "./firstmateTools";
 import {
@@ -151,6 +152,8 @@ export class FirstmateSeat {
   private seatChanged = false;
   /** Whether the attached session was given the tool that starts a specialist. */
   private servedSpecialists = false;
+  /** Whether it was given the tool that sends a passed-on message back. */
+  private servedPassed = false;
   /** A Settings model change waiting for the current turn's idle boundary. */
   private modelChanged = false;
 
@@ -402,6 +405,7 @@ export class FirstmateSeat {
     // Set before the tools and instructions are built, whose words follow it.
     this.commands = commands;
     this.servedSpecialists = hasSpecialists();
+    this.servedPassed = takesPassed(this.options.passedRequests);
     const typed = this.host.tools(
       commands ? undefined : answerWhole,
       () => writer?.writingModel?.(),
@@ -731,6 +735,8 @@ export class FirstmateSeat {
     // idle boundary is where the rolling session moves onto it, or off it.
     // The first specialist of the group, or its last one gone, gives or takes the tool that starts them.
     if (this.servedSpecialists !== hasSpecialists()) this.seatChanged = true;
+    // The host's switch gives or takes the tool that sends its messages back.
+    if (this.servedPassed !== takesPassed(this.options.passedRequests)) this.seatChanged = true;
     while (this.seatChanged) {
       this.seatChanged = false;
       this.detach();

@@ -36,7 +36,7 @@ function world() {
   const start = () => {
     const mate = workspaceMate({
       workspace,
-      isOn: true,
+      isOn: () => true,
       router: {
         sort(ask) {
           at.sorts.push(ask);
@@ -67,7 +67,6 @@ function world() {
     });
     onTestFinished(mate.stop);
     const { kept } = mate;
-    if (!kept) throw new Error("it is on");
     const send = (text: string, files: SentFile[] = [], conversation?: string): void => expect(mate.send(text, conversation, files)).toMatchObject({ status: "done" });
     const request = (index = 0) => kept.request(kept.lists().requests.at(-1 - index)?.id ?? "");
     const conversation = () => kept.conversation(kept.lists().conversations[0]?.id ?? "");
@@ -144,7 +143,7 @@ it("go along when the request is sent back, sent elsewhere, called back and talk
   send("Use these", all);
   await vi.waitFor(() => expect(mate.openIn(SHOP.id)).toHaveLength(1));
   await vi.waitFor(() => expect(had()).toHaveLength(1));
-  mate.passedOf(SHOP.id)?.sendBack([...engine.keys()][0] ?? "", "Not ours.");
+  mate.passedOf(SHOP.id).sendBack([...engine.keys()][0] ?? "", "Not ours.");
   await vi.waitFor(() => expect(had().at(-1)).toEqual({ group: QUIZ.id, text: "Use these", ...asSent }));
   expect(at.again[0]?.files.map(({ name }) => name)).toEqual(["shelf.png", "prices.csv", "old.zip"]);
   await vi.waitFor(() => expect(mate.openIn(QUIZ.id)).toHaveLength(1));

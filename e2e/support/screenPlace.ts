@@ -21,8 +21,8 @@ declare global {
 }
 
 export type ScreenPlace = {
-  /** One of Crew's frames in view asks for a group's screen, and Pomade brings it to the front. */
-  open(groupId: string): Promise<FrameLocator>;
+  /** One of Crew's frames in view asks for a group's screen, or another one of Crew's, and Pomade brings it to the front, at the route if one is given. */
+  open(which: string | { screen: string }, route?: string): Promise<FrameLocator>;
   /** A project comes to the front. */
   leave(): Promise<void>;
 };
@@ -75,7 +75,7 @@ async function placeOf(page: Page, fake: FakeHost): Promise<ScreenPlace> {
       for (const each of document.querySelectorAll<HTMLElement>("[data-popups]")) each.style.visibility = each.dataset.popups === id ? "visible" : "hidden";
     }, shown);
   };
-  const mount = (id: string, options: { screen: string; key?: string }): Promise<void> =>
+  const mount = (id: string, options: { screen: string; key?: string; route?: string }): Promise<void> =>
     page.evaluate(
       async ([at, open, src]) => {
         const kit = "/kit/fake-host/mount.js";
@@ -94,17 +94,17 @@ async function placeOf(page: Page, fake: FakeHost): Promise<ScreenPlace> {
       [id, options, `http://localhost:${APP_PORT}/`] as const,
     );
   return {
-    async open(groupId) {
+    async open(which, route) {
       // Pomade's own row opens a screen from anywhere; a frame that asks for one is itself in front.
       if (inFront !== undefined) toProject();
       const asking = await connect({ transport: fake.createTransport({ surface: "tab" }) });
       if (asking.status !== "connected") throw new Error(asking.status);
-      await asking.host.screen.open({ key: groupId });
+      await asking.host.screen.open({ ...(typeof which === "string" ? { key: which } : which), ...(route === undefined ? {} : { route }) });
       asking.host.close();
       const { screen, key } = fake.screenOpens.at(-1) ?? {};
       if (screen === undefined) throw new Error("no screen was opened");
       const id = idOf(screen, key);
-      if (!frames.has(id)) await mount(id, { screen, ...(key === undefined ? {} : { key }) });
+      if (!frames.has(id)) await mount(id, { screen, ...(key === undefined ? {} : { key }), ...(route === undefined ? {} : { route }) });
       await show(id);
       return page.locator(frameOf(id)).contentFrame();
     },

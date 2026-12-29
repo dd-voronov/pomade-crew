@@ -17,6 +17,15 @@ const LISTED = 100;
 const FOUND = 50;
 
 export type Lists = Pick<FirstMateAnswer, "sorting" | "requests" | "conversations">;
+/** What the First Mate asks the Owner: which of the two a message is, or which group a request is for. */
+export type AskedOwner = { id: string; asks: "kind" | "group"; words: string };
+export const questionsIn = ({ sorting, requests }: Pick<Lists, "sorting" | "requests">): AskedOwner[] => [
+  ...sorting.flatMap(({ id, stage, text }): AskedOwner[] => (stage === "asks" ? [{ id, asks: "kind", words: shortened(text, WORDS_MAX) }] : [])),
+  ...requests.flatMap(({ id, asks, words }): AskedOwner[] => (asks ? [{ id, asks: "group", words }] : [])),
+];
+/** The number on its line: the groups that need the Owner, and one for each question. */
+export const numberOf = (cards: readonly OwnShown[], questions: readonly AskedOwner[]): number => new Set(cards.flatMap(({ groupId, row }) => (isOfCrew(row) && isWaiting(row) ? [groupId] : []))).size + questions.length;
+
 export type Lines = {
   lists: () => Lists;
   request: (id: string) => RequestWhole | undefined;

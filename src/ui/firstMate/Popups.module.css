@@ -1,0 +1,125 @@
+.document {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 22px 22px;
+}
+
+.document [data-level="1"] {
+  font-size: var(--fs-xl);
+  line-height: 26px;
+}
+
+.document [data-level="2"] {
+  margin: 18px 0 4px;
+}
+
+.nothing {
+  margin: 0;
+  padding: 16px 22px;
+  color: var(--text-muted);
+}
+
+.refusal {
+  flex: none;
+  margin: 0;
+  padding: 8px 22px;
+  border-bottom: 1px solid var(--border);
+  color: var(--warning-text);
+  font-size: var(--fs-sm);
+}
+
+.there {
+  flex: 0 1 auto;
+  max-height: 40%;
+  margin: 0;
+  padding: 12px 22px;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--fs-sm) / 20px var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 16px 22px;
+  border: 0;
+  outline: 0;
+  background: var(--panel-raised);
+  font: var(--fs-sm) / 20px var(--font-mono);
+  resize: none;
+}
+
+.unsaved {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--warning);
+  vertical-align: 2px;
+}
+
+.settings {
+  overflow-y: auto;
+  padding: 4px 18px 10px;
+}
+
+.settings > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 11px 0;
+}
+
+.settings > div + div {
+  border-top: 1px solid var(--border);
+}
+
+.settings > div > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings b {
+  display: block;
+  font-weight: var(--fw-medium);
+}
+
+.settings small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.switch {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background 140ms;
+}
+
+.switch i {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--panel-raised);
+  transition: transform 140ms;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"] i {
+  transform: translateX(14px);
+}

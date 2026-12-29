@@ -52,6 +52,7 @@ export type CrewScreensOptions = {
   /** What the crew of Pomade's terminals left. */
   terminals: Pick<TerminalsCrew, "caller" | "task" | "hasClosed">;
   endedAt: MateMethodsOptions["endedAt"];
+  isPassed?: MateMethodsOptions["isPassed"];
   /** The files that wait for the Owner's words. */
   files: CardMethodsOptions["files"];
   /** The one account of every group. */
@@ -73,13 +74,13 @@ export type CrewScreens = {
   accountChanged: () => void;
   /** Every group's engine was started, or could not be: what is open is known now. */
   started: () => void;
-  /** `ready`: Pomade has the tabs of its last run open again. One subscription for all, as only the first is told of what was before it. */
-  connected: (host: HostClient, ready?: () => void) => Promise<void>;
+  /** `ready`: Pomade, in the run this id names, has the tabs of its last run open again. One subscription for all, as only the first is told of what was before it. */
+  connected: (host: HostClient, ready?: (startId: string) => void) => Promise<void>;
   away: () => void;
   stop: () => void;
 };
 
-export function crewScreens({ workspace, state, git, host, running, terminals, endedAt, files, account, changed = () => {}, say }: CrewScreensOptions): CrewScreens {
+export function crewScreens({ workspace, state, git, host, running, terminals, endedAt, isPassed, files, account, changed = () => {}, say }: CrewScreensOptions): CrewScreens {
   const publish = (event: string, payload: object): void => void host()?.events.publish(event, payload as CardsChanged).catch((error: unknown) => say(`${event} was not published: ${String(error)}`));
   let isKnown = false;
   const cardsChanged = (change: CardsChanged): void => {
@@ -138,7 +139,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, e
     hindrance: ofAccount.hindrance,
     handlers: {
       ...closedToOthers(cardsAndTasks, [...READS, ...TASK_READS]),
-      ...mateMethods({ running, hindrance: ofAccount.hindrance, endedAt }),
+      ...mateMethods({ running, hindrance: ofAccount.hindrance, endedAt, ...(isPassed ? { isPassed } : {}) }),
       ...closedToOthers({ [PROJECT_METHODS.prepare]: refused, [DIRECTION_METHODS.change]: refused, [DIRECTION_METHODS.read]: refused }, []),
     },
     heard(groupId, channel, payload) {
@@ -162,7 +163,7 @@ export function crewScreens({ workspace, state, git, host, running, terminals, e
       await pomade.events.subscribe("agentTab.changed", ({ tab }) => ordinary.tabChanged(tab));
       await pomade.events.subscribe("pomade.ready", ({ startId }) => {
         notices.ready(startId);
-        ready();
+        ready(startId);
         ordinary.tryAll();
         void rowCounts.setAll();
       });

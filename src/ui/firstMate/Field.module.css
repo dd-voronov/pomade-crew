@@ -1,0 +1,112 @@
+.field {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-1);
+}
+
+.field:focus-within,
+.field[data-over] {
+  border-color: var(--accent);
+}
+
+.add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.add:enabled:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.chosen {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.field[data-off] {
+  opacity: 0.6;
+}
+
+.field textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 132px;
+  padding: 5px 2px;
+  border: 0;
+  outline: 0;
+  background: none;
+  line-height: 18px;
+  field-sizing: content;
+  resize: none;
+}
+
+.field textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.mentions {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 6;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-2);
+  list-style: none;
+}
+
+.mentions li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.mentions li[aria-selected="true"] {
+  background: var(--active-bg);
+}
+
+.mentions span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentions small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.mentions .nothing {
+  color: var(--text-muted);
+  cursor: default;
+}

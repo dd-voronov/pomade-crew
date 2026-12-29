@@ -68,7 +68,7 @@ let engines: Awaited<ReturnType<typeof startEngines>> | undefined;
 /** A start of Crew: the First Mate on its record, and the engines when they are wanted. */
 const mateNow = (isOn: boolean): WorkspaceMate => {
   const none = Promise.resolve({ groups: [], ungrouped: [] });
-  return workspaceMate({ workspace, isOn, router, answerer, groups: () => none, knows: () => none, waiting: () => new Set(groups.flatMap((id) => (running.get(id)?.records.cards() ?? []).flatMap((card) => (card.closedAt === undefined ? [cardKey(id, card.id)] : [])))), states: () => engines?.states() ?? [], engineOf: (id) => engines?.engineOf(id), changed: () => {}, say });
+  return workspaceMate({ workspace, isOn: () => isOn, router, answerer, groups: () => none, knows: () => none, waiting: () => new Set(groups.flatMap((id) => (running.get(id)?.records.cards() ?? []).flatMap((card) => (card.closedAt === undefined ? [cardKey(id, card.id)] : [])))), states: () => engines?.states() ?? [], engineOf: (id) => engines?.engineOf(id), changed: () => {}, say });
 };
 let mate = mateNow(false);
 const startAll = async (): Promise<void> => {

@@ -16,6 +16,24 @@
   background: var(--bg);
 }
 
+/* From the First Mate's screen its flag lands on the Group Leader's, and the rest comes up around it. */
+.screen[data-arrives] :is(.top, .foot, .row > aside:not([data-moves]), ul[aria-label="Crew"]) {
+  animation: arrives 520ms ease both;
+}
+
+@keyframes arrives {
+  0%,
+  25% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen[data-arrives] :is(.top, .foot, .row > aside:not([data-moves]), ul[aria-label="Crew"]) {
+    animation: none;
+  }
+}
+
 .top {
   flex: none;
   display: flex;

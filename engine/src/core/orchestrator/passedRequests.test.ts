@@ -124,6 +124,34 @@ describe("a message the host brings", () => {
     expect(await back(f)).toContain("is sent back");
   });
 
+  it("has its way back only while the host serves it, from the next turn on", async () => {
+    const own = host();
+    let isServed = false;
+    own.passed.isServed = () => isServed;
+    const f = setup({ silent: true, passedRequests: own.passed });
+    const newest = () => toolsOf(f.specs.slice(-1)).get("send_back_request");
+    const turn = async (words: string, askId?: string) => {
+      const before = f.session.prompts.length;
+      await f.agent.converse({ text: words, ...(askId === undefined ? {} : { askId }) });
+      await vi.waitFor(() => expect(f.session.prompts.slice(before).join()).toContain(words));
+    };
+    await turn("Look at the build logs.");
+    expect(newest()).toBeUndefined();
+    await finish(f);
+    // The one retry of an answer.
+    await finish(f);
+    const sessions = f.specs.length;
+    isServed = true;
+    await turn(WORDS, ID);
+    expect(f.specs).toHaveLength(sessions + 1);
+    await newest()?.execute("t", { ask_id: ID, reason: "It is another group's." });
+    expect(own.kept).toHaveLength(1);
+    await finish(f, "");
+    isServed = false;
+    await turn("Thanks.");
+    expect(newest()).toBeUndefined();
+  });
+
   it("is refused for a message of the captain's own, an unknown one, and without a reason", async () => {
     const own = host({});
     const { f, kept } = await reading({}, own);

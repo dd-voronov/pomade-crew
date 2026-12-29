@@ -1,0 +1,257 @@
+.tool {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.tool[aria-pressed="true"] {
+  background: var(--active-bg);
+  color: var(--text);
+}
+
+.dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.num {
+  color: var(--text-muted);
+  font: var(--fs-xs) var(--font-mono);
+  white-space: nowrap;
+}
+
+.acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gap {
+  flex: 1;
+}
+
+.pick {
+  display: inline-flex;
+}
+
+.sure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 6px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.takenAs {
+  flex: none;
+  display: inline-flex;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.takenAs button {
+  height: 20px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.takenAs button:enabled:hover {
+  color: var(--text);
+}
+
+.takenAs button[aria-pressed="true"] {
+  background: var(--active-bg);
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--badge-fg);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.kind {
+  flex: none;
+  color: var(--badge-fg);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  line-height: 16px;
+}
+
+.kind[data-kind="merge"] {
+  color: var(--warning-text);
+}
+
+.kind[data-kind="note"] {
+  color: var(--text-muted);
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 14px;
+  height: 100%;
+  min-width: 0;
+}
+
+.tabs button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabs button:hover {
+  color: var(--text);
+}
+
+.tabs button[aria-selected="true"] {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.item {
+  display: block;
+  width: 100%;
+  padding: 5px 8px 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item[aria-current] {
+  background: var(--selection);
+}
+
+.itemWords {
+  display: block;
+  overflow: hidden;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.itemMeta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemMeta > .state {
+  flex: none;
+  margin-left: auto;
+}
+
+.state {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+.state:is([data-state="on-its-way"], [data-state="in-work"]) {
+  color: var(--badge-fg);
+}
+
+.state[data-state="done"] {
+  color: var(--ok-text);
+}
+
+.state:is([data-state="needs-you"], [data-state="asks"]) {
+  color: var(--warning-text);
+}
+
+.item:hover {
+  background: var(--hover-bg);
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  color: var(--badge-fg);
+  vertical-align: -2px;
+}
+
+.icon[data-tint] {
+  background: currentColor;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+
+.takenAs button:disabled {
+  cursor: default;
+}

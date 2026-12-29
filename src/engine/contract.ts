@@ -102,6 +102,8 @@ export type EngineOutsideWaits = {
 
 /** The Owner's messages that Crew brings this group's leader (`EnginePassed`), and hears back of. */
 export type EnginePassedRequests = {
+  /** Whether one may come or be sent back now. The Group Leader gets or loses the tool for it at its next turn. Absent: always. */
+  isServed?: () => boolean;
   /** `back`: this Group Leader sent it back. `called-back`: the Owner took it from this group, and Crew closes the work it began. Undefined: the Owner wrote it to the Group Leader directly. */
   state: (id: string) => "open" | "back" | "called-back" | undefined;
   /** Kept once it returns; a throw keeps nothing. */

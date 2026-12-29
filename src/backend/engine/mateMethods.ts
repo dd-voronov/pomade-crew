@@ -24,11 +24,14 @@ export type MateMethodsOptions = {
   hindrance: () => string | undefined;
   /** When the group's last conversation with its Group Leader ended, 0 while there was none. */
   endedAt: (groupId: string) => number;
+  /** Whether the First Mate brought this message. */
+  isPassed?: (groupId: string, askId: string) => boolean;
 };
 
-const linesOf = ({ you, words, reply }: EngineRound): MateLine[] => [{ who: "you", text: words ?? you }, ...(reply ? [{ who: "mate" as const, text: reply.words ?? reply.text }] : [])];
+const VIA = { via: "first-mate" } as const;
+const linesOf = ({ you, words, reply }: EngineRound, isVia: boolean): MateLine[] => [{ who: "you", text: words ?? you, ...(isVia ? VIA : {}) }, ...(reply ? [{ who: "mate" as const, text: reply.words ?? reply.text }] : [])];
 
-export function mateMethods({ running, hindrance, endedAt }: MateMethodsOptions): Record<string, ApiHandler> {
+export function mateMethods({ running, hindrance, endedAt, isPassed = () => false }: MateMethodsOptions): Record<string, ApiHandler> {
   const groupOf = (groupId: string): RunningGroup | undefined => running().find(({ group }) => group.id === groupId);
 
   const doingOf = ({ held, crashed }: { held?: string; crashed?: boolean }, busy: boolean, crewmates: number, isNew: boolean): string => {
@@ -66,7 +69,7 @@ export function mateMethods({ running, hindrance, endedAt }: MateMethodsOptions)
       doing: doingOf(waits ?? {}, state.busy, crewmates, turn === null || isNew),
       ...(waits && waits.held === undefined ? { cutOff: true } : {}),
       own: true,
-      exchange: [...rounds.flatMap(linesOf), ...queued.map(({ id, text, cancels }): MateLine => ({ who: "you", text, queued: true, ...(cancels ? { cancel: id } : {}) }))],
+      exchange: [...rounds.flatMap((round) => linesOf(round, round.askId !== undefined && isPassed(groupId, round.askId))), ...queued.map(({ id, text, cancels }): MateLine => ({ who: "you", text, queued: true, ...(cancels ? { cancel: id } : {}), ...(isPassed(groupId, id) ? VIA : {}) }))],
     };
   };
 

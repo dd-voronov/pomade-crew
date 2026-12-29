@@ -1,0 +1,30 @@
+/* What the screen leaves from: the ground that the group's screen has too. */
+.ground {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+}
+
+.flag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.flag > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  translate: -50% -50%;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  box-shadow: 0 0 0 8px var(--accent-soft), var(--shadow-2);
+  color: var(--badge-fg);
+}

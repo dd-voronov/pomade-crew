@@ -45,7 +45,7 @@ function world() {
   const start = () => {
     const mate = workspaceMate({
       workspace,
-      isOn: true,
+      isOn: () => true,
       router,
       answerer: {
         answer(ask, signal) {
@@ -86,7 +86,6 @@ function world() {
     });
     onTestFinished(mate.stop);
     const kept = mate.kept;
-    if (!kept) throw new Error("it is on");
     const send = (text: string, conversation?: string): string => {
       const end = mate.send(text, conversation);
       if (end.status !== "done") throw new Error(end.reason);

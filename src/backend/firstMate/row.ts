@@ -11,6 +11,7 @@ import type { AskedOwner } from "./lines.ts";
 const SCREEN = "workspace";
 const ASKS: Record<AskedOwner["asks"], string> = {
   group: "First Mate asks: which group is this for?",
+  files: "First Mate asks: a file is gone. Add it again?",
   kind: "First Mate asks: is this a request or a conversation?",
 };
 

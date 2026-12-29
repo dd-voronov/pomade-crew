@@ -1,8 +1,9 @@
 // The First Mate's screen over a scripted Crew: what the Owner writes, where it goes, and what they do with it after.
 
-import { expect, type FrameLocator, type Locator, test } from "@playwright/test";
+import { expect, type FrameLocator, type Locator, test, type TestInfo } from "@playwright/test";
 
-import { type FirstMateStage, withFirstMateStage } from "./support/firstMateStage";
+import type { FolderFile } from "../src/firstMate/api";
+import { ago, type FirstMateStage, withFirstMateStage } from "./support/firstMateStage";
 import { aMoment } from "./support/pace";
 
 const fieldOf = (screen: FrameLocator): Locator => screen.getByRole("combobox", { name: "Message the First Mate" });
@@ -349,6 +350,136 @@ test("its documents are written over the version that was read, and nothing type
     await aMoment(page);
     await documents.getByRole("button", { name: "Save" }).click();
     await expect(documents.getByRole("article")).toHaveText("Short sentences.");
+  });
+});
+
+const FOLDER = "Apps/pomade-crew/first-mate/files";
+const lies = (name: string, size: number, minutes: number, more: Partial<FolderFile> = {}): FolderFile => ({ name, path: `${FOLDER}/${name}`, size, at: ago(minutes), of: [], ...more });
+/** In both themes, for whoever looks at the pictures of a run. */
+const shots = async ({ page, fake }: FirstMateStage, info: TestInfo, name: string): Promise<void> => {
+  for (const theme of ["light", "dark"] as const) {
+    fake.setTheme(theme);
+    await aMoment(page);
+    await page.screenshot({ path: info.outputPath(`${name}-${theme}.png`) });
+  }
+  fake.setTheme("light");
+};
+
+test("the files the Owner sent open in the Workspace project and in its tree, and are deleted after one question that says who needs them", async ({ page }, info) => {
+  await withFirstMateStage(
+    page,
+    "day",
+    async (stage) => {
+      const { screen, fake, kept, tell } = stage;
+      await press(screen, /^Files$/);
+      const files = screen.getByRole("region", { name: "Files" });
+      const rows = files.getByRole("listitem");
+      await expect(rows).toHaveText([/^opening hours\.csv2 KB.*R-14Delete$/, /^shelf\.png1\.4 MB.*R-13, C-5Delete$/, /^from the other Mac\.txt340 bytes.*Delete$/, /^A very long name/]);
+      expect(await screen.locator("html").evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+      await shots(stage, info, "files");
+
+      fake.writeFile(`${FOLDER}/opening hours.csv`, "Monday");
+      await files.getByRole("button", { name: "opening hours.csv", exact: true }).click();
+      const at = { path: `${FOLDER}/opening hours.csv`, projectId: "__workspace__" };
+      await expect.poll(() => fake.openedTabs.at(-1)).toMatchObject(at);
+      expect(fake.reveals).toEqual([at]);
+      await stage.place.open({ screen: "workspace" });
+      // Anywhere in its row.
+      await rows.nth(1).click({ position: { x: 400, y: 20 } });
+      await expect(files.getByRole("alert")).toContainText("shelf.png did not open: ");
+
+      await aMoment(page);
+      await files.getByRole("button", { name: "Delete: shelf.png" }).click();
+      const question = files.getByRole("group", { name: "Delete shelf.png?" });
+      await expect(question).toContainText("R-13 and C-5 still need it. Delete it for good?");
+      await expect(files.getByRole("alert")).toHaveCount(0);
+      await shots(stage, info, "files-asks");
+      await page.setViewportSize({ width: 440, height: 820 });
+      await shots(stage, info, "files-asks-narrow");
+      expect(await screen.locator("html").evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+      await page.setViewportSize({ width: 1288, height: 820 });
+      await question.getByRole("button", { name: "Keep it" }).click();
+      await expect(question).toHaveCount(0);
+      expect(askedFor(stage, "deleteFile")).toEqual([]);
+
+      await aMoment(page);
+      await files.getByRole("button", { name: "Delete: from the other Mac.txt" }).click();
+      await expect(files.getByRole("group", { name: "Delete from the other Mac.txt?" })).toHaveText("Delete it for good?Delete itKeep it");
+      await files.getByRole("button", { name: "Delete it" }).click();
+      await expect(rows).toHaveCount(3);
+      expect(askedFor(stage, "deleteFile")).toEqual([{ name: "from the other Mac.txt" }]);
+      kept.refuses = "shelf.png was not deleted: it is locked.";
+      await aMoment(page);
+      await files.getByRole("button", { name: "Delete: shelf.png" }).click();
+      await aMoment(page);
+      await files.getByRole("button", { name: "Delete it" }).click();
+      await expect(files.getByRole("alert")).toHaveText("shelf.png was not deleted: it is locked.");
+
+      kept.folder = [];
+      await tell();
+      await expect(files).toContainText("Files you send to the First Mate are kept here.");
+      kept.folder = [lies("new.txt", 1, 0, { unsorted: true })];
+      await tell();
+      await aMoment(page);
+      await files.getByRole("button", { name: "Delete: new.txt" }).click();
+      await expect(files.getByRole("group")).toContainText("A message that waits still needs it.");
+      await fieldOf(screen).press("Escape");
+      await expect(files).toHaveCount(0);
+      await press(screen, /^Files$/);
+      await expect(rows).toHaveCount(1);
+      kept.folder = [];
+      await tell();
+      await shots(stage, info, "files-empty");
+    },
+    {},
+    (kept) => {
+      kept.folder = [
+        lies("opening hours.csv", 2100, 4, { of: [{ kind: "request", id: "r14", number: 14, isOpen: true }] }),
+        lies("shelf.png", 1_480_000, 39, { of: [{ kind: "request", id: "r13", number: 13, isOpen: true }, { kind: "conversation", id: "c5", number: 5, isOpen: true }] }),
+        lies("from the other Mac.txt", 340, 60 * 30),
+        lies(`A very long name ${"that goes on and on ".repeat(6)}.pdf`, 9_800_000, 60 * 24 * 6, { of: [{ kind: "request", id: "r12", number: 12, isOpen: false }] }),
+      ];
+    },
+  );
+});
+
+test("a request whose file is gone asks for it: added again it goes on to its group, or it goes without", async ({ page }, info) => {
+  await withFirstMateStage(page, "day", async (stage) => {
+    const { screen, sort, kept } = stage;
+    const question = screen.getByRole("group", { name: "The First Mate asks" });
+    const lacks = (gone: string[], why = `${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} gone, so nothing went to Storefront yet.`) => ({ requests: [{ asks: { likely: ["store"], why, gone } }] });
+    await write(stage, "Use these prices.");
+    await sort(lacks(["prices.csv"]));
+    await expect(question).toContainText("Add it again? prices.csv is gone, so nothing went to Storefront yet.");
+    await expect(question.getByRole("button", { name: /group|Storefront/ })).toHaveCount(0);
+    await shots(stage, info, "request-asks");
+    await question.locator("input[type=file]").setInputFiles({ name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) });
+    await expect(screen.getByRole("alert")).toContainText("empty.csv is empty");
+    const chooser = page.waitForEvent("filechooser");
+    await question.getByRole("button", { name: "Add it again" }).click();
+    await (await chooser).setFiles({ name: "prices.csv", mimeType: "text/csv", buffer: Buffer.from("bread,3") });
+    await expect(receipt(screen, "Use these prices.")).toContainText("prices.csv");
+    await expect(receipt(screen, "Use these prices.")).toContainText("Storefront on its way");
+    await expect(screen.getByRole("alert")).toHaveCount(0);
+    expect(askedFor(stage, "addFiles")).toEqual([{ request: kept.requests[0]?.id, files: [{ id: expect.anything(), name: "prices.csv" }] }]);
+
+    await write(stage, "And these.");
+    await sort(lacks(["prices.csv", "shelf.png"]));
+    await expect(question.getByRole("button", { name: "Add them again" })).toBeVisible();
+    await aMoment(page);
+    await question.getByRole("button", { name: "Send without them" }).click();
+    await expect(receipt(screen, "And these.")).toContainText("Storefront on its way");
+    expect(askedFor(stage, "pick")).toMatchObject([{ groupId: "store" }]);
+
+    // With nothing else in it there is nothing to send without the file.
+    await screen.locator("form input[type=file]").setInputFiles({ name: "prices.csv", mimeType: "text/csv", buffer: Buffer.from("bread,3") });
+    await write(stage, "");
+    await expect.poll(() => kept.sorting.length).toBe(1);
+    delete kept.sorting[0]?.files;
+    await sort(lacks(["prices.csv"], "prices.csv is gone, so nothing went to Storefront yet. Nothing else was in this request."));
+    await expect(question.getByRole("button")).toHaveText(["Add it again", "Don’t send", "Request", "Conversation"]);
+    await expect(question.getByRole("button", { name: "Conversation" })).toBeDisabled();
+    await shots(stage, info, "request-asks-only-file");
   });
 });
 

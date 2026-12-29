@@ -55,8 +55,12 @@ export type Leg = {
   left?: string[];
 };
 
-/** A question to the Owner about a request: the groups it is likely for, and what is unclear. It is open until it is `over`. */
-export type Asked = { likely: string[]; why: string; at: number; over?: { at: number; /** What they wrote, sent along under the words. */ words?: string; to?: string } };
+/** Files whose copies were gone when the request was to go to this group. */
+export type Gone = { names: string[]; to: GroupName };
+/** What the Owner is asked about a request: the groups it is likely for, and what is unclear or, with `gone`, missing. */
+type Asks = { likely: string[]; why: string; gone?: Gone };
+/** Such a question is open until it is `over`. `words`: what they wrote, sent along under the request's. `files`: the names of those they added. */
+export type Asked = Asks & { at: number; over?: { at: number; words?: string; to?: string; files?: string[] } };
 
 export type Request = {
   id: string;
@@ -107,7 +111,7 @@ export type Conversation = {
 };
 
 /** Where a request goes: to one group, or to the Owner with a question. */
-export type Goes = { to: GroupName; by: Leg["by"] } | { asks: { likely: string[]; why: string } };
+export type Goes = { to: GroupName; by: Leg["by"] } | { asks: Asks };
 /** What became of a message, saved in one write. */
 export type SortedMessage = {
   requests: { words: string; goes: Goes }[];
@@ -164,6 +168,9 @@ export const sentText = ({ words, asked }: Pick<Request, "words" | "asked">): st
 
 /** Files whose copies are gone can have been all there was of a request. */
 export const isNothing = ({ files = [], ...request }: Pick<Request, "words" | "asked" | "files">): boolean => files.length === 0 && sentText(request) === "";
+
+/** What the Owner reads about them. `isAll`: nothing else was in the request. */
+export const goneWords = (names: readonly string[], group: string, isAll: boolean): string => `${names.join(", ")} ${names.length === 1 ? "is" : "are"} gone, so nothing went to ${group} yet.${isAll ? " Nothing else was in this request." : ""}`;
 
 /** All that the Owner sent in a conversation, the oldest first. */
 export const filesIn = ({ talks }: Pick<Conversation, "talks">): MateFile[] => talks.flatMap(({ files = [] }) => files);

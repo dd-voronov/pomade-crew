@@ -5,12 +5,13 @@
 import { relative } from "node:path";
 
 import type { EnginePassedRequests } from "../../engine/contract.ts";
-import type { FileAnswer } from "../../firstMate/api.ts";
+import type { DoneAnswer, FileAnswer, FilesAnswer } from "../../firstMate/api.ts";
 import type { GroupList } from "../../groups/api.ts";
 import { FAILED_NEWS, HOLDS_NEWS, STARTED_NEWS } from "../engine/engines.ts";
 import { deliveryTo, type DeliveryOptions } from "./delivery.ts";
 import type { Answerer } from "./answer.ts";
 import { type Desk, deskOf, type DeskOptions } from "./desk.ts";
+import { folderFiles } from "./folder.ts";
 import type { Lines } from "./lines.ts";
 import { lookedUp, type Mention, mentionsIn, sameNumber } from "./mentions.ts";
 import { requestsIn } from "./record.ts";
@@ -35,12 +36,14 @@ export type WorkspaceMateOptions = DeliveryOptions & {
   say: (words: string) => void;
 };
 
-export type WorkspaceMate = Pick<Desk, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "look" | "groupsAre" | "stop"> & {
+export type WorkspaceMate = Pick<Desk, "send" | "pick" | "addFiles" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "look" | "groupsAre" | "stop"> & {
   isOn: () => boolean;
   /** It was switched on or off. */
   turned: () => void;
   /** What it keeps, for the screens. */
-  kept: Lines & { problem: () => string | undefined; /** A file of the Owner's, with its bytes when it is a picture. */ file: (id: string) => FileAnswer };
+  kept: Lines & { problem: () => string | undefined; /** A file of the Owner's, with its bytes when it is a picture. */ file: (id: string) => FileAnswer; /** What lies in the folder of the Owner's files. */ files: () => FilesAnswer };
+  /** The Owner takes a file out of that folder. */
+  deleteFile: (name: string) => DoneAnswer;
   hindrance: () => string | undefined;
   /** For a group's engine as it starts. */
   passedOf: (groupId: string) => EnginePassedRequests;
@@ -76,10 +79,11 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
   const openIn = (groupId: string): string[] => legsIn(groupId).filter(isOpen).map(({ askId }) => askId);
   const file = (id: string): FileAnswer => {
     const found = record.file(id);
-    if (!found || !record.copies.isThere(found)) return { status: "missing" };
+    const path = found && record.copies.pathOf(found);
+    if (!found || path === undefined) return { status: "missing" };
     const { type } = found;
     const data = type === undefined ? undefined : record.copies.read(found)?.toString("base64");
-    return { status: "ok", file: found, path: relative(workspace, record.copies.pathOf(found)), ...(type !== undefined && data !== undefined ? { picture: { type, data } } : {}) };
+    return { status: "ok", file: found, path: relative(workspace, path), ...(type !== undefined && data !== undefined ? { picture: { type, data } } : {}) };
   };
   const isOff: { status: "refused"; reason: string } = { status: "refused", reason: OFF };
 
@@ -100,6 +104,7 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
     send: (...given) => (isOn() ? desk.send(...given) : isOff),
     pick: (...given) => (isOn() ? desk.pick(...given) : Promise.resolve(isOff)),
     switchTo: (...given) => (isOn() ? desk.switchTo(...given) : Promise.resolve(isOff)),
+    addFiles: (...given) => (isOn() ? desk.addFiles(...given) : isOff),
     draft: (...given) => (isOn() ? desk.draft(...given) : isOff),
     sendDraft: (...given) => (isOn() ? desk.sendDraft(...given) : isOff),
     dropDraft: (...given) => (isOn() ? desk.dropDraft(...given) : isOff),
@@ -107,7 +112,15 @@ export function workspaceMate({ workspace, isOn, router, answerer, groups, knows
       desk.look();
       changed();
     },
-    kept: { ...desk.lines, problem: record.problem, file },
+    kept: { ...desk.lines, problem: record.problem, file, files: () => folderFiles(record) },
+    deleteFile(name) {
+      try {
+        record.deletes(name);
+        return { status: "done" };
+      } catch (error) {
+        return { status: "refused", reason: `${name} was not deleted: ${error instanceof Error ? error.message : String(error)}` };
+      }
+    },
     hindrance() {
       const why = desk.hindrance();
       // Right after it was switched on, the last look still says that it is off.

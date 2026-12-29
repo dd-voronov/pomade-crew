@@ -13,15 +13,17 @@ import { StatePage } from "../core/StatePage";
 import { useSaved } from "../core/useSaved";
 import { arrivalRoute } from "../mate/arrival";
 import page from "../mate/MatePage.module.css";
+import { choose, handOverBy, letGo } from "../session/chosenFiles";
 import { part, type Picture, pictureAt } from "../session/parts";
 import { useDrop } from "../session/SessionFoot";
 import { Avatar, type Gaze } from "./Avatar";
-import { callBack, pickGroup, readFile, readRequest, setSettings, switchTo } from "./calls";
+import { addFiles, callBack, pickGroup, readFile, readRequest, sendPart, setSettings, switchTo } from "./calls";
 import { Circle } from "./Circle";
 import { Field } from "./Field";
+import { Files } from "./Files";
 import { type DraftEdit, Earlier } from "./Middle";
 import { Opened } from "./Opened";
-import { DocumentsIcon, type Opens, OpensContext, SentPictures, Tool } from "./parts";
+import { DocumentsIcon, FilesIcon, type Opens, OpensContext, SentPictures, Tool } from "./parts";
 import parts from "./parts.module.css";
 import { Documents, type Edits, SettingsPopup } from "./Popups";
 import { Asks, Looking, Receipt, Replied } from "./Receipts";
@@ -61,6 +63,7 @@ export function FirstMateScreen({ host }: { host: HostClient }): ReactElement {
   return <Screen host={host} data={loaded.value} reload={reload} panels={{ ...FOLDED, ...panels }} onPanels={setPanels} />;
 }
 
+type Popup = "documents" | "files" | "settings";
 type Middle = { is: Kind; id: string } | { is: "circle" } | { is: "earlier" };
 /** `needs`: the keys of the cards that came. */
 type Notice = { is: "away"; words: string } | { is: "needs"; cards: string[] };
@@ -106,7 +109,7 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
   const { screen, center, middle: mid, foot, room } = useRoom();
   const field = useRef<HTMLTextAreaElement>(null);
   const [middle, setMiddle] = useState<Middle>();
-  const [popup, setPopup] = useState<"documents" | "settings">();
+  const [popup, setPopup] = useState<Popup>();
   const [edits, setEdits] = useState<Edits>({});
   const [drafts, setDrafts] = useState<Readonly<Record<string, DraftEdit>>>({});
   const [notice, setNotice] = useState<Notice>();
@@ -172,7 +175,7 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
     setPopup(undefined);
     back();
   };
-  const pop = (which: "documents" | "settings") => {
+  const pop = (which: Popup) => {
     clearOver();
     setPopup(popup === which ? undefined : which);
   };
@@ -287,6 +290,27 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
       (stopWork) => pickGroup(host, id, groupId, stopWork),
       (answer) => {
         if (answer.status === "missing") return setTrouble("This group is gone. Choose another one.");
+        follow(id);
+        settle();
+        back();
+      },
+    );
+  /** In place of files that are gone. */
+  const addAgain = (id: string, list: readonly File[]) =>
+    above.run(
+      id,
+      async () => {
+        const { taken, refusal } = await choose([], list);
+        try {
+          return refusal === undefined ? await addFiles(host, id, await handOverBy((each) => sendPart(host, each), taken)) : { status: "refused" as const, reason: refusal };
+        } catch (error) {
+          console.error("Crew: a file for a request was not handed over", error);
+          return { status: "refused" as const, reason: "The file could not be handed over. Try again." };
+        } finally {
+          taken.forEach(letGo);
+        }
+      },
+      () => {
         follow(id);
         settle();
         back();
@@ -463,6 +487,9 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
                 <DocumentsIcon />
                 {isNew && <i className={parts.dot} />}
               </Tool>
+              <Tool label="Files" pressed={popup === "files"} onPress={() => pop("files")}>
+                <FilesIcon />
+              </Tool>
               <Tool label="Settings" pressed={popup === "settings"} onPress={() => pop("settings")}>
                 <GearIcon />
               </Tool>
@@ -494,6 +521,7 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
               )}
               <div className={styles.takes} data-kind={takesMiddle || undefined}>
                 {popup === "documents" && <Documents host={host} edits={edits} onEdits={setEdits} onClose={closePopup} />}
+                {popup === "files" && <Files host={host} onClose={closePopup} />}
                 {popup === "settings" && <SettingsPopup host={host} on={on} onClose={closePopup} onProblem={setTrouble} />}
                 {!popup && middle && "id" in middle && (
                   <Opened
@@ -558,6 +586,7 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
                       groups={groups}
                       busy={above.busy}
                       onPick={on ? (groupId) => passTo(above.run, question.id, groupId) : undefined}
+                      onAdd={on ? (list) => addAgain(question.id, list) : undefined}
                       onSwitch={on ? (to) => turnInto(above.run, question.id, to) : undefined}
                       onDrop={() => takeBack(above.run, question.id)}
                     />

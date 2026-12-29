@@ -10,6 +10,7 @@ import {
   type DoneAnswer,
   type FileAnswer,
   type FilePartRequest,
+  type FilesAnswer,
   type FindAnswer,
   FIRST_MATE_METHODS,
   type FirstMateAnswer,
@@ -63,6 +64,10 @@ export const switchTo = (host: HostClient, id: string, to: SwitchTo, stopWork: b
 export const makeDraft = (host: HostClient, conversation: string): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.draft, { conversation }, NOT_NOW);
 export const dropDraft = (host: HostClient, conversation: string): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.dropDraft, { conversation }, NOT_NOW);
 export const sendDraft = (host: HostClient, draft: SendDraftRequest): Promise<SendDraftAnswer> => press(host, FIRST_MATE_METHODS.sendDraft, draft, "This request could not be sent right now.");
+
+export const readFiles = (host: HostClient): Promise<FilesAnswer> => ask(host, FIRST_MATE_METHODS.files);
+export const deleteFile = (host: HostClient, name: string): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.deleteFile, { name }, `${name} was not deleted.`);
+export const addFiles = (host: HostClient, request: string, files: SessionFile[]): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.addFiles, { request, files }, NOT_NOW);
 
 export const readDocument = (host: HostClient, name: MateDocument): Promise<MateDocumentAnswer> => ask(host, FIRST_MATE_METHODS.document, { name });
 export const writeDocument = (host: HostClient, name: MateDocument, text: string, version: string | null): Promise<MateDocumentAnswer | Refused> => press(host, FIRST_MATE_METHODS.writeDocument, { name, text, version }, `${name} was not saved.`);

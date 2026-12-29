@@ -32,7 +32,7 @@ Leader's name](../ARCHITECTURE.md#the-group-leaders-name)).
 | the way to a group and what became of it there | `handing.ts`, `delivery.ts`, `following.ts` |
 | calling back, sending elsewhere, switching | `undoing.ts`, `left.ts` |
 | a run of the model, what it is told, what it may open | `runs.ts`, `knows.ts`, `readingLock.ts` |
-| files that go along, and numbers that are mentioned | `files.ts`, `mentions.ts` |
+| files that go along, their folder as the screen shows it, and numbers that are mentioned | `files.ts`, `folder.ts`, `mentions.ts` |
 | the row under Workspace, and notices while it is hidden | `row.ts` |
 | the settings | `settings.ts` |
 | the screen | `src/ui/firstMate/` (below) |
@@ -50,10 +50,11 @@ Files without a folder are in `src/backend/firstMate/`.
 | needs you | the leader, or work under the request, has a card for the Owner |
 | done | the leader's turn and all its tasks are over |
 | called back | the Owner took it back |
-| asks you | which group it is for is the Owner's to say |
+| asks you | which group it is for is the Owner's to say, or a file of it is gone |
 
 - A model only fills in a form, and code acts on it: no word of the model reaches a group. In doubt the Owner is asked.
 - A Group Leader sends one back with `send_back_request`; after two groups the Owner is asked.
+- With a file gone before its group had it, nothing goes. The Owner adds it again, or sends the request without it.
 - A call back closes only what this request alone began, after one question. What stays says why.
 
 ## A conversation
@@ -77,6 +78,7 @@ again at each `firstMate.changed`. `FirstMateScreen.tsx` puts it together.
 | the cards that wait, around the First Mate | `Circle.tsx`, `places.ts` |
 | the panels Groups, Requests and Conversations | `Side.tsx` |
 | the popups of the documents and the settings | `Popups.tsx` |
+| the popup of the files the Owner sent | `Files.tsx` |
 | the way to a group's screen | `Trip.tsx`; there `src/ui/mate/arrival.ts`, `Arrived.tsx` |
 | what the screen says of what it reads | `standing.ts`, `useFirstMate.ts` |
 | the question before begun work is closed | `useStopsWork.ts` |
@@ -91,7 +93,11 @@ again at each `firstMate.changed`. `FirstMateScreen.tsx` puts it together.
 |---|---|
 | `Apps/pomade-crew/first-mate/WORKSPACE.md`, `CAPTAIN.md` | its two documents; Crew makes neither by itself |
 | `Apps/pomade-crew/first-mate/groups.json` | the Owner's sentences about groups and projects, by which it chooses |
-| `Apps/pomade-crew/engine/.first-mate/.pomade/requests.json`, with `files/` | the record and the copies of files, on this Mac alone |
+| `Apps/pomade-crew/first-mate/files/` | the copies of the files the Owner sent, under their own names, and whatever else is put there |
+| `Apps/pomade-crew/engine/.first-mate/.pomade/requests.json` | the record, on this Mac alone; it lists the copies this Mac made |
+
+Crew takes a copy away with the last request or conversation that names it, and only while it is byte for byte what Crew wrote. All else in the folder is the
+Owner's to delete, also what another Mac's Crew put there.
 
 ## Tests
 
@@ -112,4 +118,6 @@ of the model.
   its `GROUP.md`.
 - A copy of a group's project that git does not know of can be read in a conversation.
 - Outside macOS nothing can hold a run to what it may read, so there are no replies.
-- The record does not go to another Mac.
+- The record does not go to another Mac, but file sync may take the copies there. That Mac shows them without a request, and only the one that made them
+  takes them away.
+- A folder or a link inside the folder of the files is not shown.

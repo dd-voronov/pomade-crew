@@ -22,6 +22,11 @@ export const DocumentsIcon = (): ReactElement => (
     <path d="M4 2.2h5.2L12 5v8.8H4zM9.2 2.2V5H12M6 8h4M6 10.5h4" />
   </Line>
 );
+export const FilesIcon = (): ReactElement => (
+  <Line>
+    <path d="M2.2 4.4a1.2 1.2 0 0 1 1.2-1.2h2.9l1.6 1.7h4.7a1.2 1.2 0 0 1 1.2 1.2v5.5a1.2 1.2 0 0 1-1.2 1.2H3.4a1.2 1.2 0 0 1-1.2-1.2z" />
+  </Line>
+);
 /** Dots around a middle: all that waits, around the First Mate. */
 export const CircleIcon = (): ReactElement => (
   <Line>

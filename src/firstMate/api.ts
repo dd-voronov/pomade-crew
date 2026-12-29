@@ -16,6 +16,12 @@ export const FIRST_MATE_METHODS = {
   filePart: "firstMate.filePart",
   /** `OneRequest` → `FileAnswer`: a file of the Owner's, for showing. */
   file: "firstMate.file",
+  /** No parameters → `FilesAnswer`: what lies in the folder of the Owner's files. */
+  files: "firstMate.files",
+  /** `DeleteFileRequest` → `DoneAnswer`: the Owner takes a file out of that folder, for good. */
+  deleteFile: "firstMate.deleteFile",
+  /** `AddFilesRequest` → `DoneAnswer`: files in place of those that a request lacks; it goes on to its group. */
+  addFiles: "firstMate.addFiles",
   /** `OneRequest` → `RequestAnswer`: a request whole. */
   request: "firstMate.request",
   /** `OneRequest` → `ConversationAnswer`: a conversation whole. */
@@ -139,8 +145,8 @@ export type RequestLine = Ref & {
   task?: { id: string; key: string };
   /** Why it has not reached the leader yet. */
   waits?: string;
-  /** Which group is it for: those it is likely for, by id, and what is unclear. */
-  asks?: { likely: string[]; why: string };
+  /** Which group is it for: those it is likely for, by id, and what is unclear. `gone`: the names of its files that are not there any more; it was on its way to the one group in `likely`. */
+  asks?: { likely: string[]; why: string; gone?: string[] };
   /** The group is not done with it yet, or its sessions have to start first. `next`: the id of the group it goes to then. */
   callingBack?: { next?: string; becomes?: "conversation" };
   /** The conversation it was written in, and the one it was switched to. */
@@ -152,8 +158,8 @@ export type RequestWhole = Omit<RequestLine, "words"> & {
   words: string;
   /** The groups it went to, the oldest first. `said`: why the group sent it back. `left`: what calling it back could not undo, a sentence each. */
   way: { to: string; name: string; by: "first-mate" | "owner"; at: number; endedAt?: number; is: "with" | "sent-back" | "called-back"; said?: string; left?: string[] }[];
-  /** What the First Mate asked the Owner about it. `answer`: the group they chose, and their words if they wrote any. */
-  asked: { why: string; at: number; answer?: { at: number; to?: string; words?: string } }[];
+  /** What the First Mate asked the Owner about it. `answer`: the name of the group they chose, and their words if they wrote any; `files` are the names of those they added. */
+  asked: { why: string; at: number; answer?: { at: number; to?: string; words?: string; files?: string[] } }[];
   /** `outcome`: how it ended, in the crew's words. */
   tasks: { id: string; key: string; title: string; groupId: string; status: "open" | "active" | "done" | "dropped"; outcome?: string }[];
 };
@@ -233,6 +239,17 @@ export type SendRequest = { text: string; /** The id of the one it is written in
 export type FilePartRequest = Pick<SessionFilePartRequest, "id" | "at" | "data">;
 /** `path`: that of the copy, relative to the workspace. `picture`: only of a picture. */
 export type FileAnswer = { status: "ok"; file: MateFile; path: string; picture?: SessionPicture } | { status: "missing" };
+/**
+ * A file in the folder. `path` is relative to the workspace, `at` when it was written. `of`: what it was sent with, nothing for one that Crew does
+ * not know; `isOpen`: that may still need it. `unsorted`: a message does that is neither a request nor a conversation yet.
+ */
+export type FolderFile = { name: string; path: string; size: number; at: number; of: (Ref & { kind: "request" | "conversation"; isOpen: boolean })[]; unsorted?: true };
+/** The newest first. `problem`: why the folder can't be read, a sentence. */
+export type FilesAnswer = { files: FolderFile[]; problem?: string };
+/** `name`: as `FolderFile` has it. */
+export type DeleteFileRequest = { name: string };
+/** `files`: handed over before with `firstMate.filePart`. */
+export type AddFilesRequest = { request: string; files: SessionFile[] };
 /** `message`: its id in `sorting`, then in the lines of what it became; or among the conversation's messages. */
 export type SendAnswer = { status: "done"; message: string } | { status: "refused"; reason: string };
 /**

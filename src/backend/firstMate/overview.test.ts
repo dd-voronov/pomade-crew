@@ -48,7 +48,7 @@ async function world(engines: FakeEngine[], { failed = [] as string[], lists }: 
   const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), turned, say: () => {} });
   const list = () => Promise.resolve(tree);
   const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, isOn: () => at.isOn, kept: { lists: () => lists ?? { sorting: [], requests: [], conversations: [] }, problem: () => undefined }, say: () => {}, now: () => at.now });
-  const mate = { isOn: vi.fn(() => true), send: vi.fn((text: string, _conversation?: string, _files?: readonly SentFile[]) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: { lists: vi.fn(), request: () => undefined, conversation: () => undefined, find: () => ({ requests: [], conversations: [] }), problem: () => undefined, file: () => ({ status: "missing" as const }) } };
+  const mate = { isOn: vi.fn(() => true), send: vi.fn((text: string, _conversation?: string, _files?: readonly SentFile[]) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), addFiles: vi.fn((_request: string, _files: readonly SentFile[], _now: (id: string) => { id: string; name: string } | undefined) => ({ status: "done" as const })), deleteFile: vi.fn(() => ({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: { lists: vi.fn(), request: () => undefined, conversation: () => undefined, find: () => ({ requests: [], conversations: [] }), problem: () => undefined, file: () => ({ status: "missing" as const }), files: () => ({ files: [] }) } };
   const methods = firstMateMethods({ host: () => host, list, read, mate, files: sessionFiles(), abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
@@ -235,6 +235,25 @@ it("takes the files of a message as they arrived, the way those of a session do"
   await part(0, "bread");
   expect(await ask("firstMate.send", { text: "Look", files })).toMatchObject({ status: "done" });
   expect(mate.send).toHaveBeenLastCalledWith("Look", undefined, []);
+});
+
+it("deletes a file by a name in the folder alone, and hands over those that are added to a request with its group as it is now", async () => {
+  const { ask, mate } = await world([fakeEngine()]);
+  expect(await ask("firstMate.files")).toEqual({ files: [] });
+  expect(await ask("firstMate.deleteFile", { name: "prices 2.csv" })).toEqual({ status: "done" });
+  expect(mate.deleteFile).toHaveBeenLastCalledWith("prices 2.csv");
+  for (const name of ["../CAPTAIN.md", "a/b", ".DS_Store", "..", "", "a\0", 3, undefined]) await expect(ask("firstMate.deleteFile", { name })).rejects.toMatchObject({ code: "invalid-params" });
+  expect(mate.deleteFile).toHaveBeenCalledTimes(1);
+  const files = [{ id: "f", name: "a.txt" }];
+  await expect(ask("firstMate.addFiles", { request: "r", files })).rejects.toThrow("a.txt did not arrive whole");
+  await expect(ask("firstMate.addFiles", { files })).rejects.toMatchObject({ code: "invalid-params" });
+  await ask("firstMate.filePart", { id: "f", at: 0, data: Buffer.from("bread").toString("base64") });
+  expect(await ask("firstMate.addFiles", { request: "r", files })).toEqual({ status: "done" });
+  const [request, given, now] = mate.addFiles.mock.lastCall ?? [];
+  expect([request, given, now?.("g-shop")?.id, now?.("g-gone")]).toEqual(["r", [{ name: "a.txt", bytes: Buffer.from("bread") }], "g-shop", undefined]);
+  // They went, so they are not held any more.
+  await expect(ask("firstMate.addFiles", { request: "r", files })).rejects.toThrow("did not arrive whole");
+  for (const method of ["files", "deleteFile", "addFiles"]) await expect(ask(`firstMate.${method}`, { name: "a.txt", request: "r", files }, "pomade-notes")).rejects.toMatchObject({ code: "capability-denied" });
 });
 
 it("reads and writes its two documents, over the version that was read alone", async () => {

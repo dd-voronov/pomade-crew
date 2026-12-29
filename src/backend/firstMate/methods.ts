@@ -3,13 +3,14 @@
 import type { JsonValue } from "pomade-kit/protocol";
 import type { ApiHandler, HostClient } from "pomade-kit/sdk";
 
-import { ABOUT_MAX, type AboutAnswer, type CallBackAnswer, type ConversationAnswer, type FileAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type RequestAnswer, type SendAnswer, type SendDraftAnswer } from "../../firstMate/api.ts";
+import { ABOUT_MAX, type AboutAnswer, type CallBackAnswer, type ConversationAnswer, type DoneAnswer, type FileAnswer, type FilesAnswer, FIRST_MATE_CHANGED, FIRST_MATE_METHODS, type FirstMateAnswer, MATE_DOCUMENTS, type MateDocument, type MateDocumentAnswer, type PickAnswer, type RequestAnswer, type SendAnswer, type SendDraftAnswer } from "../../firstMate/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import { pickIn } from "../../tasks/models.ts";
 import { closedToOthers } from "../closedToOthers.ts";
 import { filePartOf, type SessionFiles, sessionFilesOf } from "../engine/sessionFiles.ts";
 import { asJson, invalid, neededText, paramsOf, type Params, textOf } from "../params.ts";
 import type { MateDocuments } from "./documents.ts";
+import { isPlainName } from "./files.ts";
 import type { Abouts } from "./knows.ts";
 import type { Looked } from "./looked.ts";
 import type { WorkspaceMate } from "./mate.ts";
@@ -22,7 +23,7 @@ export type FirstMateMethodsOptions = {
   host: () => HostClient | undefined;
   list: () => ReturnType<HostClient["project"]["list"]>;
   read: () => Promise<FirstMateAnswer>;
-  mate: Pick<WorkspaceMate, "send" | "pick" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "kept" | "isOn">;
+  mate: Pick<WorkspaceMate, "send" | "pick" | "addFiles" | "deleteFile" | "callBack" | "switchTo" | "draft" | "sendDraft" | "dropDraft" | "kept" | "isOn">;
   /** On their way to it, as those for a session are. */
   files: Pick<SessionFiles, "part" | "whole" | "drop">;
   abouts: Abouts;
@@ -101,6 +102,19 @@ export function firstMateMethods({ host, list, read, mate, files, abouts, docume
           return Promise.resolve(null);
         },
         [FIRST_MATE_METHODS.file]: (raw) => Promise.resolve(asJson(mate.kept.file(neededText(paramsOf(raw), "id")) satisfies FileAnswer)),
+        [FIRST_MATE_METHODS.files]: () => Promise.resolve(asJson(mate.kept.files() satisfies FilesAnswer)),
+        [FIRST_MATE_METHODS.deleteFile]: (raw) => {
+          const { name } = paramsOf(raw);
+          return Promise.resolve(asJson(mate.deleteFile(isPlainName(name) ? name : invalid("name is no name of a file in the folder.")) satisfies DoneAnswer));
+        },
+        [FIRST_MATE_METHODS.addFiles]: async (raw) => {
+          const params = paramsOf(raw);
+          const [request, chosen] = [neededText(params, "request"), sessionFilesOf(params.files as JsonValue)];
+          const { groups } = groupList(await list());
+          const done: DoneAnswer = mate.addFiles(request, mate.isOn() ? files.whole(chosen) : [], (id) => groups.find((group) => group.id === id));
+          if (done.status === "done") files.drop(chosen);
+          return asJson(done);
+        },
         [FIRST_MATE_METHODS.pick]: async (raw) => {
           const params = paramsOf(raw);
           const [request, group] = [neededText(params, "request"), await groupIn(params)];

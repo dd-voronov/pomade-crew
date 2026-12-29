@@ -17,11 +17,11 @@ const LISTED = 100;
 const FOUND = 50;
 
 export type Lists = Pick<FirstMateAnswer, "sorting" | "requests" | "conversations">;
-/** What the First Mate asks the Owner: which of the two a message is, or which group a request is for. */
-export type AskedOwner = { id: string; asks: "kind" | "group"; words: string };
+/** What the First Mate asks the Owner: which of the two a message is, which group a request is for, or files of it that are gone. */
+export type AskedOwner = { id: string; asks: "kind" | "group" | "files"; words: string };
 export const questionsIn = ({ sorting, requests }: Pick<Lists, "sorting" | "requests">): AskedOwner[] => [
   ...sorting.flatMap(({ id, stage, text }): AskedOwner[] => (stage === "asks" ? [{ id, asks: "kind", words: shortened(text, WORDS_MAX) }] : [])),
-  ...requests.flatMap(({ id, asks, words }): AskedOwner[] => (asks ? [{ id, asks: "group", words }] : [])),
+  ...requests.flatMap(({ id, asks, words }): AskedOwner[] => (asks ? [{ id, asks: asks.gone ? "files" : "group", words }] : [])),
 ];
 /** The number on its line: the groups that need the Owner, and one for each question. */
 export const numberOf = (cards: readonly OwnShown[], questions: readonly AskedOwner[]): number => new Set(cards.flatMap(({ groupId, row }) => (isOfCrew(row) && isWaiting(row) ? [groupId] : []))).size + questions.length;
@@ -82,7 +82,7 @@ export function linesOf({ record, waits, waiting }: LinesOptions): Lines {
       ...(holding ? { to: { id: holding.group, name: holding.groupName } } : {}),
       ...(task ? { task: { id: task.id, key: task.key } } : {}),
       ...(why === undefined ? {} : { waits: why }),
-      ...(question ? { asks: { likely: question.likely, why: question.why } } : {}),
+      ...(question ? { asks: { likely: question.likely, why: question.why, ...(question.gone ? { gone: question.gone.names } : {}) } } : {}),
       ...(last?.state === "calling-back" ? { callingBack: last.next ? (last.next.to ? { next: last.next.to.id } : { becomes: "conversation" }) : {} } : {}),
       ...(from ? { from } : {}),
       ...(became ? { became } : {}),

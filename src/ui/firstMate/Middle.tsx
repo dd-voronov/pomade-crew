@@ -398,7 +398,7 @@ export function RequestView({ request, groups, fromTitle, sure, busy, onClose, o
                     <li>
                       <b>You</b>
                       {time(answer.at)}
-                      <p>{answer.words ?? (answer.to === undefined ? "" : <GroupName groups={groups} id={answer.to} />)}</p>
+                      <p>{answer.words ?? (answer.files ? `Added ${answer.files.join(", ")}` : answer.to === undefined ? "" : <GroupName groups={groups} id={groups.find(({ name }) => name === answer.to)?.id ?? ""} name={answer.to} />)}</p>
                     </li>
                   )}
                 </Fragment>

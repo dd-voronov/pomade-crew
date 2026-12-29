@@ -88,6 +88,8 @@ describe("requests", () => {
     const found = together([request(3), request(1, { words: " ", files })], [{ id: "c1", number: 1, title: "Talk", at: 2, requests: [] }], { request: () => "r", conversation: () => "c" });
     expect(found.map(({ number, words }) => [number, words])).toEqual([["R-3", "words 3"], ["C-1", "Talk"], ["R-1", "shelf.png"]]);
     expect(wordsOf(request(1, { words: "Look", files }))).toBe("Look");
+    expect(wordsOf(request(1, { words: "", files, asks: { likely: [], why: "", gone: ["prices.csv"] } }))).toBe("shelf.png, prices.csv");
+    expect(wordsOf(request(1, { words: "" }))).toBe("Files that are gone");
   });
 });
 

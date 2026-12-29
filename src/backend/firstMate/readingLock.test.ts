@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { realOf } from "../engine/readOnlyFolders.ts";
 import { tempFolder } from "../tasks.fixture.ts";
+import { COPIES_FOLDER } from "./files.ts";
 import { locked, readingOf } from "./readingLock.ts";
 
 function world() {
@@ -55,17 +56,33 @@ it("leaves the rest of the workspace to read, the names of the projects too, and
 
 it("opens single files in a closed folder, and nothing beside them", () => {
   const { at, groups, put, workspace } = world();
-  const files = "Apps/pomade-crew/engine/.first-mate/.pomade/files";
-  for (const name of ["mine.txt", "other.txt"]) put(`${files}/${name}`);
+  const files = COPIES_FOLDER;
+  const mine = 'Bread "new" (2) [old] é.txt';
+  for (const path of [`${files}/${mine}`, `${files}/other.txt`, `${files}/.env.txt`, "Apps/pomade-crew/first-mate/CAPTAIN.md", "Apps/pomade-crew/settings.json", "Apps/pomade-crew/tasks/p/task.json"]) put(path);
+  symlinkSync(at("Apps/pomade-crew/first-mate/CAPTAIN.md"), at(`${files}/link.md`));
   const reading = readingOf(workspace, groups, "darwin");
   if (!reading) throw new Error("no lock");
-  const { claude, args, cwd } = locked({ program: "/bin/sh", env: { PATH: "/usr/bin:/bin" } }, ["-c"], { ...reading, open: [at(`${files}/mine.txt`)], login: at("Agents/Crew-agent") });
+  // The way a conversation's copies are given to it, and one that was put in the place of a copy since.
+  const { claude, args, cwd } = locked({ program: "/bin/sh", env: { PATH: "/usr/bin:/bin" } }, ["-c"], { ...reading, open: [realOf(at(`${files}/${mine}`)), at(`${files}/link.md`)], login: at("Agents/Crew-agent") });
   const can = (command: string): boolean => spawnSync(claude.program, [...args.slice(0, 3), "-c", command], { cwd }).status === 0;
   // A refusal of Claude Code's own would hold for the open file too.
   expect(args.at(-1)).not.toContain("Apps/pomade-crew");
-  expect(can(`cat ${files}/mine.txt`)).toBe(true);
-  expect(can(`realpath ${files}/mine.txt`)).toBe(true);
-  for (const command of [`cat ${files}/other.txt`, `ls ${files}`, "ls Apps/pomade-crew", "cat Apps/pomade-crew/engine/g/talk.jsonl", `echo x > ${files}/mine.txt`]) expect([command, can(command)]).toEqual([command, false]);
+  expect(can(`cat '${files}/${mine}'`)).toBe(true);
+  expect(can(`realpath '${files}/${mine}'`)).toBe(true);
+  for (const command of [
+    `cat ${files}/other.txt`,
+    `cat ${files}/.env.txt`,
+    `cat ${files}/link.md`,
+    `ls ${files}`,
+    "ls Apps/pomade-crew/first-mate",
+    "ls Apps/pomade-crew",
+    "cat Apps/pomade-crew/first-mate/CAPTAIN.md",
+    "cat Apps/pomade-crew/settings.json",
+    "cat Apps/pomade-crew/tasks/p/task.json",
+    "cat Apps/pomade-crew/engine/g/talk.jsonl",
+    `echo x > '${files}/${mine}'`,
+  ])
+    expect([command, can(command)]).toEqual([command, false]);
 });
 
 it("has nothing written in the workspace", () => {

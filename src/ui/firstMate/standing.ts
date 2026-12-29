@@ -100,8 +100,8 @@ export const together = (requests: readonly RequestLine[], conversations: readon
     ...conversations.map((line): Found => ({ kind: "conversation", id: line.id, number: numberOf("conversation", line), words: line.title, at: line.at, tail: tails.conversation(line) })),
   ].sort((a, b) => b.at - a.at);
 
-/** What a line says of it; one of only files goes by their names. */
-export const wordsOf = ({ words, files = [] }: Pick<RequestLine, "words" | "files">): string => (words.trim() === "" ? files.map(({ name }) => name).join(", ") : words);
+/** What a line says of it; one of only files goes by their names, also when they are gone. */
+export const wordsOf = ({ words, files = [], asks }: Pick<RequestLine, "words" | "files" | "asks">): string => (words.trim() !== "" ? words : [...files.map(({ name }) => name), ...(asks?.gone ?? [])].join(", ") || "Files that are gone");
 
 /** As the backend finds them, the Cyrillic С among them. */
 const MENTION = /(?<![\p{L}\p{N}-])([RCС])-(\d{1,9})(?![\p{L}\p{N}])/giu;

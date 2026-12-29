@@ -42,6 +42,13 @@ on its way", and then the task they became.
 **Files:** press the paper clip, paste, or drop them on the screen, up to 25 MB in a message. They go along with every request made of that message. Files
 without words go nowhere until you say which group they are for.
 
+**The files you sent** are kept in `Apps/pomade-crew/first-mate/files`. The folder button at the top of the screen shows what is there, with the requests and
+conversations each file belongs to. Click a file to open it in the Workspace project. **Delete** asks once, and says if something still needs the file. A file
+goes by itself with the last request or conversation it belongs to. One that you changed or put there yourself stays until you delete it.
+
+**When a file is gone** before its request reached the group, the First Mate asks you. **Add it again** sends the request on with the file you choose, and
+**Send without it** sends the rest.
+
 ## Requests and conversations
 
 What you write becomes one of two things, each with a number:
@@ -52,7 +59,8 @@ What you write becomes one of two things, each with a number:
 If it cannot tell, it asks. If it chose wrong, press **Request** or **Conversation** on that line: the one switch changes one into the other. A request that
 becomes a conversation is called back from its group first. A conversation can become a request this way while you have written only one message in it.
 
-**Click a conversation** to go on with it: what you write then goes there. It opens the files you add, pictures too.
+**Click a conversation** to go on with it: what you write then goes there. It opens the files you add, pictures too. If
+one is gone, it says so.
 
 **From a conversation to a request.** Press **Make a request**, or ask for it in your words. The First Mate writes a draft. Change its text, take files away,
 choose the group under **To**, and press **Send**. Nothing goes out before that, and **Not now** puts the draft away. The group can read the conversation too.

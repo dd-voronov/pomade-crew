@@ -10,17 +10,21 @@ import { type ApiHandler, connect, type JsonValue } from "pomade-kit/sdk";
 
 import manifest from "../../app/manifest.json" with { type: "json" };
 import {
+  type AddFilesRequest,
   type CallBackAnswer,
   type CallBackRequest,
   type ConversationAnswer,
   type ConversationWhole,
+  type DeleteFileRequest,
   type DoneAnswer,
   type FileAnswer,
   type FilePartRequest,
+  type FilesAnswer,
   type FindAnswer,
   FIRST_MATE_CHANGED,
   FIRST_MATE_METHODS,
   type FirstMateAnswer,
+  type FolderFile,
   type GroupLine,
   type MateDocument,
   type MateDocumentAnswer,
@@ -120,7 +124,7 @@ const requestsOf = (waits: boolean): RequestWhole[] => [
     task: { id: "t-SHOP-34", key: "SHOP-34" },
     from: { id: "c4", number: 4 },
     way: [{ to: "office", name: "Office", by: "owner", at: ago(252), endedAt: ago(251), is: "sent-back", said: "We only write invoices. The emails after an order are the shop’s." }, { to: "store", name: "Storefront", by: "owner", at: ago(248), is: "with" }],
-    asked: [{ why: "Office sent it back.", at: ago(251), answer: { at: ago(248), to: "store" } }],
+    asked: [{ why: "Office sent it back.", at: ago(251), answer: { at: ago(248), to: "Storefront" } }],
     tasks: [{ id: "t-SHOP-34", key: "SHOP-34", title: "Emails greet by name", groupId: "store", status: "done", outcome: "Emails greet by name, or with “Hello”." }],
   },
   {
@@ -207,6 +211,8 @@ export type Kept = {
   requests: RequestWhole[];
   conversations: ConversationWhole[];
   files: MateFile[];
+  /** What lies in the folder of the Owner's files. */
+  folder: FolderFile[];
   documents: Record<MateDocument, string | null>;
   settings: MateSettings;
   lookedAt: number;
@@ -235,6 +241,7 @@ function keptOf(scene: Scene): Kept {
     requests: scene === "empty" ? requests.filter(({ state }) => state === "done" || state === "called-back") : requests,
     conversations: isStart ? [] : conversationsOf(),
     files: [],
+    folder: [],
     documents: DOCUMENTS(),
     settings: { on: true, model: { model: "haiku", effort: "medium" }, ran: null, instructions: false },
     lookedAt: isStart ? 0 : Date.now(),
@@ -257,7 +264,7 @@ export type FirstMateStage = {
   takeUp: (number: number, key: string) => Promise<void>;
 };
 
-const READS = new Set<string>([FIRST_MATE_METHODS.read, FIRST_MATE_METHODS.request, FIRST_MATE_METHODS.conversation, FIRST_MATE_METHODS.document, FIRST_MATE_METHODS.settings, FIRST_MATE_METHODS.find, FIRST_MATE_METHODS.file]);
+const READS = new Set<string>([FIRST_MATE_METHODS.read, FIRST_MATE_METHODS.request, FIRST_MATE_METHODS.conversation, FIRST_MATE_METHODS.document, FIRST_MATE_METHODS.settings, FIRST_MATE_METHODS.find, FIRST_MATE_METHODS.file, FIRST_MATE_METHODS.files]);
 
 export async function withFirstMateStage(page: Page, scene: Scene, use: (stage: FirstMateStage) => Promise<void>, state: Record<string, JsonValue> = {}, prepare: (kept: Kept) => void = () => undefined): Promise<void> {
   const kept = keptOf(scene);
@@ -341,6 +348,24 @@ export async function withFirstMateStage(page: Page, scene: Scene, use: (stage: 
     [M.file]: ({ id: file }: { id: string }): FileAnswer => {
       const found = kept.files.find((each) => each.id === file);
       return found ? { status: "ok", file: found, path: `files/${found.name}`, ...(found.kind === "picture" ? { picture: { type: "image/png", data: PICTURE } } : {}) } : { status: "missing" };
+    },
+    [M.files]: (): FilesAnswer => ({ files: kept.folder }),
+    [M.deleteFile]: ({ name }: DeleteFileRequest): DoneAnswer => {
+      if (kept.refuses !== undefined) {
+        const reason = kept.refuses;
+        delete kept.refuses;
+        return { status: "refused", reason };
+      }
+      kept.folder = kept.folder.filter((each) => each.name !== name);
+      return { status: "done" };
+    },
+    [M.addFiles]: ({ request: which, files }: AddFilesRequest): DoneAnswer => {
+      const request = requestOf(which);
+      const [to] = request?.asks?.likely ?? [];
+      if (!request?.asks?.gone || to === undefined) return { status: "refused", reason: "This request waits for no file any more." };
+      request.files = [...(request.files ?? []), ...files.map(({ id: file, name }): MateFile => ({ id: file, name, kind: "file", size: parts.get(file) ?? 0 }))];
+      toGroup(request, to, "owner");
+      return { status: "done" };
     },
     [M.send]: async ({ text, conversation, files = [] }: SendRequest): Promise<SendAnswer> => {
       await kept.holds;

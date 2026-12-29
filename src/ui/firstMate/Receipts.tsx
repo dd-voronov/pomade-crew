@@ -125,31 +125,63 @@ export type AsksProps = {
   more: number;
   groups: readonly GroupLine[];
   busy: boolean;
-  /** Both undefined while the First Mate is off. */
+  /** This and `onSwitch` are undefined while the First Mate is off. */
   onPick: ((groupId: string) => void) | undefined;
   onSwitch: ((to: Kind) => void) | undefined;
+  /** Files in place of those that are gone; undefined as the two above. */
+  onAdd: ((files: readonly File[]) => void) | undefined;
   onDrop: () => void;
 };
 
-export function Asks({ question, more, groups, busy, onPick, onSwitch, onDrop }: AsksProps): ReactElement {
+export function Asks({ question, more, groups, busy, onPick, onSwitch, onAdd, onDrop }: AsksProps): ReactElement {
   const holder = useRef<HTMLDivElement>(null);
   // It comes by itself, a while after the message.
   const [version] = useState(1);
   useArrival(holder, version, true);
+  const picker = useRef<HTMLInputElement>(null);
   const { is } = question;
+  const gone = is === "group" ? question.request.asks?.gone : undefined;
+  const them = gone && gone.length > 1 ? "them" : "it";
+  /** Something is left that can go without them. */
+  const hasRest = is === "group" && (question.request.words.trim() !== "" || (question.request.files ?? []).length > 0);
   const { words, files, likely, why } =
     is === "group" ? { words: question.request.words, files: question.request.files, likely: question.request.asks?.likely ?? [], why: question.request.asks?.why } : { words: question.message.text, files: question.message.files, likely: [], why: question.message.why };
   const near = likely.flatMap((id) => groups.find((group) => group.id === id) ?? []);
   const asked: Record<Question["is"], ReactNode> = { group: "Which group is this for?", which: "Is this a request or a conversation?", waits: "Not passed on yet." };
   return (
     <div ref={holder} className={styles.receipt} data-asks="" role="group" aria-label="The First Mate asks">
-      <Said words={is === "group" ? wordsOf({ words, ...(files ? { files } : {}) }) : words} files={is === "group" && words.trim() === "" ? undefined : files} />
+      <Said words={is === "group" ? wordsOf(question.request) : words} files={is === "group" && words.trim() === "" ? undefined : files} />
       <p className={styles.question}>
-        <b>{asked[is]}</b> {why}
+        <b>{gone ? `Add ${them} again?` : asked[is]}</b> {why}
         {more > 0 && ` ${more} more ${more === 1 ? "question waits" : "questions wait"}.`}
       </p>
       <div className={styles.choices}>
-        {is !== "which" && (
+        {gone && (
+          <>
+            <Button size="small" onPress={busy || !onAdd ? undefined : () => picker.current?.click()}>
+              Add {them} again
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              multiple={gone.length > 1}
+              hidden
+              onChange={({ target }) => {
+                if (target.files?.length) onAdd?.([...target.files]);
+                target.value = "";
+              }}
+            />
+            {hasRest &&
+              (near[0] ? (
+                <Button size="small" onPress={busy || !onPick ? undefined : () => near[0] && onPick(near[0].id)}>
+                  Send without {them}
+                </Button>
+              ) : (
+                <PickGroup groups={groups} label={`Send without ${them}`} onPick={onPick} />
+              ))}
+          </>
+        )}
+        {is !== "which" && !gone && (
           <>
             {near.map((group) => (
               <Button key={group.id} size="small" onPress={busy || !onPick ? undefined : () => onPick(group.id)}>
@@ -163,7 +195,7 @@ export function Asks({ question, more, groups, busy, onPick, onSwitch, onDrop }:
           Don’t send
         </Button>
         <span className={parts.gap} />
-        <TakenAs as={is === "group" ? "request" : undefined} onSwitch={onSwitch} />
+        <TakenAs as={is === "group" ? "request" : undefined} onSwitch={gone && !hasRest ? undefined : onSwitch} />
       </div>
     </div>
   );

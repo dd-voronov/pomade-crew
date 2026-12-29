@@ -1,0 +1,97 @@
+.files {
+  min-height: 0;
+  margin: 0;
+  padding: 4px 18px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.nothing,
+.failed {
+  margin: 0;
+  padding: 16px 18px;
+  color: var(--text-muted);
+}
+
+.failed {
+  flex: none;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--warning-text);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.files li {
+  position: relative;
+  padding: 9px 0;
+}
+
+.files li + li {
+  border-top: 1px solid var(--border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/** The whole row opens the file, but for what else is pressed in it. */
+.name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.row > button,
+.of,
+.asks {
+  position: relative;
+  z-index: 1;
+}
+
+.name:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.of {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

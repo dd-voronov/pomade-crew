@@ -33,7 +33,7 @@ export type SessionFiles = {
 };
 
 /** By its first bytes: a name says nothing certain. */
-function pictureType(bytes: Buffer): EnginePictureType | undefined {
+export function pictureType(bytes: Buffer): EnginePictureType | undefined {
   const starts = (text: string, at = 0): boolean => bytes.toString("latin1", at, at + text.length) === text;
   if (starts("\x89PNG\r\n\x1a\n")) return "image/png";
   if (starts("\xff\xd8\xff")) return "image/jpeg";

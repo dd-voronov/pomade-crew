@@ -2,9 +2,9 @@
 // waits for a run of the model: what the Owner chose goes at once.
 
 import type { Delivery } from "./delivery.ts";
-import { namesOf, toHand } from "./files.ts";
+import { toHand } from "./files.ts";
 import type { Requests } from "./record.ts";
-import { isNothing, type Request, sentText } from "./shapes.ts";
+import { goneWords, isNothing, type Request, sentText } from "./shapes.ts";
 
 export type Handing = {
   /** A round: what is `sending`, the oldest first. */
@@ -46,10 +46,9 @@ export function handingOf({ record, delivery, signal, startedAt, changed, say }:
           if (end === "there" && presentLeg(request.id, leg.askId)?.state === "sending") record.leg(leg.askId, { state: "there" });
           if (end !== "there" && "waits" in end) why = end.waits;
           if (end !== "there" && "gone" in end && presentLeg(request.id, leg.askId)?.state === "sending") {
-            // The copies never come back. The Owner says whether it goes without them, and no other request waits for that.
-            const left = (request.files ?? []).filter((file) => !end.gone.includes(file));
-            const words = `Crew’s copy of ${namesOf(end.gone)} is gone, so nothing went to ${leg.groupName}. ${isNothing({ ...request, files: left }) ? "Nothing else was in this request: send the files again." : "Pick a group to send the rest, or write anew with the files."}`;
-            record.goesOn(request.id, { asks: { likely: [leg.group], why: words } }, { ends: words, loses: end.gone });
+            // The Owner adds them again or says that it goes without them, and no other request waits for that.
+            const files = (request.files ?? []).filter((file) => !end.gone.includes(file));
+            record.lacks(leg.askId, end.gone, goneWords(end.gone.map(({ name }) => name), leg.groupName, isNothing({ ...request, files })));
           }
         } catch (error) {
           why = `It could not be handed over: ${error instanceof Error ? error.message : String(error)}`;

@@ -4,8 +4,9 @@
 // and a leg that is `sending` is handed over again under the same `askId`, by which the group's engine knows a message it
 // already has.
 //
-// The copies of the Owner's files (`files.ts`) follow it: one is there before a message names it, and goes once nothing here
-// names it any more. What a stop leaves between the two goes at the next start.
+// The copies of the Owner's files (`files.ts`) follow it. Each is listed here before it is there, is there before a message
+// names it, and goes once nothing here names it any more. What a stop leaves between two of these steps goes at the next
+// start. What is not listed here is not touched, so with a record that could not be read its copies stay.
 //
 // The file stays on this Mac, in the engines' folder that git leaves out: a second Mac with it would send all again.
 
@@ -17,13 +18,13 @@ import type { MateFile, Ref } from "../../firstMate/api.ts";
 import { ENGINES_FOLDER } from "../engine/offWay.ts";
 import type { SentFile } from "../engine/sessionFiles.ts";
 import { whenThere, writeWhole } from "../taskFiles.ts";
-import { type Copies, copiesIn, fitTogether, isCopyId } from "./files.ts";
+import { COPIES_FOLDER, copiesIn, type Copy, fitTogether, type InFolder, isCopyId, isPlainName } from "./files.ts";
 import { type Answered, type Conversation, type Draft, filesIn, type Goes, type GroupName, isDone, isOver, isUnanswered, type Leg, type Message, questionOf, refOf, type Request, type SortedMessage, stageOf } from "./shapes.ts";
 
 /** Beside the engines' folders, none of which has a name with a dot in front. */
 const FOLDER = `${ENGINES_FOLDER}/.first-mate`;
 const REQUESTS_FILE = `${FOLDER}/.pomade/requests.json`;
-const FILES_FOLDER = `${FOLDER}/.pomade/files`;
+const COMING_FOLDER = `${FOLDER}/.pomade/coming`;
 const FORMAT = 1;
 const KEPT_MS = 30 * 24 * 60 * 60_000;
 /** Of the requests, and of the conversations. */
@@ -39,8 +40,17 @@ export type Requests = {
   /** What of the file could not be read, a sentence. */
   problem: () => string | undefined;
   /** The copies of the files that anything here names. */
-  copies: Pick<Copies, "read" | "isThere" | "pathOf">;
+  copies: {
+    /** Undefined when it is gone, as in `pathOf`. */
+    read: (file: MateFile) => Buffer | undefined;
+    /** Absolute. */
+    pathOf: (file: MateFile) => string | undefined;
+  };
   file: (id: string) => MateFile | undefined;
+  /** All that lies in the folder of the copies, the newest first; `id` is that of a file whose copy it is. */
+  folder: () => (InFolder & { id?: string })[];
+  /** The Owner takes one away for good, whoever put it there. */
+  deletes: (name: string) => void;
   /** Its files are kept once this returns, as it is itself. */
   add: (text: string, files?: readonly SentFile[]) => Message;
   /** No model could sort it now. */
@@ -65,8 +75,12 @@ export type Requests = {
   /** A request that is with no group becomes a conversation; one that did already stays that. */
   becomesConversation: (request: string) => Ref | undefined;
 
-  /** Another leg begins, or the Owner is asked; a question that was open is answered. `ends`: why the last leg comes back in the same write. `loses`: files whose copies are gone. */
-  goesOn: (request: string, goes: Goes, more?: { costUsd?: number; ends?: string; loses?: readonly MateFile[] }) => void;
+  /** Another leg begins, or the Owner is asked; a question that was open is answered. `ends`: why the last leg comes back in the same write. */
+  goesOn: (request: string, goes: Goes, more?: { costUsd?: number; ends?: string }) => void;
+  /** The copies of these files are gone, so this leg, which its group never had, is none, and the Owner is asked `why`. */
+  lacks: (askId: string, files: readonly MateFile[], why: string) => void;
+  /** The Owner's answer to that. It goes on with these files too. */
+  gets: (request: string, files: readonly SentFile[], goes: Goes) => void;
   /** A leg moves on. An unknown `askId` changes nothing. */
   leg: (askId: string, change: Partial<Pick<Leg, "state" | "turn" | "tasks" | "cards" | "reason">>) => void;
   /** The Owner calls back what no group has: a request that asks or is looked for, or a whole message that is not sorted. */
@@ -87,6 +101,8 @@ type Saved = {
   messages: Message[];
   requests: Request[];
   conversations: Conversation[];
+  /** Those that Crew made here and has not taken away. */
+  copies: Copy[];
   /** The last ones given out: a number is never given twice, also when its request is long gone. */
   numbers: { requests: number; conversations: number };
   /** Of all its runs, by list prices. */
@@ -97,7 +113,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 function savedIn(text: string): Saved {
   const read: unknown = JSON.parse(text);
   if (!isObject(read) || read.format !== FORMAT || !isObject(read.numbers) || typeof read.costUsd !== "number") throw new Error("it is not a record of this version");
-  const { messages, requests, conversations, numbers } = read;
+  const { messages, requests, conversations, copies, numbers } = read;
   const areAll = (list: unknown, is: (each: Record<string, unknown>) => boolean): boolean => Array.isArray(list) && list.every((each) => isObject(each) && is(each));
   const areTexts = (...values: unknown[]): boolean => values.every((value) => typeof value === "string");
   const areFiles = (files: unknown): boolean => files === undefined || areAll(files, ({ id, name, kind, size }) => isCopyId(id) && areTexts(name, kind) && typeof size === "number");
@@ -105,6 +121,7 @@ function savedIn(text: string): Saved {
     areAll(messages, ({ id, at, text, stage, files }) => areTexts(id, text, stage) && typeof at === "number" && areFiles(files)) &&
     areAll(requests, ({ id, number, words, legs, asked, files }) => areTexts(id, words) && areFiles(files) && Number.isInteger(number) && areAll(legs, ({ group, askId, state }) => areTexts(group, askId, state)) && areAll(asked, ({ why, likely }) => areTexts(why) && Array.isArray(likely))) &&
     areAll(conversations, ({ id, number, talks }) => areTexts(id) && Number.isInteger(number) && areAll(talks, ({ id, text, at, files }) => areTexts(id, text) && typeof at === "number" && areFiles(files)) && (talks as unknown[]).length > 0) &&
+    areAll(copies, ({ id, name, hash }) => isCopyId(id) && isPlainName(name) && areTexts(hash)) &&
     Number.isInteger(numbers.requests) &&
     Number.isInteger(numbers.conversations);
   if (!isWhole) throw new Error("a part of it is damaged");
@@ -112,12 +129,6 @@ function savedIn(text: string): Saved {
 }
 
 const filesOf = ({ messages, requests, conversations }: Pick<Saved, "messages" | "requests" | "conversations">): MateFile[] => [...[...messages, ...requests].flatMap(({ files = [] }) => files), ...conversations.flatMap(filesIn)];
-
-/** Those that nothing in the record names. */
-function unnamed(files: readonly MateFile[], record: Saved): MateFile[] {
-  const named = new Set(filesOf(record).map(({ id }) => id));
-  return files.filter(({ id }) => !named.has(id));
-}
 
 const withFiles = (files: readonly MateFile[] = []): { files?: MateFile[] } => (files.length > 0 ? { files: [...files] } : {});
 
@@ -133,7 +144,7 @@ function thinned<T>(all: readonly T[], isOpen: (each: T) => boolean, lastOf: (ea
 
 export function requestsIn({ workspace, changed = () => {}, say, now = Date.now }: RequestsOptions): Requests {
   const file = join(workspace, REQUESTS_FILE);
-  const copies = copiesIn(join(workspace, FILES_FOLDER));
+  const copies = copiesIn(join(workspace, COPIES_FOLDER), join(workspace, COMING_FOLDER));
   /** A copy too many does no harm: the next start tries again. */
   const tidied = (tidy: () => void): void => {
     try {
@@ -145,7 +156,7 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
   let problem: string | undefined;
   /** The file is there and can be neither read nor moved: nothing is written over it. */
   let isStuck = false;
-  let saved: Saved = { messages: [], requests: [], conversations: [], numbers: { requests: 0, conversations: 0 }, costUsd: 0 };
+  let saved: Saved = { messages: [], requests: [], conversations: [], copies: [], numbers: { requests: 0, conversations: 0 }, costUsd: 0 };
   try {
     const text = whenThere(() => readFileSync(file, "utf8"));
     if (text !== undefined) saved = savedIn(text);
@@ -156,7 +167,6 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
       renameSync(file, aside);
       problem = `The First Mate’s messages could not be read, so it began a new list. The old one is kept as ${aside}.`;
       say(`${file} was put aside as ${aside}: ${reason}`);
-      tidied(() => copies.putAside(`files.damaged-${now()}`));
     } catch (second) {
       isStuck = true;
       problem = `The First Mate’s messages cannot be read, so it takes no new ones: ${file}.`;
@@ -164,39 +174,51 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
     }
   }
 
-  if (!isStuck) tidied(() => copies.keepOnly(filesOf(saved)));
-
   const withoutOld = ({ requests, conversations, ...others }: Saved): Saved => ({
     ...others,
     requests: thinned(requests, (request) => !isOver(request), ({ at, calledBack = 0, legs }) => Math.max(at, calledBack, legs.at(-1)?.endedAt ?? legs.at(-1)?.at ?? 0), now() - KEPT_MS),
     conversations: thinned(conversations, ({ talks, draft, wantsDraft }) => talks.some(isUnanswered) || draft !== undefined || wantsDraft === true, ({ talks }) => talks.at(-1)?.at ?? 0, now() - KEPT_MS),
   });
+  const write = (next: Saved): void => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(join(workspace, FOLDER, ".gitignore"), "*\n");
+    writeWhole(file, `${JSON.stringify({ format: FORMAT, ...next })}\n`);
+    saved = next;
+  };
+  /** Takes away the copies that nothing here names any more. */
+  const tidy = (): void =>
+    tidied(() => {
+      const named = new Set(filesOf(saved).map(({ id }) => id));
+      const over = saved.copies.filter(({ id }) => !named.has(id));
+      copies.remove(over);
+      if (over.length > 0) write({ ...saved, copies: saved.copies.filter((each) => !over.includes(each)) });
+    });
+  if (!isStuck) tidy();
+
   /** What `edit` makes of a copy is written, and holds from then on: a write that fails changes nothing. */
   const change = <T>(edit: (draft: Saved) => T): T => {
     if (isStuck) throw new Error(problem);
     const draft = structuredClone(saved);
     const answer = edit(draft);
-    const next = withoutOld(draft);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(join(workspace, FOLDER, ".gitignore"), "*\n");
-    writeWhole(file, `${JSON.stringify({ format: FORMAT, ...next })}\n`);
-    const over = unnamed(filesOf(saved), next);
-    saved = next;
-    tidied(() => copies.remove(over));
+    write(withoutOld(draft));
+    tidy();
     changed();
     return answer;
   };
   /** Without its message no copy stays. */
   const keeping = <T>(given: readonly SentFile[], edit: (files: { files?: MateFile[] }) => T): T => {
     if (isStuck) throw new Error(problem);
-    const files = copies.keep(given);
+    const planned = copies.plan(given, saved.copies);
+    if (planned.length > 0) write({ ...saved, copies: [...saved.copies, ...planned.map(({ copy }) => copy)] });
     try {
-      return edit(withFiles(files));
+      copies.write(planned);
+      return edit(withFiles(planned.map(({ file: each }) => each)));
     } catch (error) {
-      tidied(() => copies.remove(unnamed(files, saved)));
+      tidy();
       throw error;
     }
   };
+  const copyOf = ({ id }: MateFile): Copy | undefined => saved.copies.find((each) => each.id === id);
 
   const addCost = (draft: Saved, costUsd = 0): void => void (draft.costUsd = Number((draft.costUsd + costUsd).toFixed(6)));
   const begins = (draft: Saved, { text, files, ...more }: { text: string; files?: MateFile[] } & Partial<Pick<Conversation, "message">>, talk: Partial<Conversation["talks"][number]> = {}): Ref => {
@@ -213,10 +235,10 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
   };
   const withMessage = (message: string | undefined): { message?: string } => (message === undefined ? {} : { message });
 
-  const goes = (request: Request, where: Goes, { at = now(), words }: { at?: number; words?: string } = {}): void => {
+  const goes = (request: Request, where: Goes, { at = now(), words, files = [] }: { at?: number; words?: string; files?: readonly MateFile[] } = {}): void => {
     delete request.calledBack;
     const question = questionOf(request);
-    if (question) question.over = { at: now(), ...("to" in where ? { to: where.to.name } : {}), ...(words === undefined ? {} : { words }) };
+    if (question) question.over = { at: now(), ...("to" in where ? { to: where.to.name } : {}), ...(words === undefined ? {} : { words }), ...(files.length > 0 ? { files: files.map(({ name }) => name) } : {}) };
     if ("asks" in where) request.asked.push({ ...where.asks, at: now() });
     else request.legs.push({ group: where.to.id, groupName: where.to.name, by: where.by, askId: randomUUID(), at, state: "sending" });
   };
@@ -262,7 +284,28 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
     request: (id) => saved.requests.find((each) => each.id === id),
     conversation: (id) => saved.conversations.find((each) => each.id === id),
     problem: () => problem,
-    copies,
+    copies: {
+      read(given) {
+        const copy = copyOf(given);
+        return copy && copies.read(copy);
+      },
+      pathOf(given) {
+        const copy = copyOf(given);
+        return copy && copies.pathOf(copy);
+      },
+    },
+    folder: () =>
+      copies.list().map((each) => {
+        const id = saved.copies.find(({ name }) => name === each.name.normalize("NFC"))?.id;
+        return { ...each, ...(id === undefined ? {} : { id }) };
+      }),
+    deletes(name) {
+      copies.delete(name);
+      const isIt = (each: Copy): boolean => each.name === name.normalize("NFC");
+      // From now on a file of this name is another one.
+      if (saved.copies.some(isIt)) write({ ...saved, copies: saved.copies.filter((each) => !isIt(each)) });
+      changed();
+    },
     file: (id) => filesOf(saved).find((each) => each.id === id),
     add: (text, given = []) =>
       keeping(given, (files) =>
@@ -368,19 +411,33 @@ export function requestsIn({ workspace, changed = () => {}, say, now = Date.now 
       });
     },
 
-    goesOn(id, where, { costUsd, ends: why, loses = [] } = {}) {
+    goesOn(id, where, { costUsd, ends: why } = {}) {
       change((draft) => {
         const request = draft.requests.find((each) => each.id === id);
         if (!request) return;
         addCost(draft, costUsd);
-        const left = request.files?.filter((file) => loses.every(({ id }) => id !== file.id));
-        delete request.files;
-        Object.assign(request, withFiles(left));
         const last = request.legs.at(-1);
         if (last && why !== undefined) Object.assign(last, { state: "back", reason: why, endedAt: now() });
         goes(request, where);
       });
     },
+    lacks: (askId, lost, why) =>
+      changeLeg(askId, (leg, request) => {
+        const left = request.files?.filter((each) => lost.every(({ id }) => id !== each.id));
+        delete request.files;
+        Object.assign(request, withFiles(left));
+        request.legs = request.legs.filter((each) => each !== leg);
+        goes(request, { asks: { likely: [leg.group], why, gone: { names: lost.map(({ name }) => name), to: { id: leg.group, name: leg.groupName } } } });
+      }),
+    gets: (id, given, where) =>
+      keeping(given, ({ files = [] }) =>
+        change((draft) => {
+          const request = draft.requests.find((each) => each.id === id);
+          if (!request) return;
+          Object.assign(request, withFiles([...(request.files ?? []), ...files]));
+          goes(request, where, { files });
+        }),
+      ),
     leg: (askId, to) =>
       changeLeg(askId, (leg) => {
         Object.assign(leg, to);

@@ -50,7 +50,10 @@ export function talksOf({ record, answerer, groups, knows }: TalksOptions): Talk
         {
           words: talk?.text,
           files: [...before, ...(talk ? [talk] : [])].flatMap((each) =>
-            filesIn({ talks: [each] }).map((file) => ({ name: file.name, kind: file.kind, path: record.copies.isThere(file) ? realOf(record.copies.pathOf(file)) : undefined, isNew: each === talk })),
+            filesIn({ talks: [each] }).map((file) => {
+              const path = record.copies.pathOf(file);
+              return { name: file.name, kind: file.kind, path: path === undefined ? undefined : realOf(path), isNew: each === talk };
+            }),
           ),
           changes: talk?.changes ?? [],
           knows: known,

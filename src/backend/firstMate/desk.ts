@@ -18,7 +18,7 @@ import { type Lines, linesOf } from "./lines.ts";
 import { latestText, lookedUp, mentionsIn } from "./mentions.ts";
 import type { Requests } from "./record.ts";
 import type { Question, Router } from "./router.ts";
-import { filesIn, type GroupName, isDone, isNothing, legWith, type Message, questionOf, type Request, sentText, stageOf } from "./shapes.ts";
+import { filesIn, type GroupName, goneWords, isDone, isNothing, legWith, type Message, questionOf, type Request, sentText, stageOf } from "./shapes.ts";
 import { talksOf } from "./talks.ts";
 import { undoingOf } from "./undoing.ts";
 
@@ -58,6 +58,8 @@ export type Desk = {
   send: (text: string, conversation?: string, files?: readonly SentFile[]) => { status: "done"; message: string } | Refused;
   /** The Owner names the group, for a request or for a whole message that is not sorted yet. One that another group has is called back first. */
   pick: (id: string, group: GroupName, stopWork?: boolean) => Promise<Exclude<PickAnswer, { status: "missing" }>>;
+  /** The Owner adds files in place of those that are gone, and the request goes to the group it was for. `now`: that group as Pomade has it. */
+  addFiles: (request: string, files: readonly SentFile[], now: (groupId: string) => GroupName | undefined) => DoneAnswer;
   /** The Owner takes a request back, or a whole message that is not sorted yet. */
   callBack: (id: string, stopWork?: boolean) => Promise<CallBackAnswer>;
   /** A request becomes a conversation or the other way round, or the Owner says which of the two a message is. */
@@ -84,6 +86,7 @@ export type Desk = {
 
 const refused = (reason: string): Refused => ({ status: "refused", reason });
 const IS_GONE = "This request is not there any more.";
+const NOTHING_LEFT = "Nothing is left of this request. Add its files again.";
 const NO_TALK = "This conversation is not there any more.";
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 /** Why the Owner's words can't go with these files; undefined when they can. */
@@ -234,9 +237,26 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, wait
         } else {
           const other = goesOnAs(request);
           if (other) return other;
-          if (isNothing(request)) return refused("Nothing is left of this request. Send its files again.");
+          if (isNothing(request)) return refused(NOTHING_LEFT);
           record.goesOn(id, { to: group, by: "owner" });
         }
+        goesNow();
+        return { status: "done" };
+      }),
+    addFiles: (id, files, now) =>
+      kept(() => {
+        const request = record.request(id);
+        const gone = request && questionOf(request)?.gone;
+        if (!request) return refused(IS_GONE);
+        if (!gone) return refused("This request waits for no file any more.");
+        if (files.length === 0) return refused("Choose a file first.");
+        const why = unfit(request.words, [...(request.files ?? []), ...files.map(({ bytes }) => ({ size: bytes.length }))]);
+        if (why !== undefined) return refused(why);
+        // One of another name stands for any that is missing.
+        const others = files.filter(({ name }) => !gone.names.includes(name)).length;
+        const missing = gone.names.filter((name) => files.every((each) => each.name !== name)).slice(others);
+        const to = now(gone.to.id);
+        record.gets(id, files, missing.length > 0 ? { asks: { likely: [gone.to.id], why: goneWords(missing, gone.to.name, false), gone: { ...gone, names: missing } } } : to ? { to, by: "owner" } : { asks: { likely: [], why: `The group ${gone.to.name} is gone.` } });
         goesNow();
         return { status: "done" };
       }),
@@ -267,6 +287,7 @@ export function deskOf({ record, router, answerer, delivery, groups, knows, wait
         const request = record.request(id);
         if (!request) return refused(IS_GONE);
         if (to === "request") return goesOnAs(request) ?? done(request);
+        if (isNothing(request)) return refused(NOTHING_LEFT);
         const leg = legWith(request);
         if (!leg) return done(record.becomesConversation(id));
         const end = await undoing.takeFrom(leg, stopWork, {});

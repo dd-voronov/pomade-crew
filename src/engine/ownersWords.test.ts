@@ -54,7 +54,8 @@ it("calls it so in what Pomade shows of Crew", () => {
 });
 
 it("calls it so in the user guide, which says once what agents call it", () => {
-  const said = under("docs/user-guide", /\.md$/).flatMap((file) => sayingIt(read(file).split("\n")).map((line) => `${file}: ${line}`));
+  // `first-mate` in a path, such as the page on the workspace's First Mate, is a name and no word.
+  const said = under("docs/user-guide", /\.md$/).flatMap((file) => sayingIt(read(file).replace(/\bfirst-mate(?=\.md|\/|`)/g, "").split("\n")).map((line) => `${file}: ${line}`));
   expect(said).toEqual(["docs/user-guide/group-leader.md: Group Leader is called the first mate."]);
 });
 

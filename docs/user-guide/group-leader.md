@@ -1,14 +1,15 @@
 ---
 doc: docs/user-guide/group-leader.md
 audience: users
-holds: a group's leader — writing to it, what it does alone and what it asks on a card, new projects, what the crew may do in a project, discarded work that is kept, the group's document, what wakes it, starting fresh and past conversations, what happens when Pomade restarts, and the switch between Pomade's terminals and Crew's own sessions
+holds: a group's leader — writing to it, what it does alone and what it asks on a card, what merges without you, new projects, what the crew may do in a project, discarded work that is kept, the group's document, what wakes it, starting fresh and past conversations, what happens when Pomade restarts, and the switch between Pomade's terminals and Crew's own sessions
 kind: reference
 ---
 
 # The Group Leader
 
 Each top-level group in the Projects panel has a Group Leader: one agent that takes what you ask for, splits it into tasks,
-starts a crewmate for each and answers for them. You write to it; you need not follow each crewmate.
+starts a crewmate for each and answers for them. You write to it; you need not follow each crewmate. If you don't want to pick the group yourself, write to the
+[First Mate](first-mate.md), which passes your words on; such a message says **you, via First Mate** here.
 
 ## Write to it
 
@@ -30,14 +31,15 @@ The wheel in the middle opens the whole conversation, and you can write there to
 only what you write in the box can be cited later as your word, such as for a standing direction. In Crew's own sessions it is
 [its session](own-sessions.md#read-a-session-and-write-to-it), where you can also attach files.
 
-One request may touch several projects of the group. Each gets a crewmate of its own.
+One request may touch several projects of the group. Each gets a crewmate of its own. In Crew's own sessions hard work gets a
+[team lead](team-leads.md#team-leads) with a crew.
 
 ## What it does alone, and what it asks
 
 - **Alone:** it splits work, starts, briefs, pauses and stops crewmates, answers their questions from what you have said and
   from the group's document, and sends weak work back.
 - **On a card:** a request that can be read two ways, a question it cannot answer, work nobody asked for, and anything that
-  leaves your computer or deletes something. A merge is your press on the crewmate's card, unless a standing direction of yours allows it (below).
+  leaves your computer or deletes something. A merge is your press on the crewmate's card, unless a standing direction of yours or your choice for the group allows it (below).
 
 It works on its own group's projects alone. Asked for work in another group's project, it says which group that is: ask the Group Leader
 there.
@@ -47,6 +49,20 @@ there.
 asking**. A line you have not approved, or whose words somebody else changed, allows nothing; deleting the line ends it. You can go by
 the ratings a crewmate gives its change, too: "Merge without asking when low on everything". Write those in English, in that form; if a rating is
 missing or the words are not clear to Crew, you are asked.
+
+### What merges without you
+
+In Crew's own sessions, press **Group** at the top of the Group Leader's screen and choose for this group:
+
+- **Nothing:** you press Merge on every card. So it is until you choose.
+- **Low-risk only:** a change rated low on everything merges by itself; every other one asks you.
+- **Everything:** every change merges by itself, whatever its risk.
+
+You are told of each such merge afterwards. The choice holds for merges into main, of [team leads](team-leads.md#team-leads) and of single crewmates; a lead decides itself what goes into its own branch.
+A direction that says "ask me" still asks, a team lead still waits for your test, and a [specialist's](team-leads.md#specialists) result for your press. The choice is kept on this Mac:
+on another one it is **Nothing** until you choose there.
+
+### Directions, settings and projects
 
 **Your directions.** Press **Directions** at the top of the Group Leader's screen to see them all. To change one, double-click it, or press the pencil beside
 it: **Enter** saves, **Esc** leaves it as it was, and a click elsewhere saves too. To change whom it is for, drag it between **Every group** and your

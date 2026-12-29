@@ -6,6 +6,10 @@ work, with the process held by code: briefs, worktrees, cards, and checks before
 It is one piece of the Pomade family. The platform and its rules live in the sibling repo `Pomade`
 (`docs/PLATFORM.md`); the shared library is `pomade-kit`. How Crew is built: `docs/ARCHITECTURE.md`.
 
+The crew works in Crew's own sessions or in Pomade's terminals. In its own sessions a First Mate above all groups passes your words
+to the right Group Leader, and team leads, specialists and programs take the large work
+([user guide](docs/user-guide/index.md)). The commands `pomade-crew` and `pomade-crew-task` below are for Pomade's terminals.
+
 **State:** an agent in a Pomade terminal can put up a card, and show, list and search cards
 (`pomade-crew-card`, below). Crew's side panel lists the project's cards, and in its tab you answer one; Crew
 types the answer into the agent's session. A skill that teaches an agent to write cards comes with Crew

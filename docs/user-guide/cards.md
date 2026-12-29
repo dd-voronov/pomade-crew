@@ -15,7 +15,8 @@ once the card is answered or withdrawn.
 
 The side panel lists the open cards: the newest first while your crew works in Pomade's terminals, the most important first in
 [Crew's own sessions](group-leader.md#terminals-or-crews-own-sessions). Each row shows what the card is (**Decision**,
-**Note** or **Merge**), its title, the agent that wrote it (for a crewmate, its task) and the time.
+**Note** or **Merge**), its title, the agent that wrote it (for a crewmate, its task) and the time. On the Group Leader's screen a card of a
+[team lead or a specialist](team-leads.md) names that role.
 
 - A blue dot marks a card you have not opened, or one the agent has changed since.
 - The number beside the heading, and the red one on Crew's icon, count what waits in this project.
@@ -128,6 +129,9 @@ A [crewmate's](crewmates.md) card names its task, such as `QUIZ-1 Add a timer`. 
   card's conversation, and the crewmate is back to put it right.
 - **It does not fit main** (own sessions): the card says that the merge waits. The crewmate repairs the work, and then it merges by itself. If it has become
   another work by then, you are asked again.
+
+A [team lead](team-leads.md#your-test-at-the-end) stays after its merge and asks you to test the work. A [specialist](team-leads.md#specialists) shows its result on a card with
+**Accept** and **Ask for changes**. A task that has reached its cost limit [asks whether it goes on](own-sessions.md#at-a-cost-limit).
 
 ### A card with a pull request
 

@@ -24,8 +24,9 @@ Tell the Group Leader what you want in plain words. A start needs:
 - For delivery through pull requests: GitHub's command `gh`, signed in, a remote on GitHub (`origin`, or the only
   one) and the right to push there.
 
-In Crew's own sessions at most 4 crewmates work at once, over all groups. Another task waits for a place and starts by itself. You change the
-number in the settings, under [Limits](own-sessions.md#limits).
+In Crew's own sessions at most 4 agents of the crew work at once, over all groups. Another task waits for a place and starts by itself. You change the
+number in the settings, under [Limits](own-sessions.md#limits). There, hard work gets a crewmate with a crew of its own, and you can define crewmates with a role:
+[team leads, specialists and programs](team-leads.md).
 
 **From your own agent** (Pomade's terminals). Say what you want, and that a crewmate is to do it. The agent starts it with `pomade-crew start` and
 passes your words on; the crewmate works in the project of that terminal. The skill that comes with Crew covers cards alone: if the agent does not know the command,
@@ -88,7 +89,7 @@ compares that branch with the one on GitHub:
 - The crewmate commits on its branch. It never pushes or merges: Crew does that.
 - When the work is done, its card comes to Crew: a merge card for a change, a note with **Done** for an answer to a
   question. [Your cards](cards.md#a-crewmates-merge-card) says what each button does.
-- A crewmate starts, changes and closes no tasks: it reports on its own and notes what it found for later.
+- A crewmate, unless it is a [team lead](team-leads.md#team-leads), starts, changes and closes no tasks: it reports on its own and notes what it found for later.
 - Crew tells the agent that started it what that agent has to know, such as that the crewmate
   asks it to act, has stopped or has gone quiet. A card that asks you something is yours to answer.
 - What you pick in the card or write in **Anything to add?** when your press on the card ends the work goes to that agent too: the

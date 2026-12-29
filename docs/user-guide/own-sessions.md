@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/own-sessions.md
 audience: users
-holds: Crew's own sessions — signing the crew in and out, reading a session and writing to it, Inside, limits, programs, what the crew reads, runbooks, and keeping the Mac awake
+holds: Crew's own sessions — signing the crew in and out, reading a session and writing to it, Inside, limits, what the crew reads, runbooks, and keeping the Mac awake
 kind: reference
 ---
 
@@ -15,7 +15,7 @@ can still put up [cards](cards-for-agents.md).
 
 ## Sign the crew in
 
-All Group Leaders and crewmates work on one Claude account. Until you sign in, the crew waits.
+The First Mate, all Group Leaders and everybody in their crews work on one Claude account. Until you sign in, the crew waits.
 
 1. Open **Crew settings**, the gear at the top of Crew's panel or of the Group Leader's screen. Under **The crew’s sign-in** press **Sign in**.
 2. Press **Open the page** and sign in on Claude's page. It ends with a code.
@@ -61,33 +61,37 @@ Claude Code's own instructions are named there, but it does not give out their t
 
 ## Limits
 
-Three limits in the settings hold for all groups:
+**Limits** in the settings hold for all groups:
 
-- **Agents at work at once.** How many crewmates work at the same time, 4 until you change it. Type any whole number from 1 up, or press **−**
-  and **+**; in the field the up and down arrow keys do the same. Enter or leaving the field saves what you typed, Esc drops it. What is no whole
-  number above 0 is not saved, and the old limit still holds. The next crewmate waits for a free place. What you start yourself and reviews don't wait.
-- **Cost of a crewmate's task.** $50 until you change it. When a task has cost that much, its review included, it stops at a safe point and a card asks
-  you whether it goes on. Choose an amount from the list, **No limit**, or **Own amount** for one you type in dollars, such as 75 or 12.50. What is no
-  amount above 0 is not saved, and the old limit still holds. A new limit counts for tasks under way too, and one that waits goes on when it is under
-  the new limit. Costs are estimates at the models' list prices, not your bill. The limit holds for crewmates in Pomade's terminals too: there the
-  Agents app tells the cost after each turn, so a task may pass it by a turn.
+- **Agents at work at once.** How many work at the same time, 4 until you change it. Team leads, specialists, crewmates and the parts of programs count; Group
+  Leaders and the First Mate don't, nor does who only waits. Type any whole number from 1 to 999, or press **−** and **+**; in the field the up and down arrow
+  keys do the same. Enter or leaving the field saves what you typed, Esc drops it. What is no such number is not saved, and the old limit still holds. The
+  next one waits for a free place. What you start yourself and reviews don't wait, but count.
+- **Cost of a crewmate’s task.** $50 until you change it, for each task with its review and its programs. Choose an amount from the list, **No limit**, or
+  **Own amount** for one you type in dollars, such as 75 or 12.50. What is no amount above 0 is not saved, and the old limit still holds. A new limit counts
+  for tasks under way too, and one that waits goes on when it is under the new limit. A limit you set for one task comes first. Costs are estimates at the
+  models' list prices, not your bill. The limit holds for crewmates in Pomade's terminals too: there the Agents app tells the cost after each turn, so a task
+  may pass it by a turn.
+- **Cost of a team lead’s task.** $50 until you change it, for the [lead](team-leads.md#team-leads) and its whole crew together. Each crewmate's own limit holds too.
 - **Sum up a long conversation.** An agent that has gone on for long writes a summary and goes on from it. Sooner costs less, later forgets less. A
   change holds for an agent from the next time its Claude Code starts. A model whose own limit is lower sums up there.
 
-## Programs
+### At a cost limit
 
-A crewmate may start a program: a script that gives the same kind of work to several agents at once, such as checking six pages, and puts the results
-together. You can ask for one, or leave the choice to the crewmate.
+The task stops at a safe point, and a card asks you. A team lead's limit stops its whole crew, with one card on the lead; a crewmate of a lead that reaches
+its own stops alone.
 
-- **Up to 8 parts** start by themselves. That counts all programs of one task. For more, a card names the number and what for, and nothing starts before
-  you press its button. To never be asked, write `"programsWithoutAsking": true` into `Apps/pomade-crew/settings.json`.
-- **Cost:** the parts count in the limit of the task that started them.
-- **Pause, Stop and Continue** on the crewmate cover its program. After Pomade was closed, only unfinished parts run again.
-- A project without git runs no programs.
+- **Allow $50 more** sends it on, with that much more: the button names the amount of your setting.
+- **No limit for this task** sends it on for good.
+- **Stop here** ends it, with its programs and, for a lead, its crew. The task goes back to the backlog, and the work is kept.
+- **Another amount:** write it in the field under the card.
+
+[Programs](team-leads.md#programs) count in the limit of the task that started them.
 
 ## Your general instructions
 
-**Your general instructions**, in the settings under **What the crew reads**, is on until you turn it off. It covers the Group Leaders and crewmates of all groups.
+**Your general instructions**, in the settings under **What the crew reads**, is on until you turn it off. It covers the Group Leaders and crewmates of all groups; the
+[First Mate](first-mate.md#its-settings) has a switch of its own.
 
 - **On:** the crew works by the `CLAUDE.md` of your workspace with all it imports, and by any `CLAUDE.md` in a folder above the project.
 - **Off:** those are left out. The crew still reads its own file `Agents/Crew-agent/CLAUDE.md` with its imports, the group's document, your standing
@@ -98,6 +102,7 @@ summed up, or with [Start fresh](group-leader.md#one-long-conversation-and-start
 
 **A project's file for crewmates:** write `.crew/roles/crewmate.md` in a project, and crewmates there read it in place of the project's `CLAUDE.md`. A
 line such as `@CLAUDE.md` or `@docs/testing.md` brings another file in. While the file is empty, they read `CLAUDE.md`.
+`.crew/roles/team-lead.md` does the same for team leads. A [specialist](../SPECIALISTS.md) reads its own folder's `CLAUDE.md` instead.
 
 To give the crew only some of your rules, turn the switch off, attach the file with them in the Group Leader's session, and ask it to make standing directions from it.
 

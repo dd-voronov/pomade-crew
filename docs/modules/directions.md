@@ -64,6 +64,9 @@ Whether the Owner's words say what the line says is the Group Leader's to judge.
 
 ## Merging under a direction
 
+This is how it goes in Pomade's terminals. In Crew's own sessions the engine does it, and a group has a choice of its own beside the directions
+([merges](../ARCHITECTURE.md#merges-and-the-standing-directions)).
+
 `pomade-crew settle --task-id <task> --mode land --direction d:<id>` merges a crewmate's finished work with no card and no
 press, when an approved line says that such work merges without asking (`src/backend/directionMerges.ts`; `--mode merge-pr`
 is the same). Only the leader of the group may, and only work whose crewmate it started. The merge is the one a press on the card sets

@@ -1,7 +1,7 @@
 ---
 doc: docs/modules/group-leader-screen.md
 audience: engineers, product
-holds: a Group Leader's screen — the row that opens it and its number, what it shows and from where, a crewmate's states, the popups, the group's popup, the directions, the Group Leader's menu and its past conversations, the Group Leader's words, tests and known limits
+holds: a Group Leader's screen — the row that opens it and its number, what it shows and from where, a crew with team leads, a crewmate's states, the popups, the group's popup, the directions, the Group Leader's menu and its past conversations, the Group Leader's words, tests and known limits
 kind: reference
 ---
 
@@ -26,21 +26,35 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 
 | Part | Where | From |
 |---|---|---|
-| the crew | `useCrew.ts`, `Stage.tsx` | `groups.list`, `groups.access`; `tasks.list` of the group, wherever its projects are now, and `tasks.read` for each task at work or waiting for its turn |
+| the crew | `useCrew.ts`, `Stage.tsx`, `StageUnits.tsx`; with team leads `mapLayout.ts`, `useMapView.ts`, `SizeControl.tsx` | `groups.list`, `groups.access`; `tasks.list` of the group, wherever its projects are now, and `tasks.read` for each task at work or waiting for its turn |
 | "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks and the Group Leader's own ([Group Leader](group-leader.md), "Its cards"). A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
-| the task card | `TaskCard.tsx`, `KeptWork.tsx` | the task, its times and history; of a discarded one of the crew's own sessions `work.kept`; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
-| the Group popup | `GroupCard.tsx`, `BrowserTick.tsx`, `KeptWork.tsx` | `groups.access` and `groups.document` ([groups](groups.md)); with sessions of Crew's own also `work.projects` and `work.kept` (`workCalls.ts`) |
+| the task card | `TaskCard.tsx`, `KeptWork.tsx`, `LeadParts.tsx` | the task, its times and history; of a discarded one of the crew's own sessions `work.kept`; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
+| the Group popup | `GroupCard.tsx`, `MergeAlone.tsx`, `BrowserTick.tsx`, `KeptWork.tsx` | `groups.access` and `groups.document` ([groups](groups.md)); with sessions of Crew's own also `engine.mergeAlone.read`, `work.projects` and `work.kept` (`workCalls.ts`) |
 | the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
 | the Past conversations popup | `PastCard.tsx` | `mates.past` ([Group Leader](group-leader.md), "Past conversations") |
 | the message box | `MateBox.tsx` | `mates.read`, `mates.send` ([Group Leader](group-leader.md)) |
 | the bar for who was cut off, here and in the side panel (`src/ui/panel/ProjectCutOff.tsx`) | `CutOff.tsx` | `tasks.continue`, `tasks.continueAll`; with sessions of Crew's own it also lists who waits, each with Continue ([the screens over the engine](../ARCHITECTURE.md#the-screens-over-the-engine)) |
 
 It reads again at `cards.changed`, `tasks.changed`, `groups.changed` and `mates.changed`, the directions at `directions.changed` and `groups.changed`; an open task card each minute too, since its
-times grow. The calls are in `crewCalls.ts`, typed by the API's types: those of tasks through `src/tasks/onScreen.ts`. A crew that no
+times grow. The calls are in `crewCalls.ts`, typed by the API's types: those of tasks through `src/tasks/onScreen.ts`. A crew without a team lead that no
 ellipse holds stands in two columns beside the Group Leader (`ring.ts`). A crewmate's sign holds its project's icon from
 Pomade (`projectIcons.ts`), or two letters of the project's name when it has none or its picture does not load.
 
-A crewmate has no button on it. Resting on it with the pointer or the keyboard shows a summary; a press opens its task.
+Resting on a crewmate with the pointer or the keyboard shows a summary (`StageSummary.tsx`); a press opens its task.
+
+## A crew with team leads
+
+[Team leads](../ARCHITECTURE.md#the-crews-own-agent) are there with sessions of Crew's own alone. A crew with one is a map (`mapLayout.ts`):
+
+- **A lead** is one box with its crew's size on a button of its own. That button, or a press with Cmd or Ctrl on the box, folds the crew out and in; the Group Leader's menu does it for all.
+- **All folded and with room,** everybody stands on the ellipse. Else lines lead from the Group Leader to the leads and single crewmates, and from an unfolded lead to its crew.
+- **Three sizes,** full, small and icons. The size follows the room, full or small, until the Owner chooses one by the menu, a pinch or the control under the map; "Fit" gives it back to the room. The
+  control is there when full does not fit or a size was chosen.
+- **What is unfolded and the size** live as long as the screen and are saved nowhere (`useMapView.ts`).
+- **A specialist** stands as a crewmate, with its role from its folder's name. What only helps another's work, a review or a part of a program, is nobody on the screen; a program shows as marks on whoever started it.
+
+A lead's popup has beside a crewmate's (`LeadParts.tsx`) its plan, team and cost in figures, and its crew. One of the crew opens in the same popup, and Back or Esc returns to the lead.
+Pause, Stop and Continue on a lead cover its crew and say so.
 
 ## A crewmate's state
 
@@ -50,10 +64,10 @@ a mark tells apart those that share one.
 
 | Colour | States |
 |---|---|
-| blue | working; pausing after this step |
-| amber, `?` | needs the Owner's decision; needs them in its terminal |
-| green, `✓` | finished, needs approval; done |
-| grey | idle; paused by the Owner or by an agent `‖`; stopped by an agent `■`; dropped; dashed: cut off, waits for its turn, session closed, not started, not known |
+| blue | working; pausing after this step; its program works; a lead that waits for its crew |
+| amber, `?` | needs the Owner's decision; needs them in its terminal; at its cost limit `$` |
+| green, `✓` | finished, needs approval; done; a lead whose work is merged and waits for the Owner's test |
+| grey | idle; waits for its team lead; paused with its team lead, or stopped at that one's cost limit `‖`; paused by the Owner or by an agent `‖`; stopped by an agent `■`; dropped; dashed: cut off, waits for its turn, session closed, not started, not known |
 | red | stopped by the Owner `■`; broken `!` |
 
 What it does now is its card's title while that waits, else the last thing it said of its work, behind "Paused", "Cut off" or
@@ -115,11 +129,13 @@ bar over the message box, sends on the group's crewmates and the Group Leader th
 Each project has its choice, open for work or read-only; "in a worktree" or "in the folder" says where a crewmate would
 work. A change is `groups.setAccess`.
 
-With sessions of Crew's own it has two parts more ([the engine](../ARCHITECTURE.md#discarded-work)):
+With sessions of Crew's own it has three parts more:
 
+- **"What merges without you",** one choice for the group: "Nothing", "Low-risk only" or "Everything" (`engine.mergeAlone.write`). When there is none on this Mac that holds, it stands at "Nothing" and says why
+  ([merges](../ARCHITECTURE.md#merges-and-the-standing-directions)).
 - **"Its checks start a browser or an app",** a tick under each project that is open for work, while the group has a read-only one. It
   takes the guard on the read-only projects off for work in that project; one note under the list says what stands in for it.
-- **"Discarded work that is kept",** what still waits, the newest first, each with "Bring it back" and "Delete"; "Delete all" from two on. What is
+- **"Discarded work that is kept"** ([the engine](../ARCHITECTURE.md#discarded-work)), what still waits, the newest first, each with "Bring it back" and "Delete"; "Delete all" from two on. What is
   brought back leaves the list, and a line above it names the branch, with "Copy its name", until the popup closes. Either way to delete asks for a second press,
   one question at a time, and says beside it what could not be deleted and why. With nothing to list or to say the part is not there.
 
@@ -153,13 +169,18 @@ the files. A press on a line that was changed or removed meanwhile does nothing 
 
 ## The Group Leader's menu
 
-**⋯** beside the Group Leader's name opens a menu of two:
+**⋯** beside the Group Leader's name opens a menu. With team leads it has the size of the crew and the folding of all leads on top; always there are:
 
 - **Past conversations** opens the popup below.
 - **Start fresh** acts at once, with no question ([Group Leader](group-leader.md), "Start fresh"). When it cannot, a notice says why.
 
 **The Past conversations popup** lists the ended conversations of the group's leader, the last one first: the Owner's first
 message and the days it began and ended. A press opens the conversation beside the list, a file in Pomade's viewer.
+
+## Arriving from the First Mate
+
+The [First Mate's](first-mate.md) screen opens this one with a route (`arrival.ts`): with a card, which opens, or to the group alone. A card that waits no more leaves the screen as it is, and a line says so.
+The screen tells the backend that the Owner has it in front (`useTellLooked.ts`), so what finished until then is no news to the First Mate.
 
 ## The Group Leader's words
 
@@ -170,7 +191,7 @@ beside it (`sessions.cancel`); of several the last two stand there, and a line s
 card that begins a turn of the Group Leader's stands there as a message does, by its button's words, once that turn has ended with the Group
 Leader's words. Until then, and when the answer begins no turn, as one to a crewmate's card, the lines stay. A reply to a later message takes
 their place (`mateMethods.ts`, patch `H99-what-came-of-an-answer`). Start fresh clears the old conversation's words at once, in every window that shows the Group Leader; in
-own sessions Crew keeps when it was pressed (`ownMates.ts`) and shows nothing from before.
+own sessions Crew keeps when it was pressed (`ownMates.ts`) and shows nothing from before. A message the First Mate brought stands there as "you, via First Mate".
 
 Under its name stands what the Group Leader does (`src/mates/words.ts`): "idle", "working" and the like, and when news of the
 crew waits for the Owner's next message. After Start fresh it is "starts with your first message".
@@ -179,10 +200,13 @@ crew waits for the Owner's next message. After Start fresh it is "starts with yo
 
 | Where | Covers |
 |---|---|
-| `src/ui/mate/*.test.ts` | the states, the popups, the ring, GROUP.md, the directions' headings, the words |
+| `src/ui/mate/*.test.ts` | the states, the popups, the map, the arrival, GROUP.md, the directions' headings, the words |
 | `src/tasks/onScreen.test.ts` | what the screen reads of a task is what the API answers, and what it asks is what the API takes |
 | `e2e/directions-popup.spec.ts` | over Crew's real backend: the count, Keep, Dismiss, ×, a line changed in its place, dragged and moved by the keyboard, at 1280 and 374 px, a line that comes while the popup is open, a press and an edit on one that was changed |
 | `e2e/group-leader-screen.spec.ts` | over Crew's real backend: three tasks with their states, a card answered and one left, the time it was reviewed; Pause and Continue, Continue all after a restart; a project without git opened, and a task that waits for its folder; GROUP.md made, changed, and changed by another meanwhile. Over a scripted one in the API's types (`e2e/support/mateStage.ts`): summaries, Stop, the popups' places, the Group Leader's exchange, a message that waits, 1180 px, reduced motion |
+| `e2e/crew-map.spec.ts` | a crew with team leads: folding, the three sizes, the summaries, the keyboard |
+| `e2e/lead-popups.spec.ts` | a lead's popup with its crew, its test card, its cost limit, Pause and Stop; a specialist's popup; the choice of what merges without the Owner |
+| `e2e/arrival.spec.ts` | the ways here from the First Mate |
 | `e2e/presses.spec.ts` | at the pace of a hand: a double-click, fast clicks, a held key and a tapped one on an answer; what a double-click selects; a new version of a card in the tab; a double-click on Continue all, Stop, a crewmate and the list |
 | `e2e/group-leader-place.spec.ts` | a card with its terminal and two files, as it was after a visit to a project; what goes with an answer; the Group Leader's terminal; over the real backend, the number on the row and Stop |
 | `e2e/group-leader-session.spec.ts` | over the real backend: the messages and the answer, the Group Leader's own card, which cards count; the menu, Start fresh and a past conversation opened ([Group Leader](group-leader.md)) |

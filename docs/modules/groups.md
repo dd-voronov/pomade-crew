@@ -28,6 +28,9 @@ groups, with their next turn, where there are any (`groupNews.ts`). A move insid
 **A new project** comes from the Owner in Pomade, or from Crew: the group's leader prepares it and the Owner presses
 ([Group Leader](group-leader.md), "A new project"). Crew creates no groups, and moves, renames and removes no project.
 
+With Crew's own sessions a group also has a choice of [what merges without the Owner](../ARCHITECTURE.md#merges-and-the-standing-directions), and the
+[First Mate](first-mate.md) stands above all groups.
+
 ## What the crew may do in a project
 
 | Project | Until the Owner says otherwise | A crewmate works in |

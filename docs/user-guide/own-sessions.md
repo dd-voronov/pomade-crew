@@ -102,7 +102,8 @@ summed up, or with [Start fresh](group-leader.md#one-long-conversation-and-start
 
 **A project's file for crewmates:** write `.crew/roles/crewmate.md` in a project, and crewmates there read it in place of the project's `CLAUDE.md`. A
 line such as `@CLAUDE.md` or `@docs/testing.md` brings another file in. While the file is empty, they read `CLAUDE.md`.
-`.crew/roles/team-lead.md` does the same for team leads. A [specialist](../SPECIALISTS.md) reads its own folder's `CLAUDE.md` instead.
+`.crew/roles/team-lead.md` does the same for team leads, and `.crew/roles/specialist.md` for [specialists](../SPECIALISTS.md#what-it-reads), which read their
+own folder's `CLAUDE.md` besides.
 
 To give the crew only some of your rules, turn the switch off, attach the file with them in the Group Leader's session, and ask it to make standing directions from it.
 

@@ -4,7 +4,7 @@
  * folder until they accept.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
@@ -50,6 +50,7 @@ async function working(where: "worktree" | "folder", more: object = {}) {
     ...more,
   } as Parameters<typeof setup>[1]);
   const project = gitRepo("quizlab");
+  mkdirSync(join(project.dir, "taxes"));
   const { repo } = await h.repos.setup({ kind: "adopt", path: project.dir, name: "quizlab" });
   h.repos.configure(repo.id, { delivery: "local-only", rigor: "quick" });
   const filing = specialistFiling({ specialist: "tax-advisor", title: "Write the tax letter", goal: "A letter to the office.", where }, { id: repo.id, path: repo.path, kind: repo.kind });
@@ -81,10 +82,11 @@ async function working(where: "worktree" | "folder", more: object = {}) {
 }
 
 it("a paper in a working copy goes into the project when the captain accepts, and by nobody else", async () => {
-  const { kept } = hostWith();
+  const { kept, folders } = hostWith();
   const h = await working("worktree");
   const copy = h.tasks.get(h.taskId)?.worktreeDir ?? "";
   expect(h.session.cwd).toBe(copy);
+  expect(folders).toEqual([copy]);
   writeFileSync(join(copy, "letter.md"), "Dear office\n");
   expect(await h.show()).toContain("not committed");
   gitIn(copy, "add", "letter.md");
@@ -131,6 +133,14 @@ it("in the project's own folder it writes there, and its report does not close i
   expect(h.tasks.get(h.taskId)).toMatchObject({ status: "done", closedReason: "answered" });
   expect(existsSync(join(h.project.dir, "letter.md"))).toBe(true);
   expect(kept).toHaveLength(1);
+  await h.supervisor.disposeAll();
+});
+
+it("in a folder inside the project it is given the instructions of the project", async () => {
+  const { folders } = hostWith({ folder: "taxes" });
+  const h = await working("folder");
+  expect(h.session.cwd).toBe(join(h.project.dir, "taxes"));
+  expect(folders).toEqual([h.project.dir]);
   await h.supervisor.disposeAll();
 });
 

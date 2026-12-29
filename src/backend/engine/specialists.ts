@@ -78,7 +78,7 @@ export type Specialists = {
   ofGroup: (groupId: string, lock: SpecialistLock) => EngineSpecialists;
 };
 
-export function specialists({ workspace, instructions, say, today = () => new Date() }: { workspace: string; instructions: Pick<Instructions, "ofFolder">; say: (words: string) => void; today?: () => Date }): Specialists {
+export function specialists({ workspace, instructions, say, today = () => new Date() }: { workspace: string; instructions: Pick<Instructions, "forSpecialist">; say: (words: string) => void; today?: () => Date }): Specialists {
   const root = join(workspace, SPECIALISTS_FOLDER);
   const said = new Set<string>();
   const sayOnce = (words: string): void => {
@@ -169,12 +169,12 @@ export function specialists({ workspace, instructions, say, today = () => new Da
         shellLock: lock.shell,
         programLock: lock.program,
         writeRefusal: lock.refusal,
-        brief(name) {
+        brief(name, projectFolder) {
           const facts = read(name);
           if ("fault" in facts) throw new Error(facts.fault);
           if (!isFor(groupId, facts)) throw new Error("it is not for this group.");
           const folder = join(root, name);
-          const pieces: EngineGivenPiece[] = [...(instructions.ofFolder(folder) ?? [])];
+          const pieces: EngineGivenPiece[] = instructions.forSpecialist(folder, projectFolder);
           const notes = textAt(join(folder, NOTES))?.trim();
           if (notes) pieces.push({ from: { kind: "frame" }, text: `\n\nYour notes from earlier tasks, ${join(folder, NOTES)}. The captain accepted each and may have changed them since:\n\n` }, { from: { kind: "file", path: join(folder, NOTES) }, text: notes });
           return { instructions: pieces, skills: skillsOf(name) };

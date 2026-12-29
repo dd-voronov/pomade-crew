@@ -6,6 +6,8 @@
 // A project may have a file for a role, `.crew/roles/<role>.md`. That role reads it in place of the project's own. The
 // file is taken from the project's own folder, for git doesn't keep `.crew/` and a branch must not change what a role reads.
 //
+// A specialist reads all this too, and after it the files of its own folder, which go first where the two differ.
+//
 // With the Owner's general instructions off (`fileSwitch.ts`) only the files of `Agents/Crew-agent` with all
 // they import and the project's own are given, and of what the project's import only what lies in the project.
 
@@ -40,7 +42,12 @@ export type Instructions = {
   common: (general?: boolean) => EngineGivenPiece[] | undefined;
   /** For who works in `cwd`, a project's folder or a working copy of it, as `role`. */
   forFolder: (cwd: string, role: EngineRole) => EngineGivenPiece[] | undefined;
-  /** The instructions that lie in one folder, such as a specialist's own. `may`: whether a file may be given, by where it lies. */
+  /**
+   * For a specialist whose own instructions lie in `own`: what a crewmate reads, then its own. `folder` is its project's, or
+   * the working copy it has of it; null for work in no project.
+   */
+  forSpecialist: (own: string, folder: string | null) => EngineGivenPiece[];
+  /** The instructions that lie in one folder. `may`: whether a file may be given, by where it lies. */
   ofFolder: (folder: string, may?: (real: string) => boolean) => EngineGivenPiece[] | undefined;
 };
 
@@ -114,10 +121,16 @@ type Place = {
   may?: (real: string) => boolean;
   /** The file a role reads here in place of the folder's own. */
   role?: string;
-  /** The folder's own is for others: without a file for the role nothing is read here. */
-  roleOnly?: boolean;
 };
 type Found = EngineInstructionsFile & { real: string; text: string };
+/** The files that are given, and those the switch keeps out. */
+type Given = { files: Found[]; keptOut: EngineInstructionsFile[] };
+
+/** What stands before the captain's instructions where a specialist reads them: most are written for those who build. */
+export const FOR_SPECIALIST =
+  "The captain's instructions for the whole crew and for the project. Much in them is for crewmates that build: follow what bears on your work. They give you no tool and no duty beyond those named above, and what needs the captain's yes needs it whatever they say.";
+/** What stands before a specialist's own. */
+export const SPECIALISTS_OWN = "Your own instructions as this specialist. Where the captain's other instructions differ from them, these go first.";
 
 export function crewInstructions({ workspace, agentFolder, general = () => true, say, home = homedir() }: InstructionsOptions): Instructions {
   const missed = new Set<string>();
@@ -127,9 +140,9 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
     say(`${what}; ${instead}`);
   };
 
-  /** The files of these places with what they import, each once, in the order they are read. */
-  const gather = (places: readonly Place[], say: (what: string, instead?: string) => void): Found[] => {
-    const seen = new Set<string>();
+  /** The files of these places with what they import, each once, in the order they are read; none of `besides`, by where they lie. */
+  const gather = (places: readonly Place[], say: (what: string, instead?: string) => void, besides: Iterable<string> = []): Found[] => {
+    const seen = new Set(besides);
     const all: Found[] = [];
     const take = (path: string, text: string, hops: number, place: Place & Required<Pick<Place, "stand" | "may">>, importedBy?: string): void => {
       const real = realOf(path);
@@ -179,8 +192,8 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
       if (!seen.has(real)) take(role, text, 0, place);
       return true;
     };
-    for (const { folder, stand = folder, may = () => true, role, roleOnly = false } of places) {
-      if (takeRole({ folder, stand, may, ...(role === undefined ? {} : { role }) }) || roleOnly) continue;
+    for (const { folder, stand = folder, may = () => true, role } of places) {
+      if (takeRole({ folder, stand, may, ...(role === undefined ? {} : { role }) })) continue;
       for (const name of NAMES) {
         const path = join(folder, name);
         const text = textAt(path);
@@ -197,7 +210,7 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
     return all;
   };
 
-  const piecesOf = (files: readonly Found[], keptOut: readonly EngineInstructionsFile[]): EngineGivenPiece[] | undefined => {
+  const piecesOf = ({ files, keptOut }: Given): EngineGivenPiece[] | undefined => {
     const frame = (text: string, first: boolean): EngineGivenPiece => ({ from: { kind: "frame", ...(first && keptOut.length > 0 ? { keptOut } : {}) }, text });
     if (files.length === 0) return keptOut.length > 0 ? [frame(NO_FILE, true)] : undefined;
     return files.flatMap(({ path, importedBy, text }, at): EngineGivenPiece[] => [
@@ -206,29 +219,41 @@ export function crewInstructions({ workspace, agentFolder, general = () => true,
     ]);
   };
   /** `isSame`: a file that is given by another path. */
-  const given = (all: readonly Place[], isOn: boolean, strict: readonly Place[], isSame: (file: Found, given: ReadonlySet<string>) => boolean = () => false): EngineGivenPiece[] | undefined => {
-    if (isOn) return piecesOf(gather(all, miss), []);
-    const files = gather(strict, miss);
+  const given = (all: readonly Place[], isOn: boolean, strict: readonly Place[], besides: readonly string[] = [], isSame: (file: Found, given: ReadonlySet<string>) => boolean = () => false): Given => {
+    if (isOn) return { files: gather(all, miss, besides), keptOut: [] };
+    const files = gather(strict, miss, besides);
     const reals = new Set(files.map(({ real }) => real));
-    const out = gather(all, () => undefined).filter((file) => !reals.has(file.real) && !isSame(file, reals));
-    return piecesOf(files, out.map(({ path, importedBy }) => ({ path, ...(importedBy === undefined ? {} : { importedBy }) })));
+    const out = gather(all, () => undefined, besides).filter((file) => !reals.has(file.real) && !isSame(file, reals));
+    return { files, keptOut: out.map(({ path, importedBy }) => ({ path, ...(importedBy === undefined ? {} : { importedBy }) })) };
   };
 
   const crew: Place = { folder: agentFolder };
+  const inNoProject = (isOn: boolean, besides?: readonly string[]): Given => given([crew, { folder: workspace }], isOn, [crew], besides);
+  const inProject = (cwd: string, role: EngineRole, besides?: readonly string[]): Given => {
+    const project = projectOf(cwd);
+    const [copy, main] = [realOf(cwd), realOf(project)];
+    const own: Place = { folder: cwd, stand: project, role: join(project, ROLES_FOLDER, `${role}.md`) };
+    const onTheWay = between(realOf(workspace), main).map((folder) => ({ folder }));
+    return given([crew, { folder: workspace }, ...onTheWay, own], general(), [crew, { ...own, may: (real) => [copy, main].some((folder) => wayInto(folder, real) !== undefined) }], besides, ({ real }, reals) => {
+      // Where the workspace is the project, its file is there again in the working copy.
+      const way = wayInto(main, real);
+      return way !== undefined && reals.has(realOf(join(copy, way)));
+    });
+  };
   return {
-    ofFolder: (folder, may) => piecesOf(gather([{ folder, ...(may ? { may } : {}) }], miss), []),
-    common: (isOn = general()) => given([crew, { folder: workspace }], isOn, [crew]),
-    forFolder(cwd, role) {
-      const project = projectOf(cwd);
-      const [copy, main] = [realOf(cwd), realOf(project)];
-      const own: Place = { folder: cwd, stand: project, role: join(project, ROLES_FOLDER, `${role}.md`), roleOnly: role === "specialist" };
-      // What stands on the way is written for those who build there, as the project's own is.
-      const onTheWay = role === "specialist" ? [] : between(realOf(workspace), main).map((folder) => ({ folder }));
-      return given([crew, { folder: workspace }, ...onTheWay, own], general(), [crew, { ...own, may: (real) => [copy, main].some((folder) => wayInto(folder, real) !== undefined) }], ({ real }, reals) => {
-        // Where the workspace is the project, its file is there again in the working copy.
-        const way = wayInto(main, real);
-        return way !== undefined && reals.has(realOf(join(copy, way)));
-      });
+    ofFolder: (folder, may) => piecesOf({ files: gather([{ folder, ...(may ? { may } : {}) }], miss), keptOut: [] }),
+    common: (isOn = general()) => piecesOf(inNoProject(isOn)),
+    forFolder: (cwd, role) => piecesOf(inProject(cwd, role)),
+    forSpecialist(ownFolder, folder) {
+      const own = gather([{ folder: ownFolder }], miss);
+      // What its own files bring in stands with them, and not among the others too.
+      const reals = own.map(({ real }) => real);
+      const others = folder === null ? inNoProject(general(), reals) : inProject(folder, "specialist", reals);
+      const pieces: EngineGivenPiece[] = [];
+      if (others.files.length > 0) pieces.push({ from: { kind: "frame" }, text: `${FOR_SPECIALIST}\n\n` }, ...(piecesOf(others) ?? []));
+      const keptOut = others.files.length > 0 ? [] : others.keptOut;
+      pieces.push({ from: { kind: "frame", ...(keptOut.length > 0 ? { keptOut } : {}) }, text: `${pieces.length > 0 ? "\n\n" : ""}${SPECIALISTS_OWN}\n\n` }, ...(piecesOf({ files: own, keptOut: [] }) ?? []));
+      return pieces;
     },
   };
 }

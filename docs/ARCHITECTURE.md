@@ -779,8 +779,8 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   the earlier text stays in the conversation until a fold or Start fresh. `instructions.read` and `instructions.set` serve the
   switch, and `instructions.changed` tells the screens and carries nothing. Nothing comes from `~/.claude`. Skills are those of `Agents/Crew-agent/skills` and of the project; hooks only
   those of `Agents/Crew-agent/settings.json` (patch `H05`).
-- **A project's file for a role:** `.crew/roles/<role>.md` is read in place of the project's `CLAUDE.md` by that role; an engine asks
-  for `crewmate` and `team-lead` (`EngineRole`). It is read from the project's own folder alone, since git doesn't keep `.crew/`
+- **A project's file for a role:** `.crew/roles/<role>.md` is read in place of the project's `CLAUDE.md` by that role: `crewmate`,
+  `team-lead` or `specialist` (`EngineRole`). It is read from the project's own folder alone, since git doesn't keep `.crew/`
   and a branch must not change what a role reads. Its imports go by paths from itself and from the project's folder, and take
   the working copy's version where there is one, so `@CLAUDE.md` is the branch's and `@private/rules.md` the project folder's. When it is
   empty or can't be read, the project's own `CLAUDE.md` is given, whole, and the log says so once.
@@ -874,16 +874,20 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   Owner as a folder in `Agents/Crew-specialists/` ([SPECIALISTS.md](SPECIALISTS.md)). Crew ships none, and while there is none no agent is told or offered
   anything of them. Only the engine's own sessions have them.
   - The Group Leader or a team lead files its task with `start_specialist` (`shape.specialist`). It counts in the limit `crewmates` as any crewmate, and starts none.
-  - Its session has the role `specialist`: its folder's `CLAUDE.md`, notes and skills in place of the project's. `KEPT` in
-    `specialistWork.ts` lists what it keeps of a crewmate's tools; one added later stays away until it is named there.
+  - Its session has the role `specialist`. It reads what a crewmate reads and then its own folder's `CLAUDE.md` and notes, which go first where they differ
+    (`forSpecialist` in `instructions.ts`). `brief` of `EngineSpecialists` gives all of it in this order, for the working copy or the project's
+    folder that the engine names, and `projectInstructions` gives the role nothing besides. Its skills are its own, the crew's and the runbooks', not the project's.
+  - `KEPT` in `specialistWork.ts` lists what it keeps of a crewmate's tools; one added later stays away until it is named there.
   - **The gate** has two halves. `specialistHold` (`policy/specialistGate.ts`) judges each tool call before it runs, a helper agent's too, and holds
     all it does not know, whatever the approval mode. Shell commands run in a macOS sandbox whose profile `specialistLock.ts` writes:
     writes in its place alone, no network, no other program of the Mac. Where no profile can be made, no command runs.
   - A held call runs once after the Owner's own press on a card that names it. For what the sandbox stops there is `run_outside`
     (`specialistOutside.ts`): the yes holds for that command, in that folder, with the files it names as they were.
   - A program it starts runs its script under a sandbox too, and the parts only read.
-  - `show_result` puts up the one card that ends its task. From a working copy that card is a merge, which `mergeGate` leaves to the
-    Owner's press alone, whatever merges by itself elsewhere. `keepAcceptedNote` then adds the note the card showed to the folder's `notes.md`.
+  - `show_result` puts up one card with its result. Under the Group Leader the Owner's Accept ends the task: from a working copy that card is a merge, which
+    `mergeGate` leaves to the Owner's press alone, whatever merges by itself elsewhere. `keepAcceptedNote` then adds the note the card showed to the folder's `notes.md`.
+  - Under a team lead the lead takes the result as any of its crew's: `answer_card`, `merge_crewmate` for a working copy, `close_crewmate`. No note is
+    shown or kept, and its session is told so (`isUnderLead` in `specialistInstructions.ts`). A held call still waits for the Owner's own press.
 - **The Owner's limits** (`src/backend/engine/limits.ts`; patch `H73`), one choice for all groups in `settings.json`, read at each use:
 
   | Key | Value; without one | Holds from |

@@ -16,9 +16,23 @@ Agents/Crew-specialists/tax-advisor/
 
 The folder's name is the specialist's name: letters, digits, `-` and `_`.
 
-It reads this `CLAUDE.md` in place of the project's, which is written for crewmates that build. What you wrote for all agents of the crew, in
-`Agents/Crew-agent/CLAUDE.md` and in the workspace's own folder, holds for it too, as [own-sessions.md](user-guide/own-sessions.md) says. Crew reads the
-folder anew each time a session opens, so a change holds from the next one.
+Crew reads the folder anew each time a session opens, so a change holds from the next one.
+
+## What it reads
+
+What a crewmate reads, and then its own, in this order, each with the files it imports:
+
+1. `Agents/Crew-agent/CLAUDE.md`, what you wrote for all agents of the crew.
+2. The `CLAUDE.md` of the workspace, and those of the folders on the way to the project. The switch
+   [Your general instructions](user-guide/own-sessions.md#your-general-instructions) leaves these out.
+3. The project's: `.crew/roles/specialist.md` in the project's folder when it is there, else the project's `CLAUDE.md`. An empty or unreadable
+   `specialist.md` counts as not there. For a task without a project there is nothing here.
+4. Its own `CLAUDE.md`.
+5. Its own `notes.md`.
+
+It is told that its own go first where they differ from the others. What a project's `CLAUDE.md` says to those who build gives it no tool, no duty and no
+permission: [what waits for your yes](#what-it-does-by-itself-and-what-waits-for-your-yes) is held by code. Write a `specialist.md` where that file has little
+for a specialist; it is for all specialists in that project.
 
 `specialist.json`:
 
@@ -50,7 +64,7 @@ fault too, for it may be a limit that was misspelt. A skill with a fault is left
 
 ## Where it writes
 
-- `worktree`: a working copy of its own. Its files go into the project when you accept the result.
+- `worktree`: a working copy of its own. Its files go into the project when you accept the result, or into its team lead's branch when the lead merges them.
 - `folder`: the project's folder itself. One task at a time works there, so others wait for their turn. Never the workspace's own folder, `Agents` or `Apps`.
 - `none`: it changes no file; the card is the answer.
 
@@ -72,5 +86,12 @@ What the gate does not hold:
 
 ## How its task ends
 
-It shows one card with the result. **Accept** closes the task, and from a working copy brings the files in. With **Ask for changes** it goes on. Its report alone
-never closes the task. If it proposes a note for its later tasks, the card shows the note, and Accept adds it to `notes.md`.
+It shows one card with the result. Its report alone never closes the task. Who takes the result depends on who started it:
+
+- **The Group Leader started it:** the card comes to you. **Accept** closes the task, and from a working copy brings the files in. With **Ask for changes** it
+  goes on. If it proposes a note for its later tasks, the card shows the note, and Accept adds it to `notes.md`.
+- **A team lead started it:** the lead takes the result as it takes any of its crew's. It answers the card, merges the files of a working copy into its own
+  branch, and closes the task. No note is kept. The card comes to you only when the lead passes it on or leaves it for 30 minutes; your answer then goes to
+  the specialist, and the lead still closes the task. A card that merges files stays with the lead.
+
+What it sends, deletes or changes outside its place waits for [your yes](#what-it-does-by-itself-and-what-waits-for-your-yes) in both cases.

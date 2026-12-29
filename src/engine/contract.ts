@@ -379,7 +379,10 @@ export type EngineStart = {
   readOnly?: EngineReadOnly;
   /** Pomade's list of the group's projects, which the engine's follows; without it the engine keeps a list of its own. */
   projects?: EngineProjects;
-  /** What an agent reads as the instructions for its folder, `cwd`; absent, the project's own file alone. The same for every group. */
+  /**
+   * What an agent reads as the instructions for its folder, `cwd`; absent, the project's own file alone. The same for every
+   * group. A specialist's session has them from `EngineSpecialists.brief` instead, together with its own.
+   */
   instructions?: (cwd: string, role: EngineRole) => EngineGiven | undefined;
   /** With them a brief names the documents its crewmate needs, or says that there are none; without them nobody asks. */
   documents?: EngineDocuments;
@@ -444,8 +447,11 @@ export type EngineSpecialists = {
   list: (project?: string) => EngineSpecialist[];
   /** What is wrong with the folder of this name; undefined when nothing is, or there is none. */
   fault: (name: string) => string | undefined;
-  /** What a session of it reads. Throws, in words for a person, when it can't be served. */
-  brief: (name: string) => { instructions: EngineGivenPiece[]; skills: EngineSkill[] };
+  /**
+   * All that a session of it reads as instructions, its own last, and its skills. `folder`: its project's, or the working
+   * copy it has of it; null for work in no project. Throws, in words for a person, when it can't be served.
+   */
+  brief: (name: string, folder: string | null) => { instructions: EngineGivenPiece[]; skills: EngineSkill[] };
   /** Why no specialist works in this folder of a project, a whole path; undefined when one may. */
   closedTo: (folder: string) => string | undefined;
   /** The file with the sandbox profile for the commands of a session, written at each question; undefined where none can be held. */

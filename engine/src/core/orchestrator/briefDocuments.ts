@@ -125,6 +125,7 @@ export function documentsSection(
     {
       ...placesOf(options, record.repoId, record.worktreeDir || undefined),
       ...(isLead(record) ? { role: "team-lead" as const } : {}),
+      ...(record.shape?.specialist ? { role: "specialist" as const } : {}),
     },
     nameOnly,
   );

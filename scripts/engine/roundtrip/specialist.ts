@@ -1,5 +1,5 @@
-// A specialist in the box. The Group Leader starts it on the Owner's words, in the project's own folder: it reads its own
-// instructions and not the project's, writes a paper, is stopped at a file outside, as a helper of its session is, asks to send the paper, sends it once on
+// A specialist in the box. The Group Leader starts it on the Owner's words, in the project's own folder: it reads the
+// crew's, the project's file for specialists and its own instructions last, writes a paper, is stopped at a file outside, as a helper of its session is, asks to send the paper, sends it once on
 // the Owner's yes and not twice, and shows its result, which closes its task and keeps its note once the Owner accepts it.
 // Then a team lead starts it for an answer. A folder of a specialist that is half written lies beside and hurts nothing.
 // The box is a sandbox itself and macOS starts none inside another, so here its shell runs nothing at all; what the lock
@@ -22,9 +22,12 @@ const PROJECT = join(workspace, "Projects/QuizLab");
 const git = projectFolder("Projects/QuizLab");
 projects.push({ id: "p-QuizLab", name: "QuizLab", root: "Projects/QuizLab", groupId: GROUP });
 const FOR_CREWMATES = "Only a crewmate reads this line.";
+const FOR_SPECIALISTS = "Papers of this project are one page long.";
 writeFileSync(join(PROJECT, "CLAUDE.md"), `${FOR_CREWMATES}\n`);
 git("add", "-A");
 git("commit", "--quiet", "-m", "Words for crewmates");
+mkdirSync(join(PROJECT, ".crew/roles"), { recursive: true });
+writeFileSync(join(PROJECT, ".crew/roles/specialist.md"), `${FOR_SPECIALISTS}\n`);
 mkdirSync(join(workspace, "Apps/pomade-crew"), { recursive: true });
 writeFileSync(join(workspace, "Apps/pomade-crew/settings.json"), `${JSON.stringify({ sessions: "own" })}\n`);
 
@@ -156,7 +159,9 @@ await until("the specialist asks the Owner on a card", 120, async () => (await r
 expect("the Group Leader was told of it, and not of the half-written one", told("first mate").includes("Taxes of a small business.") && !told("first mate").includes("lawyer"));
 expect("whose fault stands in the log", said.some((words) => words.includes("lawyer cannot be started")));
 expect("it reads its own instructions", told().includes(ROLE));
-expect("beside the crew's, and not the project's", told().includes("The crew's own instructions.") && !told().includes(FOR_CREWMATES));
+const order = ["The crew's own instructions.", FOR_SPECIALISTS, ROLE].map((words) => told().indexOf(words));
+expect("after the crew's and the project's file for specialists, which stands in place of its CLAUDE.md", order.every((place, at) => place > (order[at - 1] ?? -1)) && !told().includes(FOR_CREWMATES));
+expect("each once", told().split(ROLE).length === told().split("The crew's own instructions.").length);
 expect("and has its skill", told().includes("tax-letter"));
 const has = (name: string): boolean => (served.get("specialist") ?? []).some((each) => each.endsWith(name));
 expect("it can start nobody", has("run_outside") && has("WebFetch") && !["start_crewmate", "start_specialist", "spawn_crewmate"].some(has));

@@ -47,7 +47,7 @@ together (patch `H42`). Tests hold this page and every text an agent reads to th
 | `my_crew` | team lead | reads how its crew stands |
 | `tell_first_mate` | team lead | writes to the Group Leader in the middle of its work |
 | `start_specialist` | Group Leader, team lead | starts one of the Owner's specialists on a task; only while there is one |
-| `show_result` | specialist | puts up the card that ends its task when the Owner accepts the result |
+| `show_result` | specialist | puts up the card with its result, which the Owner accepts, or the team lead that started it |
 | `run_outside` | specialist | runs one command outside its place, once, after the Owner's yes to exactly that |
 | `show_test_card` | team lead | asks the Owner to test what it merged, on a card whose one button says that it is done |
 | `finish_work` | team lead | ends its own task, after the Owner's press and the closing work |

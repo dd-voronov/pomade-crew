@@ -11,6 +11,8 @@ import { briefDocuments } from "./briefDocuments.ts";
 import { DOCUMENT_MAX, documentPieces } from "./groupTexts.ts";
 import { insideAnswer, type InsideOptions } from "./inside.ts";
 import { crewInstructions } from "./instructions.ts";
+import { specialistLock } from "./specialistLock.ts";
+import { specialists } from "./specialists.ts";
 
 let workspace: string;
 beforeEach(() => {
@@ -102,6 +104,26 @@ describe("what an agent was given", () => {
     expect(seen()).toEqual([role, long, ["Projects/QuizLab/docs/short.md", "a document the task’s brief names", false]]);
     put("Projects/QuizLab/docs/short.md", "Shorter.\n");
     expect(seen()?.at(-1)?.[2]).toBe(true);
+  });
+
+  it("names a specialist's own files and notes for what they are, and the file for its role in the project", () => {
+    put("Projects/QuizLab/.crew/roles/specialist.md", "Papers lie in private/.");
+    put("Agents/Crew-specialists/lawyer/CLAUDE.md", "Cite the law.\n@law.md");
+    put("Agents/Crew-specialists/lawyer/law.md", "The law of 1992.");
+    put("Agents/Crew-specialists/lawyer/specialist.json", JSON.stringify({ format: 1, for: "contracts" }));
+    put("Agents/Crew-specialists/lawyer/notes.md", "Nora signs.");
+    const say = (): void => undefined;
+    const folder = join(workspace, PROJECT.root);
+    const instructions = crewInstructions({ workspace, agentFolder: join(workspace, "Agents/Crew-agent"), say });
+    const { instructions: pieces } = specialists({ workspace, instructions, say }).ofGroup("g", specialistLock({ workspace, state: join(workspace, "state"), closed: () => [] })).brief("lawyer", folder);
+    const { opening } = look({ folder, opening: { at: 5, preset: true, pieces } });
+    expect(joined(opening?.parts)).toBe(givenText(pieces));
+    expect(opening?.parts.map(({ title, from, changed }) => [title, from, changed ?? false])).toEqual([
+      ["Projects/QuizLab/.crew/roles/specialist.md", "the project’s own for this role, in place of its CLAUDE.md", false],
+      ["Agents/Crew-specialists/lawyer/CLAUDE.md", "the specialist’s own", false],
+      ["Agents/Crew-specialists/lawyer/law.md", "imported by Agents/Crew-specialists/lawyer/CLAUDE.md", false],
+      ["Agents/Crew-specialists/lawyer/notes.md", "the specialist’s notes from its earlier tasks", false],
+    ]);
   });
 
   it("puts the word that GROUP.md was cut after it, and a cut one is no changed one", () => {

@@ -45,8 +45,13 @@ export type HostSpecialists = {
   list: (project?: string) => readonly HostSpecialist[];
   /** Why one of this name is not in the list, or undefined when nothing of it is there. */
   fault: (name: string) => string | undefined;
-  /** What a session of it reads and can do; throws in plain words when its folder cannot serve one. */
-  brief: (name: string) => { instructions: readonly GivenPiece[]; skills: RunbookSkillFiles[] };
+  /**
+   * All a session of it reads as instructions, the crew's and the project's
+   * with its own last, and its skills. `folder` is its project's or its
+   * working copy of it; null without a project. Throws in plain words when
+   * its own folder cannot serve one.
+   */
+  brief: (name: string, folder: string | null) => { instructions: readonly GivenPiece[]; skills: RunbookSkillFiles[] };
   /** Why no specialist works in this folder of a project's own, or undefined. */
   closedTo: (folder: string) => string | undefined;
   /**

@@ -33,6 +33,8 @@ describe("what the host gives a coding session to read", () => {
     nameHostResources({ instructions: (path, role) => ({ path, content: role }), skillRoots: [] });
     expect(projectInstructions(cwd)?.content).toBe("crewmate");
     expect(projectInstructions(cwd, "team-lead")?.content).toBe("team-lead");
+    // A specialist's come with its own.
+    expect(projectInstructions(cwd, "specialist")).toBeUndefined();
   });
 
   it("brings the host's skills to a Claude session, ahead of the working copy's", async () => {

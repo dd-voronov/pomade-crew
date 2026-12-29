@@ -35,6 +35,8 @@ export function projectInstructions(
   cwd: string,
   role: SessionRole = "crewmate",
 ): ProjectInstructions | undefined {
+  // A specialist's session has them among its own, in the order the host gives (`HostSpecialists.brief`).
+  if (role === "specialist") return undefined;
   const host = hostResources();
   if (host) return host.instructions(cwd, role);
   for (const name of PROJECT_INSTRUCTION_FILES) {

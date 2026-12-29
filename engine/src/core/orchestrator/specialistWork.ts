@@ -11,7 +11,7 @@ import { ACCEPT_RESULT, isResultCard, RESULT_CARD, REWORK_RESULT, SPECIALIST_TOO
 import { type SpecialistFacts, specialistInstructions } from "../prompts/specialistInstructions";
 import { SPECIALIST_OUTSIDE, specialistHold } from "../policy/specialistGate";
 import { crewmateCardId } from "./cardEmit";
-import { crewOf, isLead } from "./chain";
+import { crewOf, isLead, leadOf } from "./chain";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewmateSpec } from "./crewSession";
@@ -203,7 +203,7 @@ export class SpecialistWork {
       },
       ...(isItself && task
         ? {
-            served: this.served(record, listed),
+            served: this.served(record, listed, at.cwd),
             tools: {
               showResult: (input) => this.showResult(task, input),
               runOutside: (command, signal) => door.run(command, signal),
@@ -213,8 +213,11 @@ export class SpecialistWork {
     };
   }
 
-  private served(record: TaskRecord, listed: HostSpecialist): SpecialistServed {
-    const brief = hostSpecialists()?.brief(listed.name);
+  private served(record: TaskRecord, listed: HostSpecialist, cwd: string): SpecialistServed {
+    const project = this.projectOf(record);
+    // In the project's folder it may work in one inside, which has no instructions of the project's.
+    const folder = project ? (record.shape?.in_place ? project.path : cwd) : null;
+    const brief = hostSpecialists()?.brief(listed.name, folder);
     if (!brief) throw new Error(`The specialist "${listed.name}" can't work now: its folder is gone.`);
     return {
       facts: {
@@ -222,6 +225,7 @@ export class SpecialistWork {
         where: placeOf(record),
         tools: listed.tools,
         ...(listed.card ? { card: listed.card } : {}),
+        ...(leadOf(this.core.options.tasks, record.id) ? { isUnderLead: true } : {}),
       },
       own: brief.instructions,
       skills: brief.skills,
@@ -295,13 +299,14 @@ export class SpecialistWork {
     }
   }
 
-  /** The one card that ends the task: the captain takes the result, or says what to change. */
+  /** The one card with the result: the captain takes it, which ends the task, or says what to change. Under a team lead the lead does, and no note is kept. */
   private async showResult(
     task: TaskRuntime,
     input: Parameters<SpecialistTools["showResult"]>[0],
   ): Promise<string> {
     const { tasks } = this.core.options;
-    const note = input.note?.trim();
+    const isUnderLead = leadOf(tasks, task.id) !== undefined;
+    const note = isUnderLead ? undefined : input.note?.trim();
     const record = tasks.get(task.id);
     const isChange = record !== undefined && placeOf(record) === "worktree";
     // What is not committed would not go in, and the card would not say so.
@@ -332,7 +337,7 @@ export class SpecialistWork {
     });
     const said = typeof shown === "string" ? shown : undefined;
     // i18n-exempt: served to a specialist's model
-    return `Your result is on its card. Report as finished and end your turn: the task closes when the captain accepts it, and their words bring you back if something is to change.${said ? ` ${said}` : ""}`;
+    return `Your result is on its card. Report as finished and end your turn: ${isUnderLead ? "your team lead takes it and closes the task" : "the task closes when the captain accepts it"}, and their words bring you back if something is to change.${said ? ` ${said}` : ""}`;
   }
 }
 

@@ -130,7 +130,7 @@ A [crewmate's](crewmates.md) card names its task, such as `QUIZ-1 Add a timer`. 
 - **It does not fit main** (own sessions): the card says that the merge waits. The crewmate repairs the work, and then it merges by itself. If it has become
   another work by then, you are asked again.
 
-A [team lead](team-leads.md#your-test-at-the-end) stays after its merge and asks you to test the work. A [specialist](team-leads.md#specialists) shows its result on a card with
+A [team lead](team-leads.md#your-test-at-the-end) stays after its merge and asks you to test the work. A [specialist](team-leads.md#specialists) that the Group Leader started shows its result on a card with
 **Accept** and **Ask for changes**. A task that has reached its cost limit [asks whether it goes on](own-sessions.md#at-a-cost-limit).
 
 ### A card with a pull request

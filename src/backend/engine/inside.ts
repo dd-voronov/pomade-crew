@@ -13,6 +13,7 @@ import type { GroupProject } from "../../groups/api.ts";
 import { AGENT_FOLDER } from "./agentFolder.ts";
 import { documentPieces, headOf } from "./groupTexts.ts";
 import { ROLES_FOLDER, textAt, wayInto } from "./instructions.ts";
+import { NOTES, SPECIALISTS_FOLDER } from "./specialists.ts";
 
 /** The tools whose answers are files. */
 const READING = ["Read", "read_project_file"];
@@ -48,6 +49,7 @@ function sourceWords({ path, importedBy, inBrief }: EngineInstructionsFile, { wo
   if (importedBy !== undefined) return `imported by ${fileOf(importedBy).shown}`;
   const at = basename(dirname(path)) === ".claude" ? dirname(dirname(path)) : dirname(path);
   if (at === join(workspace, AGENT_FOLDER)) return "for every agent of the crew";
+  if (dirname(at) === join(workspace, SPECIALISTS_FOLDER)) return basename(path) === NOTES ? "the specialist’s notes from its earlier tasks" : "the specialist’s own";
   if (at === workspace) return "the workspace’s, for every agent in it";
   if (at.endsWith(`${sep}${ROLES_FOLDER}`)) return "the project’s own for this role, in place of its CLAUDE.md";
   const inProject = (folder !== null && (at === folder || wayInto(folder, at) !== undefined)) || projects.some(({ root }) => at === join(workspace, root));

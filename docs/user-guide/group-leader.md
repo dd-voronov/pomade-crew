@@ -59,7 +59,7 @@ In Crew's own sessions, press **Group** at the top of the Group Leader's screen 
 - **Everything:** every change merges by itself, whatever its risk.
 
 You are told of each such merge afterwards. The choice holds for merges into main, of [team leads](team-leads.md#team-leads) and of single crewmates; a lead decides itself what goes into its own branch.
-A direction that says "ask me" still asks, a team lead still waits for your test, and a [specialist's](team-leads.md#specialists) result for your press. The choice is kept on this Mac:
+A direction that says "ask me" still asks, a team lead still waits for your test, and the result of a [specialist](team-leads.md#specialists) that the Group Leader started for your press. The choice is kept on this Mac:
 on another one it is **Nothing** until you choose there.
 
 ### Directions, settings and projects

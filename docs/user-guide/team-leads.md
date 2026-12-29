@@ -60,10 +60,13 @@ A specialist is a crewmate with a role you define, such as a tax advisor: with i
 folder in `Agents/Crew-specialists`. [Specialists](../SPECIALISTS.md) says how.
 
 - **Who starts it:** the Group Leader or a team lead, when the work fits. You can ask for it by name.
+- **It works by** your instructions for the crew and the project, as a crewmate does, and by its own, which
+  [go first](../SPECIALISTS.md#what-it-reads) where they differ.
 - **Without asking** it reads, searches the web and writes documents in its project.
 - **It asks on a card** before it sends, deletes or changes anything else.
-- **Its result** comes on a card with **Accept** and **Ask for changes**, and always waits for your press, whatever you chose under [What merges without
-  you](group-leader.md#what-merges-without-you).
+- **Its result**, when the Group Leader started it, comes to you on a card with **Accept** and **Ask for changes**, and waits for your press, whatever you
+  chose under [What merges without you](group-leader.md#what-merges-without-you). When a team lead started it, [the lead takes the
+  result](../SPECIALISTS.md#how-its-task-ends), as from any of its crew.
 
 On the screen it stands among the crew, and its task says **Specialist** and its role.
 

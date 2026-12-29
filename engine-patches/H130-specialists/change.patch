@@ -311,6 +311,18 @@ index b22e375a90b7c52e1a04c77e4e5fd60e154205e7..fb5c1f379d5cb6155ff7201d04e3434f
    // Consents the card carries, each kept somewhere other than its actions.
    if (facts.allowance || facts.validationDecision) return undefined;
    if (card.requiredActions !== undefined || card.designOnly) return undefined;
+diff --git a/src/core/orchestrator/briefDocuments.ts b/src/core/orchestrator/briefDocuments.ts
+index 7f9891b4977ab17962c71fe403063886e1beb59b..99ba536c01ae7e7a112f9f8abcdd56cd816668f3 100644
+--- a/src/core/orchestrator/briefDocuments.ts
++++ b/src/core/orchestrator/briefDocuments.ts
+@@ -125,6 +125,7 @@ export function documentsSection(
+     {
+       ...placesOf(options, record.repoId, record.worktreeDir || undefined),
+       ...(isLead(record) ? { role: "team-lead" as const } : {}),
++      ...(record.shape?.specialist ? { role: "specialist" as const } : {}),
+     },
+     nameOnly,
+   );
 diff --git a/src/core/orchestrator/cardDecisionActions.ts b/src/core/orchestrator/cardDecisionActions.ts
 index bad60e5a24aee845bd9bb0e99e11570fb557b441..837f31f58b253ed66e6edfcd6938d0ace773eb7d 100644
 --- a/src/core/orchestrator/cardDecisionActions.ts
@@ -1066,17 +1078,17 @@ index 0000000000000000000000000000000000000000..06da1b5f06eb75c42a39053b0ce4c7e2
 +}
 diff --git a/src/core/orchestrator/specialistWork.git.test.ts b/src/core/orchestrator/specialistWork.git.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..179b3f8f3c2aed10557a6a3a61be865447d9ffd3
+index 0000000000000000000000000000000000000000..dff1c96de2714a818a95beb67a3d3b745a86ad1a
 --- /dev/null
 +++ b/src/core/orchestrator/specialistWork.git.test.ts
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,176 @@
 +/**
 + * Where a specialist's papers go, over real git: from a working copy of its
 + * own into the project by the captain's press alone, and in the project's own
 + * folder until they accept.
 + */
 +import { execFileSync } from "node:child_process";
-+import { existsSync, writeFileSync } from "node:fs";
++import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 +import { join } from "node:path";
 +import { fileURLToPath } from "node:url";
 +import { afterEach, expect, it, vi } from "vitest";
@@ -1122,6 +1134,7 @@ index 0000000000000000000000000000000000000000..179b3f8f3c2aed10557a6a3a61be8654
 +    ...more,
 +  } as Parameters<typeof setup>[1]);
 +  const project = gitRepo("quizlab");
++  mkdirSync(join(project.dir, "taxes"));
 +  const { repo } = await h.repos.setup({ kind: "adopt", path: project.dir, name: "quizlab" });
 +  h.repos.configure(repo.id, { delivery: "local-only", rigor: "quick" });
 +  const filing = specialistFiling({ specialist: "tax-advisor", title: "Write the tax letter", goal: "A letter to the office.", where }, { id: repo.id, path: repo.path, kind: repo.kind });
@@ -1153,10 +1166,11 @@ index 0000000000000000000000000000000000000000..179b3f8f3c2aed10557a6a3a61be8654
 +}
 +
 +it("a paper in a working copy goes into the project when the captain accepts, and by nobody else", async () => {
-+  const { kept } = hostWith();
++  const { kept, folders } = hostWith();
 +  const h = await working("worktree");
 +  const copy = h.tasks.get(h.taskId)?.worktreeDir ?? "";
 +  expect(h.session.cwd).toBe(copy);
++  expect(folders).toEqual([copy]);
 +  writeFileSync(join(copy, "letter.md"), "Dear office\n");
 +  expect(await h.show()).toContain("not committed");
 +  gitIn(copy, "add", "letter.md");
@@ -1206,6 +1220,14 @@ index 0000000000000000000000000000000000000000..179b3f8f3c2aed10557a6a3a61be8654
 +  await h.supervisor.disposeAll();
 +});
 +
++it("in a folder inside the project it is given the instructions of the project", async () => {
++  const { folders } = hostWith({ folder: "taxes" });
++  const h = await working("folder");
++  expect(h.session.cwd).toBe(join(h.project.dir, "taxes"));
++  expect(folders).toEqual([h.project.dir]);
++  await h.supervisor.disposeAll();
++});
++
 +it("a program it starts runs under the lock, and a part of it reaches no further than reading", async () => {
 +  const { places } = hostWith();
 +  const locks: (string | undefined)[] = [];
@@ -1238,10 +1260,10 @@ index 0000000000000000000000000000000000000000..179b3f8f3c2aed10557a6a3a61be8654
 +});
 diff --git a/src/core/orchestrator/specialistWork.test.ts b/src/core/orchestrator/specialistWork.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b5061257240dd0
+index 0000000000000000000000000000000000000000..75c6c8dbf3921e8fb19f56b61e79178908154fc0
 --- /dev/null
 +++ b/src/core/orchestrator/specialistWork.test.ts
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,334 @@
 +/**
 + * A specialist (`specialistWork.ts`): who is told of one, how the first mate
 + * and a team lead start it, what its session is opened with, and that its
@@ -1261,15 +1283,22 @@ index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b50612
 +} from "../../../tests/helpers/crewHarness";
 +import { hostWith } from "../../../tests/helpers/specialists";
 +import { SPECIALIST_TOOLS } from "../axi/specialistTools";
++import { createStartSpecialistTool, START_SPECIALIST_TOOL } from "../pi/specialistTools";
++import { specialistInstructions } from "../prompts/specialistInstructions";
 +import { CLAUDE_SEAT_TOOL_PREFIX } from "../storage/sessionReader";
 +import { ActionGate } from "../policy/actionGateService";
 +import { claudeActionGate } from "../claude/claudeActionGate";
++import type { HostDocumentPlaces } from "../host";
++import { nameHostDocuments } from "./briefDocuments";
 +import { crewmateCardId } from "./cardEmit";
 +import { nameHostSpecialists } from "./specialists";
 +import { specialistFiling } from "./specialistStart";
 +
 +fakeCrewTimersEachTest();
-+afterEach(() => nameHostSpecialists(undefined));
++afterEach(() => {
++  nameHostSpecialists(undefined);
++  nameHostDocuments(undefined);
++});
 +
 +const ON_CLAUDE = {
 +  alsoServes: ["claude"] as const,
@@ -1347,8 +1376,9 @@ index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b50612
 +});
 +
 +it("works on its own instructions, skills and few tools", async () => {
-+  hostWith();
++  const { folders } = hostWith();
 +  const { session, taskId, tasks } = await started();
++  expect(folders).toEqual([null]);
 +  expect(tasks.get(taskId)?.shape).toMatchObject({ specialist: "tax-advisor", deliverable: "answer", autonomy_ask: false });
 +  expect(session).toMatchObject({ role: "specialist", personalResources: false });
 +  expect("instructions" in session && session.instructions.base).toMatch(/You are the specialist "tax-advisor"[^]*Cite the law you rest on\./);
@@ -1368,6 +1398,35 @@ index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b50612
 +  expect(session.shell?.env).toMatchObject({ GIT_CONFIG_KEY_0: "gc.auto" });
 +  expect(Object.keys(session.shell?.env ?? {}).filter((name) => name.startsWith("INFINITARY"))).toEqual([]);
 +  expect([isHeld("Write", { file_path: join(session.cwd, "a.md") }), isHeld("Write", { file_path: "/etc/hosts" })]).toEqual([false, true]);
++});
++
++it("the documents of its brief are held against what a specialist reads", async () => {
++  hostWith();
++  const brief = vi.fn((_named: readonly string[], _places: HostDocumentPlaces) => "HANDED OVER");
++  nameHostDocuments({ check: (named) => ({ documents: [...named], notYet: [] }), brief });
++  const h = crew();
++  const filing = specialistFiling({ ...ASK, documents: ["docs/a.md"] }, undefined);
++  if ("refused" in filing) throw new Error(filing.refused);
++  await h.supervisor.intake.commission(filing);
++  await tick();
++  expect(brief.mock.lastCall?.[0]).toEqual(["docs/a.md"]);
++  expect(brief.mock.lastCall?.[1]).toMatchObject({ role: "specialist" });
++});
++
++it("each is told who takes the result: the captain, or the team lead who started it", () => {
++  const facts = { name: "tax-advisor", where: "worktree", tools: ["web"] } as const;
++  const alone = specialistInstructions(facts);
++  expect(alone).toMatch(/into the project when the captain accepts[^]*The task closes when the captain accepts it[^]*ask the first mate[^]*the captain decides whether it is kept/);
++  expect(alone).not.toContain("team lead");
++  const underLead = specialistInstructions({ ...facts, isUnderLead: true });
++  expect(underLead).toMatch(/into your team lead's branch when the lead merges them[^]*which goes to your team lead[^]*No note is kept/);
++  expect(underLead).not.toMatch(/captain accepts|whether it is kept/);
++  // What leaves its place is the captain's to allow in both.
++  for (const words of [alone, underLead]) expect(words).toContain("each need the captain's yes");
++  const mates = createStartSpecialistTool(async () => "");
++  expect(mates.description).toContain("closes when the captain accepts the result");
++  expect(START_SPECIALIST_TOOL.description).toMatch(/You take its result[^]*the captain alone allows/);
++  expect(JSON.stringify(START_SPECIALIST_TOOL)).not.toContain("captain accepts");
 +});
 +
 +it("without the web among its tools it asks before a page", async () => {
@@ -1423,8 +1482,8 @@ index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b50612
 +  expect(h.tasks.get(h.taskId)?.status).toBe("active");
 +});
 +
-+it("a team lead starts one of its crew, and is told why when it can't", async () => {
-+  hostWith();
++it("a team lead starts one of its crew and takes its result, and is told why when it can't start one", async () => {
++  const { kept } = hostWith();
 +  const h = crew();
 +  const { taskId: lead } = await h.supervisor.intake.commission({ title: "Open the shop", intent: intentOf("open it"), shape: { role: "lead" } });
 +  await tick();
@@ -1440,6 +1499,21 @@ index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b50612
 +  expect(h.specs[1]?.specialist).toBeDefined();
 +  expect(h.specs[1]?.lead).toBeUndefined();
 +  expect(h.specs[1]?.onStartSpecialist).toBeUndefined();
++  // The lead takes the result, and nothing says that a note is kept.
++  const own = h.sessionSpecs[1];
++  expect(own && "instructions" in own && own.instructions.base).toMatch(/one card, which goes to your team lead[^]*ask your team lead for it[^]*No note is kept/);
++  const id = task?.id ?? "";
++  expect(await h.specs[1]?.specialist?.showResult({ title: "21%", body: "<p>21%.</p>", note: "It is 21%." })).toContain("your team lead takes it");
++  h.sessions[1]?.emit({ type: "assistant_delta", taskId: id, text: "It is on its card." });
++  h.sessions[1]?.emit({ type: "turn_end", taskId: id });
++  h.sessions[1]?.finishPrompt();
++  await tick();
++  const card = crewmateCardId(id, "result");
++  expect(h.supervisor.cards.get(card)?.body).not.toContain("notes");
++  expect(await h.specs[0]?.lead?.answerCard({ card, choice: "accept" })).toContain("Answered");
++  expect(await h.specs[0]?.lead?.close({ task: id, reason: "taken", confirm: true })).toContain("Closed");
++  expect(h.tasks.get(id)?.status).toBe("done");
++  expect(kept).toEqual([]);
 +});
 +
 +it("can't be anything else beside, nor be escalated", async () => {
@@ -1526,10 +1600,10 @@ index 0000000000000000000000000000000000000000..736213237c39bd14dae855e6c4b50612
 +});
 diff --git a/src/core/orchestrator/specialistWork.ts b/src/core/orchestrator/specialistWork.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba321ddd38
+index 0000000000000000000000000000000000000000..fe11b2dc1e88ed94c7a820e46629e33948167f11
 --- /dev/null
 +++ b/src/core/orchestrator/specialistWork.ts
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,352 @@
 +import { mkdirSync } from "node:fs";
 +import type { RunbookSkillFiles } from "@shared/runbooks";
 +import type { GivenPiece } from "../session/given";
@@ -1543,7 +1617,7 @@ index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba
 +import { type SpecialistFacts, specialistInstructions } from "../prompts/specialistInstructions";
 +import { SPECIALIST_OUTSIDE, specialistHold } from "../policy/specialistGate";
 +import { crewmateCardId } from "./cardEmit";
-+import { crewOf, isLead } from "./chain";
++import { crewOf, isLead, leadOf } from "./chain";
 +import type { CrewCore } from "./crewCore";
 +import type { TaskRuntime } from "./crewRuntime";
 +import type { CrewmateSpec } from "./crewSession";
@@ -1735,7 +1809,7 @@ index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba
 +      },
 +      ...(isItself && task
 +        ? {
-+            served: this.served(record, listed),
++            served: this.served(record, listed, at.cwd),
 +            tools: {
 +              showResult: (input) => this.showResult(task, input),
 +              runOutside: (command, signal) => door.run(command, signal),
@@ -1745,8 +1819,11 @@ index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba
 +    };
 +  }
 +
-+  private served(record: TaskRecord, listed: HostSpecialist): SpecialistServed {
-+    const brief = hostSpecialists()?.brief(listed.name);
++  private served(record: TaskRecord, listed: HostSpecialist, cwd: string): SpecialistServed {
++    const project = this.projectOf(record);
++    // In the project's folder it may work in one inside, which has no instructions of the project's.
++    const folder = project ? (record.shape?.in_place ? project.path : cwd) : null;
++    const brief = hostSpecialists()?.brief(listed.name, folder);
 +    if (!brief) throw new Error(`The specialist "${listed.name}" can't work now: its folder is gone.`);
 +    return {
 +      facts: {
@@ -1754,6 +1831,7 @@ index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba
 +        where: placeOf(record),
 +        tools: listed.tools,
 +        ...(listed.card ? { card: listed.card } : {}),
++        ...(leadOf(this.core.options.tasks, record.id) ? { isUnderLead: true } : {}),
 +      },
 +      own: brief.instructions,
 +      skills: brief.skills,
@@ -1827,13 +1905,14 @@ index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba
 +    }
 +  }
 +
-+  /** The one card that ends the task: the captain takes the result, or says what to change. */
++  /** The one card with the result: the captain takes it, which ends the task, or says what to change. Under a team lead the lead does, and no note is kept. */
 +  private async showResult(
 +    task: TaskRuntime,
 +    input: Parameters<SpecialistTools["showResult"]>[0],
 +  ): Promise<string> {
 +    const { tasks } = this.core.options;
-+    const note = input.note?.trim();
++    const isUnderLead = leadOf(tasks, task.id) !== undefined;
++    const note = isUnderLead ? undefined : input.note?.trim();
 +    const record = tasks.get(task.id);
 +    const isChange = record !== undefined && placeOf(record) === "worktree";
 +    // What is not committed would not go in, and the card would not say so.
@@ -1864,7 +1943,7 @@ index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba
 +    });
 +    const said = typeof shown === "string" ? shown : undefined;
 +    // i18n-exempt: served to a specialist's model
-+    return `Your result is on its card. Report as finished and end your turn: the task closes when the captain accepts it, and their words bring you back if something is to change.${said ? ` ${said}` : ""}`;
++    return `Your result is on its card. Report as finished and end your turn: ${isUnderLead ? "your team lead takes it and closes the task" : "the task closes when the captain accepts it"}, and their words bring you back if something is to change.${said ? ` ${said}` : ""}`;
 +  }
 +}
 +
@@ -1879,10 +1958,10 @@ index 0000000000000000000000000000000000000000..93ef6f1cc52ae57c8ae7b229beeb4cba
 +}
 diff --git a/src/core/orchestrator/specialists.ts b/src/core/orchestrator/specialists.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab5f56da5bea63b2abdd1858135a9e303c210e95
+index 0000000000000000000000000000000000000000..1b367bba887febfc6b924694359594d33091ada1
 --- /dev/null
 +++ b/src/core/orchestrator/specialists.ts
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,146 @@
 +import type { RunbookSkillFiles } from "@shared/runbooks";
 +import { OwnCoreValue } from "../ownCore";
 +import { leadOf } from "./chain";
@@ -1930,8 +2009,13 @@ index 0000000000000000000000000000000000000000..ab5f56da5bea63b2abdd1858135a9e30
 +  list: (project?: string) => readonly HostSpecialist[];
 +  /** Why one of this name is not in the list, or undefined when nothing of it is there. */
 +  fault: (name: string) => string | undefined;
-+  /** What a session of it reads and can do; throws in plain words when its folder cannot serve one. */
-+  brief: (name: string) => { instructions: readonly GivenPiece[]; skills: RunbookSkillFiles[] };
++  /**
++   * All a session of it reads as instructions, the crew's and the project's
++   * with its own last, and its skills. `folder` is its project's or its
++   * working copy of it; null without a project. Throws in plain words when
++   * its own folder cannot serve one.
++   */
++  brief: (name: string, folder: string | null) => { instructions: readonly GivenPiece[]; skills: RunbookSkillFiles[] };
 +  /** Why no specialist works in this folder of a project's own, or undefined. */
 +  closedTo: (folder: string) => string | undefined;
 +  /**
@@ -2141,11 +2225,12 @@ index e1a8498b0771c68284886ed41a23c3e2b37c3aa1..6430ff8d63642de784d5f5ba59cd58e3
  /**
 diff --git a/src/core/pi/specialistTools.ts b/src/core/pi/specialistTools.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..767378cfa1efee3638037280f52dc893c8ba7901
+index 0000000000000000000000000000000000000000..277de5ef9c87d3dfbafbf23441d2e08a91af4f5c
 --- /dev/null
 +++ b/src/core/pi/specialistTools.ts
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,164 @@
 +import { Type } from "typebox";
++import { LEAD_TOOLS } from "../axi/leadTools";
 +import { SPECIALIST_TOOLS } from "../axi/specialistTools";
 +import { DOCUMENTS_DESCRIPTION, documentsUnsaid } from "../orchestrator/briefDocuments";
 +import type { StartSpecialistInput } from "../orchestrator/specialistStart";
@@ -2157,25 +2242,23 @@ index 0000000000000000000000000000000000000000..767378cfa1efee3638037280f52dc893
 + * lists none (`orchestrator/specialists.ts`).
 + */
 +
-+const START = {
-+  name: SPECIALIST_TOOLS.start,
-+  label: "Start specialist",
-+  description:
-+    "Start one of the captain's specialists on a task: a crewmate with instructions, skills and tools of its own, for work in its field that is no code. The list says who there is and what each is for. It knows only what you write here and the documents you name. Its task closes when the captain accepts the result on its card, never by its report.",
-+} as const;
++const START = { name: SPECIALIST_TOOLS.start, label: "Start specialist" } as const;
++const WHAT =
++  "Start one of the captain's specialists on a task: a crewmate with instructions, skills and tools of its own, for work in its field that is no code. The list says who there is and what each is for. It knows only what you write here and the documents you name.";
 +
-+const ASKED = {
++/** `taken`: when the files of a working copy go in, and where. */
++const askedFor = (taken: string) => ({
 +  specialist: Type.String({ description: "Its name, as the list has it." }),
 +  title: Type.String({ description: "Sentence-case title saying what it does (max 64 chars)." }),
 +  goal: Type.String({ description: "What done looks like, and all it must know." }),
 +  where: Type.Optional(
 +    stringEnum(["worktree", "folder", "none"], {
 +      description:
-+        "Where it writes: worktree, a working copy whose files go into the project when the captain accepts; folder, the project's folder itself, one task at a time; none, it only answers. Left out, its own choice, else worktree in a project with git and folder in one without.",
++        `Where it writes: worktree, a working copy whose files go into ${taken}; folder, the project's folder itself, one task at a time; none, it only answers. Left out, its own choice, else worktree in a project with git and folder in one without.`,
 +    }),
 +  ),
 +  documents: Type.Optional(Type.Array(Type.String(), { description: DOCUMENTS_DESCRIPTION })),
-+} as const;
++});
 +
 +type Asked = {
 +  specialist: string;
@@ -2207,8 +2290,9 @@ index 0000000000000000000000000000000000000000..767378cfa1efee3638037280f52dc893
 +): BoundTool {
 +  return boundTool({
 +    ...START,
++    description: `${WHAT} Its task closes when the captain accepts the result on its card, never by its report.`,
 +    parameters: Type.Object({
-+      ...ASKED,
++      ...askedFor("the project when the captain accepts"),
 +      user_words: Type.Optional(
 +        Type.String({ description: "The captain's verbatim words for this task; else omit." }),
 +      ),
@@ -2239,8 +2323,9 @@ index 0000000000000000000000000000000000000000..767378cfa1efee3638037280f52dc893
 +/** A team lead's: in the lead's own project, of its crew. */
 +export const START_SPECIALIST_TOOL = crewmateTool({
 +  ...START,
++  description: `${WHAT} You take its result as you take any of your crew's: ${LEAD_TOOLS.answerCard} answers its card, ${LEAD_TOOLS.merge} takes the files of a working copy, and ${LEAD_TOOLS.close} closes a task that is still open. What it wants to send, delete or change outside its place the captain alone allows.`,
 +  parameters: Type.Object({
-+    ...ASKED,
++    ...askedFor("your branch when you merge them"),
 +    after: Type.Optional(
 +      Type.Array(Type.String(), { description: "Tasks of your crew that must close first, by key." }),
 +    ),
@@ -2264,7 +2349,7 @@ index 0000000000000000000000000000000000000000..767378cfa1efee3638037280f52dc893
 +  name: SPECIALIST_TOOLS.result,
 +  label: "Show result",
 +  description:
-+    "Show your finished result to the captain on the one card that ends your task: they accept it, or say what to change. Call it again after a change and the same card is redrawn. Commit your files first when you work in a working copy of your own. Any question on the way goes on a card of its own with emit_card.",
++    "Show your finished result on the one card of it, to the captain, or to your team lead when you have one: they accept it, or say what to change. Call it again after a change and the same card is redrawn. Commit your files first when you work in a working copy of your own. Any question on the way goes on a card of its own with emit_card.",
 +  parameters: Type.Object({
 +    title: Type.String({ description: "The result in one line, sentence case." }),
 +    body: Type.String({
@@ -2273,7 +2358,7 @@ index 0000000000000000000000000000000000000000..767378cfa1efee3638037280f52dc893
 +    note: Type.Optional(
 +      Type.String({
 +        description:
-+          "What you learned that a later task of yours needs, in a few plain sentences. The card shows it, and it goes into your notes only when the captain accepts.",
++          "What you learned that a later task of yours needs, in a few plain sentences. The card shows it, and it goes into your notes only when the captain accepts. Leave it out when you have a team lead: no note is kept then.",
 +      }),
 +    ),
 +  }),
@@ -2522,10 +2607,10 @@ index b64335fb4c3f9113f01b75c39670bf70410c9b0f..01dc9e0f5d47bd371061d163d7f014ef
      this.running.set(programId, running);
 diff --git a/src/core/prompts/specialistInstructions.ts b/src/core/prompts/specialistInstructions.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..caf313d4a37d1f9374f0bb0677525b2a8916bcb2
+index 0000000000000000000000000000000000000000..ac949dca1727b9ec3614c40b6a13b53b4cc18547
 --- /dev/null
 +++ b/src/core/prompts/specialistInstructions.ts
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,42 @@
 +import { SPECIALIST_TOOLS } from "../axi/specialistTools";
 +
 +export type SpecialistFacts = {
@@ -2534,38 +2619,53 @@ index 0000000000000000000000000000000000000000..caf313d4a37d1f9374f0bb0677525b2a
 +  tools: readonly ("web" | "browser" | "github")[];
 +  /** What the captain wants on its result card. */
 +  card?: string;
++  /** A team lead started it, or stands over its task: the lead takes the result, and no note is kept. */
++  isUnderLead?: boolean;
 +};
 +
-+const PLACE: Record<SpecialistFacts["where"], string> = {
++const placeWords = (isUnderLead: boolean): Record<SpecialistFacts["where"], string> => ({
 +  none: "You only answer: nothing you do changes a file, and your result is what the card says.",
 +  folder:
 +    "You write in the folder you work in, which is the project's own and not a copy: nobody else works there until you are done. Where that folder has a git repository of its own, commit your own files there, by name, and nobody else's.",
-+  worktree:
-+    "You write in a working copy of your own, on a branch of your own. Commit your files before you show the result; they go into the project when the captain accepts.",
-+};
++  worktree: `You write in a working copy of your own, on a branch of your own. Commit your files before you show the result; they go into ${isUnderLead ? "your team lead's branch when the lead merges them" : "the project when the captain accepts"}.`,
++});
 +
 +/**
 + * What a specialist is told beside what every crewmate is. It stands after
-+ * those words, so where the two differ this is read last; the specialist's
-+ * own instructions follow it.
++ * those words, so where the two differ this is read last; the captain's
++ * instructions follow it, the specialist's own at the end.
 + */
 +// i18n-exempt: served to a specialist's model, never shown
 +export function specialistInstructions(facts: SpecialistFacts): string {
++  const { isUnderLead = false } = facts;
 +  const without = [
 +    ...(facts.tools.includes("web") ? [] : ["the web"]),
 +    ...(facts.tools.includes("github") ? [] : ["GitHub"]),
 +  ];
 +  return [
 +    `# You are the specialist "${facts.name}"`,
-+    `You are a crewmate with a role of its own. What you read above about code, pull requests, checks and merge cards is for crewmates that build; it isn't your work. Your own instructions stand below and say how you work.`,
-+    `**Your place.** ${PLACE[facts.where]}`,
-+    `**Your result.** ${SPECIALIST_TOOLS.result} shows it on the one card that ends your task. The task closes when the captain accepts it, never by your report. Report as finished once the card is up.${facts.card ? ` What the captain wants on this card: ${facts.card}` : ""}`,
++    `You are a crewmate with a role of its own. What you read above about code, pull requests, checks and merge cards is for crewmates that build; it isn't your work. The captain's instructions stand below, your own last, and yours say how you work.`,
++    `**Your place.** ${placeWords(isUnderLead)[facts.where]}`,
++    `**Your result.** ${SPECIALIST_TOOLS.result} shows it on ${isUnderLead ? "one card, which goes to your team lead. The lead accepts it or says what to change, and closes your task; your report never closes it" : "the one card that ends your task. The task closes when the captain accepts it, never by your report"}. Report as finished once the card is up.${facts.card ? ` What the captain wants on this card: ${facts.card}` : ""}`,
 +    `**What needs the captain's yes.** Inside your task you read and look things up freely. Your shell writes in your place alone and reaches no network. Sending anything out, deleting${facts.where === "worktree" ? "" : " there"}, and changing files outside your place each need the captain's yes for that one step: ${SPECIALIST_TOOLS.outside} runs a single command outside, and is stopped until they said it. The stopped call says how to ask. Don't look for another way to the same end.`,
 +    ...(without.length > 0 ? [`You have no use of ${without.join(" and ")} in this role.`] : []),
-+    `**Code.** You start no crewmates. When your work needs a change of code or a tool built, ask the first mate for it with file_followup and blocks_me true, saying what you need and why, and report that you wait for it; you go on when it is there.`,
-+    `**What you learned.** You have no hidden memory. What a later task of yours should know goes in note of ${SPECIALIST_TOOLS.result}, and the captain decides whether it is kept.`,
++    `**Code.** You start no crewmates. When your work needs a change of code or a tool built, ask ${isUnderLead ? "your team lead" : "the first mate"} for it with file_followup and blocks_me true, saying what you need and why, and report that you wait for it; you go on when it is there.`,
++    `**What you learned.** You have no hidden memory. ${isUnderLead ? "No note is kept from a task under a team lead: what the lead should know stands on the card." : `What a later task of yours should know goes in note of ${SPECIALIST_TOOLS.result}, and the captain decides whether it is kept.`}`,
 +  ].join("\n\n");
 +}
+diff --git a/src/core/session/hostResources.test.ts b/src/core/session/hostResources.test.ts
+index d80801341ef68e74273d5caf34e6ebd01aa4eaa1..1bfc8a3db9aa803a1ec143a4c8f799db5ec6f4d6 100644
+--- a/src/core/session/hostResources.test.ts
++++ b/src/core/session/hostResources.test.ts
+@@ -33,6 +33,8 @@ describe("what the host gives a coding session to read", () => {
+     nameHostResources({ instructions: (path, role) => ({ path, content: role }), skillRoots: [] });
+     expect(projectInstructions(cwd)?.content).toBe("crewmate");
+     expect(projectInstructions(cwd, "team-lead")?.content).toBe("team-lead");
++    // A specialist's come with its own.
++    expect(projectInstructions(cwd, "specialist")).toBeUndefined();
+   });
+ 
+   it("brings the host's skills to a Claude session, ahead of the working copy's", async () => {
 diff --git a/src/core/session/hostResources.ts b/src/core/session/hostResources.ts
 index 1bf7ad715563b45b7b121d236e3e37fbde2cbf06..140bac5d5d5bc279c8bcd1895852fc04fbd81d37 100644
 --- a/src/core/session/hostResources.ts
@@ -2579,6 +2679,19 @@ index 1bf7ad715563b45b7b121d236e3e37fbde2cbf06..140bac5d5d5bc279c8bcd1895852fc04
  
  /**
   * What the host gives every coding session in place of what it would read of
+diff --git a/src/core/session/projectResources.ts b/src/core/session/projectResources.ts
+index d913983a41ca4f9344e4718b9e2cdb98cb11fcb3..fc9657c3650dce6eca9f7a01163116e653c170e3 100644
+--- a/src/core/session/projectResources.ts
++++ b/src/core/session/projectResources.ts
+@@ -35,6 +35,8 @@ export function projectInstructions(
+   cwd: string,
+   role: SessionRole = "crewmate",
+ ): ProjectInstructions | undefined {
++  // A specialist's session has them among its own, in the order the host gives (`HostSpecialists.brief`).
++  if (role === "specialist") return undefined;
+   const host = hostResources();
+   if (host) return host.instructions(cwd, role);
+   for (const name of PROJECT_INSTRUCTION_FILES) {
 diff --git a/src/core/session/session.ts b/src/core/session/session.ts
 index 0a59d9bb27ec090cd618dbbf93adc49605f2587d..6c4b5ed38c8ca021bd364cfbcf329e3d560c7ae7 100644
 --- a/src/core/session/session.ts
@@ -2799,10 +2912,10 @@ index 5dacd8b35f1b4935cb580ac3d2e6ee3a4721812d..93dae24c16441f891af33809a90da1cb
      onReply: answer("onReply", "replied"),
 diff --git a/tests/helpers/specialists.ts b/tests/helpers/specialists.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..786a1a7e249b61a077585d51c23b263f7b7e662e
+index 0000000000000000000000000000000000000000..f67a3823acb6735d37c5b4aeee497fc78fa86afd
 --- /dev/null
 +++ b/tests/helpers/specialists.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,41 @@
 +import {
 +  type HostSpecialist,
 +  type HostSpecialistPlace,
@@ -2811,7 +2924,7 @@ index 0000000000000000000000000000000000000000..786a1a7e249b61a077585d51c23b263f
 +} from "@core/orchestrator/specialists";
 +import type { GivenPiece } from "@core/session/given";
 +
-+/** A specialist made up for a test, and the host that lists it. `kept` holds the notes it was given to keep, `places` those it was asked to lock. */
++/** A specialist made up for a test, and the host that lists it. `kept` holds the notes it was given to keep, `places` those it was asked to lock, `folders` those it was asked to read in. */
 +export function hostWith(given: Partial<HostSpecialist> = {}, others: readonly HostSpecialist[] = []) {
 +  const one: HostSpecialist = {
 +    name: "tax-advisor",
@@ -2822,11 +2935,15 @@ index 0000000000000000000000000000000000000000..786a1a7e249b61a077585d51c23b263f
 +  const own: GivenPiece[] = [{ from: { kind: "file", path: "/w/CLAUDE.md" }, text: "Cite the law you rest on." }];
 +  const kept: { name: string; task: string; title: string; text: string }[] = [];
 +  const places: HostSpecialistPlace[] = [];
++  const folders: (string | null)[] = [];
 +  const list: HostSpecialist[] = [one, ...others];
 +  const host: HostSpecialists = {
 +    list: () => list,
 +    fault: (name) => (name === "half" ? "CLAUDE.md is missing or empty" : undefined),
-+    brief: () => ({ instructions: own, skills: [{ name: "vat", files: { "SKILL.md": "# VAT" } }] }),
++    brief: (_name, folder) => {
++      folders.push(folder);
++      return { instructions: own, skills: [{ name: "vat", files: { "SKILL.md": "# VAT" } }] };
++    },
 +    closedTo: () => undefined,
 +    shellLock: (place) => {
 +      places.push(place);
@@ -2838,5 +2955,5 @@ index 0000000000000000000000000000000000000000..786a1a7e249b61a077585d51c23b263f
 +    saveNote: (name, note) => void kept.push({ name, ...note }),
 +  };
 +  nameHostSpecialists(host);
-+  return { list, own, kept, places };
++  return { list, own, kept, places, folders };
 +}

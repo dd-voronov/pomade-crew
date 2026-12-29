@@ -17,15 +17,22 @@ import {
 } from "../../../tests/helpers/crewHarness";
 import { hostWith } from "../../../tests/helpers/specialists";
 import { SPECIALIST_TOOLS } from "../axi/specialistTools";
+import { createStartSpecialistTool, START_SPECIALIST_TOOL } from "../pi/specialistTools";
+import { specialistInstructions } from "../prompts/specialistInstructions";
 import { CLAUDE_SEAT_TOOL_PREFIX } from "../storage/sessionReader";
 import { ActionGate } from "../policy/actionGateService";
 import { claudeActionGate } from "../claude/claudeActionGate";
+import type { HostDocumentPlaces } from "../host";
+import { nameHostDocuments } from "./briefDocuments";
 import { crewmateCardId } from "./cardEmit";
 import { nameHostSpecialists } from "./specialists";
 import { specialistFiling } from "./specialistStart";
 
 fakeCrewTimersEachTest();
-afterEach(() => nameHostSpecialists(undefined));
+afterEach(() => {
+  nameHostSpecialists(undefined);
+  nameHostDocuments(undefined);
+});
 
 const ON_CLAUDE = {
   alsoServes: ["claude"] as const,
@@ -103,8 +110,9 @@ it("nobody is told or offered anything while there is none", async () => {
 });
 
 it("works on its own instructions, skills and few tools", async () => {
-  hostWith();
+  const { folders } = hostWith();
   const { session, taskId, tasks } = await started();
+  expect(folders).toEqual([null]);
   expect(tasks.get(taskId)?.shape).toMatchObject({ specialist: "tax-advisor", deliverable: "answer", autonomy_ask: false });
   expect(session).toMatchObject({ role: "specialist", personalResources: false });
   expect("instructions" in session && session.instructions.base).toMatch(/You are the specialist "tax-advisor"[^]*Cite the law you rest on\./);
@@ -124,6 +132,35 @@ it("works on its own instructions, skills and few tools", async () => {
   expect(session.shell?.env).toMatchObject({ GIT_CONFIG_KEY_0: "gc.auto" });
   expect(Object.keys(session.shell?.env ?? {}).filter((name) => name.startsWith("INFINITARY"))).toEqual([]);
   expect([isHeld("Write", { file_path: join(session.cwd, "a.md") }), isHeld("Write", { file_path: "/etc/hosts" })]).toEqual([false, true]);
+});
+
+it("the documents of its brief are held against what a specialist reads", async () => {
+  hostWith();
+  const brief = vi.fn((_named: readonly string[], _places: HostDocumentPlaces) => "HANDED OVER");
+  nameHostDocuments({ check: (named) => ({ documents: [...named], notYet: [] }), brief });
+  const h = crew();
+  const filing = specialistFiling({ ...ASK, documents: ["docs/a.md"] }, undefined);
+  if ("refused" in filing) throw new Error(filing.refused);
+  await h.supervisor.intake.commission(filing);
+  await tick();
+  expect(brief.mock.lastCall?.[0]).toEqual(["docs/a.md"]);
+  expect(brief.mock.lastCall?.[1]).toMatchObject({ role: "specialist" });
+});
+
+it("each is told who takes the result: the captain, or the team lead who started it", () => {
+  const facts = { name: "tax-advisor", where: "worktree", tools: ["web"] } as const;
+  const alone = specialistInstructions(facts);
+  expect(alone).toMatch(/into the project when the captain accepts[^]*The task closes when the captain accepts it[^]*ask the first mate[^]*the captain decides whether it is kept/);
+  expect(alone).not.toContain("team lead");
+  const underLead = specialistInstructions({ ...facts, isUnderLead: true });
+  expect(underLead).toMatch(/into your team lead's branch when the lead merges them[^]*which goes to your team lead[^]*No note is kept/);
+  expect(underLead).not.toMatch(/captain accepts|whether it is kept/);
+  // What leaves its place is the captain's to allow in both.
+  for (const words of [alone, underLead]) expect(words).toContain("each need the captain's yes");
+  const mates = createStartSpecialistTool(async () => "");
+  expect(mates.description).toContain("closes when the captain accepts the result");
+  expect(START_SPECIALIST_TOOL.description).toMatch(/You take its result[^]*the captain alone allows/);
+  expect(JSON.stringify(START_SPECIALIST_TOOL)).not.toContain("captain accepts");
 });
 
 it("without the web among its tools it asks before a page", async () => {
@@ -179,8 +216,8 @@ it("another card's choice and the first mate's own word end nothing", async () =
   expect(h.tasks.get(h.taskId)?.status).toBe("active");
 });
 
-it("a team lead starts one of its crew, and is told why when it can't", async () => {
-  hostWith();
+it("a team lead starts one of its crew and takes its result, and is told why when it can't start one", async () => {
+  const { kept } = hostWith();
   const h = crew();
   const { taskId: lead } = await h.supervisor.intake.commission({ title: "Open the shop", intent: intentOf("open it"), shape: { role: "lead" } });
   await tick();
@@ -196,6 +233,21 @@ it("a team lead starts one of its crew, and is told why when it can't", async ()
   expect(h.specs[1]?.specialist).toBeDefined();
   expect(h.specs[1]?.lead).toBeUndefined();
   expect(h.specs[1]?.onStartSpecialist).toBeUndefined();
+  // The lead takes the result, and nothing says that a note is kept.
+  const own = h.sessionSpecs[1];
+  expect(own && "instructions" in own && own.instructions.base).toMatch(/one card, which goes to your team lead[^]*ask your team lead for it[^]*No note is kept/);
+  const id = task?.id ?? "";
+  expect(await h.specs[1]?.specialist?.showResult({ title: "21%", body: "<p>21%.</p>", note: "It is 21%." })).toContain("your team lead takes it");
+  h.sessions[1]?.emit({ type: "assistant_delta", taskId: id, text: "It is on its card." });
+  h.sessions[1]?.emit({ type: "turn_end", taskId: id });
+  h.sessions[1]?.finishPrompt();
+  await tick();
+  const card = crewmateCardId(id, "result");
+  expect(h.supervisor.cards.get(card)?.body).not.toContain("notes");
+  expect(await h.specs[0]?.lead?.answerCard({ card, choice: "accept" })).toContain("Answered");
+  expect(await h.specs[0]?.lead?.close({ task: id, reason: "taken", confirm: true })).toContain("Closed");
+  expect(h.tasks.get(id)?.status).toBe("done");
+  expect(kept).toEqual([]);
 });
 
 it("can't be anything else beside, nor be escalated", async () => {

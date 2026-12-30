@@ -31,6 +31,7 @@ import { AGENTS_APP, LIMITS_LIST, type ProjectRoster, ROSTER_OPTIONS } from "../
 import { stageClock } from "./clock";
 import { APP_PORT } from "./ports";
 import { projectRoster } from "./window";
+import { telling } from "./telling";
 
 const BUILT_IN = fileURLToPath(new URL("../../engine/resources/runbooks", import.meta.url));
 
@@ -79,6 +80,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
   const connected = await connect({ transport: fake.createTransport({ surface: "backend" }) });
   if (connected.status !== "connected") throw new Error(connected.status);
   const { host } = connected;
+  const { tell, over } = telling(host);
   const account = crewAccount({
     open: () =>
       Promise.resolve({
@@ -99,7 +101,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
           return Promise.resolve();
         },
       }),
-    changed: () => void host.events.publish(ACCOUNT_CHANGED, {}),
+    changed: () => tell(ACCOUNT_CHANGED),
     loginReplaced: () => undefined,
     crewmates: () => claude.crewmates,
   });
@@ -108,7 +110,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     workspace,
     ownFolder: "Agents/Crew-agent/runbooks",
     builtIn: BUILT_IN,
-    changed: () => void host.events.publish(RUNBOOKS_CHANGED, {}),
+    changed: () => tell(RUNBOOKS_CHANGED),
     say: (words) => console.error(words),
     ask: (request, args) => {
       if (!engine.runs) return undefined;
@@ -119,9 +121,9 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     },
   });
   const switches = runbooks.forEngine();
-  const awake = awakeSetting({ workspace, changed: () => void host.events.publish(KEEP_AWAKE.changed, {}), say: () => undefined });
-  const general = generalSetting({ workspace, changed: () => void host.events.publish(GENERAL_INSTRUCTIONS.changed, {}), say: () => undefined });
-  const limits = limitSettings({ workspace, changed: () => void host.events.publish(LIMITS_CHANGED, {}), say: () => undefined });
+  const awake = awakeSetting({ workspace, changed: () => tell(KEEP_AWAKE.changed), say: () => undefined });
+  const general = generalSetting({ workspace, changed: () => tell(GENERAL_INSTRUCTIONS.changed), say: () => undefined });
+  const limits = limitSettings({ workspace, changed: () => tell(LIMITS_CHANGED), say: () => undefined });
   const limitsTake: number[] = [];
   const setLimit = async (params: JsonValue): Promise<JsonValue> => {
     const ms = limitsTake.shift();
@@ -155,6 +157,7 @@ export async function withCrewSettings(page: Page, use: (window: CrewSettings) =
     await page.goto(relay.url);
     await use({ fake, workspace, settings: page.frameLocator(`[data-testid="tab-frame-${tabId}"]`), account, engine, way, claude, limitsTake, goOn: () => goOn() });
   } finally {
+    over();
     await relay.close();
     host.close();
     await rm(workspace, { recursive: true, force: true });

@@ -21,6 +21,7 @@ import type { MateAnswer, MateSend } from "../../src/mates/api";
 import { stageClock } from "./clock";
 import { APP_PORT } from "./ports";
 import { type ScreenPlace, screenPlace } from "./screenPlace";
+import { telling } from "./telling";
 
 const MINUTE = 60_000;
 const ago = (count: number): number => Date.now() - count * MINUTE;
@@ -497,8 +498,10 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
   const backend = await connect({ transport: fake.transport });
   if (backend.status !== "connected") throw new Error(backend.status);
   await backend.host.api.serve(api);
+  const events = telling(backend.host);
   const tell = (): void => {
-    for (const event of [TASKS_CHANGED, GROUPS_CHANGED]) void backend.host.events.publish(event, event === TASKS_CHANGED ? { tasks: [] } : {});
+    events.tell(TASKS_CHANGED, { tasks: [] });
+    events.tell(GROUPS_CHANGED);
   };
   fake.openAppTab({ route: "settings" });
   const relay = await serveFrameRelay(fake, { app: `http://localhost:${APP_PORT}/` });
@@ -507,6 +510,7 @@ export async function withMateStage(page: Page, { prompted = false, queue = fals
     const place = await screenPlace(page, fake);
     await use({ page, fake, screen: await place.open(GROUP), place, tasks, asked, tell, publish: (event, payload) => backend.host.events.publish(event, payload) });
   } finally {
+    events.over();
     backend.host.close();
     await relay.close();
   }

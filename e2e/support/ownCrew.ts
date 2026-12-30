@@ -39,6 +39,7 @@ import { stageClock } from "./clock";
 import { gitEnv } from "./keptRepos";
 import { APP_PORT } from "./ports";
 import { screenPlace } from "./screenPlace";
+import { telling } from "./telling";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 /** A module of the backend as its build has it: the ported process it reaches into has names only Vite resolves. */
@@ -94,6 +95,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
   const connected = await connect({ transport: fake.createTransport({ surface: "backend" }) });
   if (connected.status !== "connected") throw new Error(`the fake host said ${connected.status}`);
   const { host } = connected;
+  const { tell, over } = telling(host);
   const list = () => Promise.resolve({ groups: [{ id, name, projects }], ungrouped: [] });
   const [{ crewScreens }, { ownersFiles }, { HOLDS_NEWS, STARTED_NEWS }, { terminalsCrew }, { leftOutWork }, { readOnlyLock }, { keptWorks }, { projectChoices }, { closedTaskNews }, { ownMates }, { sessionView }, { sessionFiles }] = await Promise.all([
     load<typeof Screens>("src/backend/engine/screens.ts"),
@@ -123,7 +125,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     return found;
   };
   const leftOut = leftOutWork({ engineOf: () => ({ engine: engine.running.engine, clearing: { leftOut: () => engine.leftOut, putBack: choose(true), leaveOut: choose(false) } }), changed: (groupId) => screens.heard(groupId, "inf:cards", null) });
-  const workChanged = (): void => void host.events.publish(WORK_CHANGED, {});
+  const workChanged = (): void => tell(WORK_CHANGED);
   const engineOf = (groupId: string) => (groupId === GROUP ? { group: engine.running.group, engine: engine.running.engine, lock } : undefined);
   const ofWork = { ...keptWorks({ workspace: tmp, engineOf, git: gitOf(), changed: workChanged, env: gitEnv(tmp) }).handlers, ...projectChoices({ workspace: tmp, git: gitOf(), engineOf }).handlers };
   const asked: OwnWork["asked"] = [];
@@ -166,7 +168,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
     say: () => {},
   });
   sessions.connected(host);
-  const mergeAlone = mergeAloneChoice({ workspace: tmp, state, hasGroup: (groupId) => Promise.resolve(groupId === GROUP), changed: () => void host.events.publish(MERGE_ALONE_CHANGED, {}), say: () => {} });
+  const mergeAlone = mergeAloneChoice({ workspace: tmp, state, hasGroup: (groupId) => Promise.resolve(groupId === GROUP), changed: () => tell(MERGE_ALONE_CHANGED), say: () => {} });
   await host.api.serve({ ...clock.handlers, ...mergeAlone.handlers, ...screens.handlers, "firstMate.looked": () => null, ...files.handlers, ...leftOut.handlers, ...workHandlers, [ENGINE_METHODS.continue]: goOn, ...sessions.handlers });
   await screens.connected(host);
   screens.heard(GROUP, STARTED_NEWS, null);
@@ -205,6 +207,7 @@ export async function withOwnCrew(page: Page, use: (crew: OwnCrew) => Promise<vo
       },
     });
   } finally {
+    over();
     await relay.close();
     screens.stop();
     files.stop();

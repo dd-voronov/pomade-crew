@@ -79,6 +79,8 @@ export function crewHost({
       resourcesDir: join(built, "resources"),
     },
     asksNobody: true,
+    // One card for the whole workspace, on the First Mate's screen, in place of one from each group's core.
+    tellsOfUpdates: true,
     servesCutAgain: true,
     goesByLastModels: true,
     ...(directions ? { directions } : {}),

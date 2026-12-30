@@ -65,6 +65,8 @@ export const makeDraft = (host: HostClient, conversation: string): Promise<DoneA
 export const dropDraft = (host: HostClient, conversation: string): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.dropDraft, { conversation }, NOT_NOW);
 export const sendDraft = (host: HostClient, draft: SendDraftRequest): Promise<SendDraftAnswer> => press(host, FIRST_MATE_METHODS.sendDraft, draft, "This request could not be sent right now.");
 
+export const closeUpdate = (host: HostClient): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.closeUpdate, {}, NOT_NOW);
+
 export const readFiles = (host: HostClient): Promise<FilesAnswer> => ask(host, FIRST_MATE_METHODS.files);
 export const deleteFile = (host: HostClient, name: string): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.deleteFile, { name }, `${name} was not deleted.`);
 export const addFiles = (host: HostClient, request: string, files: SessionFile[]): Promise<DoneAnswer> => press(host, FIRST_MATE_METHODS.addFiles, { request, files }, NOT_NOW);

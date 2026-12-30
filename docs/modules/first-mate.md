@@ -34,6 +34,7 @@ Leader's name](../ARCHITECTURE.md#the-group-leaders-name)).
 | a run of the model, what it is told, what it may open | `runs.ts`, `knows.ts`, `readingLock.ts` |
 | files that go along, their folder as the screen shows it, and numbers that are mentioned | `files.ts`, `folder.ts`, `mentions.ts` |
 | the row under Workspace, and notices while it is hidden | `row.ts` |
+| the one card about an update of Crew, and what each version brought | `updates.ts`; `src/firstMate/whatsNew.ts` over `app/whats-new.json` |
 | the settings | `settings.ts` |
 | the screen | `src/ui/firstMate/` (below) |
 
@@ -79,12 +80,14 @@ again at each `firstMate.changed`. `FirstMateScreen.tsx` puts it together.
 | the panels Groups, Requests and Conversations | `Side.tsx` |
 | the popups of the documents and the settings | `Popups.tsx` |
 | the popup of the files the Owner sent | `Files.tsx` |
+| the card about an update over the field, and its whole list in the middle | `Update.tsx` |
 | the way to a group's screen | `Trip.tsx`; there `src/ui/mate/arrival.ts`, `Arrived.tsx` |
 | what the screen says of what it reads | `standing.ts`, `useFirstMate.ts` |
 | the question before begun work is closed | `useStopsWork.ts` |
 
 - **No card is answered here.** A press on one opens it on the [Group Leader's screen](group-leader-screen.md).
-- **The number** on the row is the groups with an open card and the First Mate's own questions, and 0 while it is off.
+- **The number** on the row is the groups with an open card and the First Mate's own questions, and none of these while it is off. The card about an
+  update of Crew counts one, on and off.
 - **An unsent draft and a document that is being changed** live as long as the frame; which panels are open is kept.
 
 ## Its files
@@ -103,9 +106,10 @@ Owner's to delete, also what another Mac's Crew put there.
 
 | Where | Covers |
 |---|---|
-| `src/backend/firstMate/*.test.ts` | the record over a stop at each step, the sorting, the way to a group and back, calling back, replies and documents, files, what a run may read, the number and the notices |
+| `src/backend/firstMate/*.test.ts` | the record over a stop at each step, the sorting, the way to a group and back, calling back, replies and documents, files, what a run may read, the number and the notices, when an update is told of |
 | `src/ui/firstMate/*.test.ts` | the places of the cards, and what the screen says |
-| `e2e/first-mate-screen.spec.ts` | the screen over a scripted backend: receipts, questions, a call back, a draft, the panels, the documents, switched off |
+| `e2e/first-mate-screen.spec.ts` | the screen over a scripted backend: receipts, questions, a call back, a draft, the panels, the documents, the card about an update, switched off |
+| `engine/src/crewHost/tellsOfUpdates.test.ts` | the groups' engines tell of no update, and take down the cards they wrote about one |
 | `e2e/arrival.spec.ts` | the group's screen with the card one came for, or without it |
 | `npm run engine:roundtrip -- passed-on` | over real engines: a request sent back and passed to the next group, one called back, one sent elsewhere, one with files |
 
@@ -120,4 +124,5 @@ of the model.
 - Outside macOS nothing can hold a run to what it may read, so there are no replies.
 - The record does not go to another Mac, but file sync may take the copies there. That Mac shows them without a request, and only the one that made them
   takes them away.
+- The notes of an update can be read until its card is closed, and nowhere on a screen after that.
 - A folder or a link inside the folder of the files is not shown.

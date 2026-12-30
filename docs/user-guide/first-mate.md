@@ -1,7 +1,7 @@
 ---
 doc: docs/user-guide/first-mate.md
 audience: users
-holds: the First Mate of the workspace — switching it on, its row, sending a request to the right group, requests and conversations, drafts, files, calling a request back, what needs you, the panels, its settings and its two documents, what it answers itself, and what works while it is off
+holds: the First Mate of the workspace — switching it on, its row, sending a request to the right group, requests and conversations, drafts, files, calling a request back, what needs you, the panels, what an update of Crew brought, its settings and its two documents, what it answers itself, and what works while it is off
 kind: reference
 ---
 
@@ -19,13 +19,14 @@ It is off until you want it. Click **First Mate** under **Workspace** in the Pro
 screen and use the switch **First Mate**.
 
 **While it is off** it reads and sends nothing, and the groups go on without it. Its screen still shows how the groups stand, your requests and conversations,
-its documents and its settings, and you can still call a request back. A message that was not sorted yet waits until it is on again.
+its documents and its settings, and you can still call a request back. [What an update of Crew brought](#after-an-update-of-crew) comes too. A message that was
+not sorted yet waits until it is on again.
 
-**Its row** shows a number: the groups that need you, and the questions of its own.
+**Its row** shows a number: the groups that need you, the questions of its own, and one for an update of Crew. While it is off only the update counts.
 
 - Click the icon of Workspace to fold its lines away, and again to bring them back. A dot on the icon says that something waits.
-- Right-click Workspace and choose **Hide First Mate completely**, or **Show First Mate**. While it is hidden, its questions come as notices, and a click on
-  one opens its screen.
+- Right-click Workspace and choose **Hide First Mate completely**, or **Show First Mate**. While it is hidden, its questions and an update of Crew
+  come as notices, and a click on one opens its screen.
 
 ## Send a request
 
@@ -88,6 +89,12 @@ you were away.
 · 2 need you · 3 working", and can take the whole side. In a narrow window one is open at a time. Esc closes what is in front.
 
 What is open stays in the lists. What is over goes after 30 days.
+
+## After an update of Crew
+
+One card above the field says which version you have now, which one you had, and the first changes. **All 14 changes**, with the number there are, opens the
+whole list. **Got it** closes the card in every window, for good. An update that comes before you press it adds its changes to the same card. The groups
+have no card about it.
 
 ## What it answers itself
 

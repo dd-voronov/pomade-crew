@@ -3,6 +3,7 @@
 import { expect, type FrameLocator, type Locator, test, type TestInfo } from "@playwright/test";
 
 import type { FolderFile } from "../src/firstMate/api";
+import { RELEASES } from "../src/firstMate/whatsNew";
 import { ago, type FirstMateStage, withFirstMateStage } from "./support/firstMateStage";
 import { aMoment } from "./support/pace";
 
@@ -439,6 +440,93 @@ test("the files the Owner sent open in the Workspace project and in its tree, an
         lies("from the other Mac.txt", 340, 60 * 30),
         lies(`A very long name ${"that goes on and on ".repeat(6)}.pdf`, 9_800_000, 60 * 24 * 6, { of: [{ kind: "request", id: "r12", number: 12, isOpen: false }] }),
       ];
+    },
+  );
+});
+
+/** An update over two versions, with the words Crew told of them. */
+const updated = (kept: FirstMateStage["kept"]): void => void (kept.update = { from: "0.2.1", to: "0.3.0", releases: RELEASES.filter(({ version }) => version === "0.3.0" || version === "0.2.2") });
+const noSideScroll = async (screen: FrameLocator): Promise<void> => expect(await screen.locator("html").evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+
+// T-072: the Owner wants one card about an update, on this screen, above the field.
+test("an update of Crew has a card above the field; all it brought opens in the middle, and Got it there closes both", async ({ page }, info) => {
+  await withFirstMateStage(
+    page,
+    "day",
+    async (stage) => {
+      const { screen } = stage;
+      const card = screen.getByRole("group", { name: "Crew is updated to 0.3.0" });
+      const list = screen.getByRole("region", { name: "Crew is updated to 0.3.0" });
+      await expect(card).toContainText("from 0.2.1");
+      await expect(card.getByRole("listitem")).toHaveText(["Team leads take big tasks", "First Mate, one for the whole workspace", "A cost limit for each task"]);
+      await expect(avatarOf(screen)).toHaveAttribute("data-form", "smaller");
+      await shots(stage, info, "update");
+
+      await card.getByRole("button", { name: "All 14 changes" }).click();
+      await expect(card).toHaveCount(0);
+      await expect(list.getByRole("heading")).toHaveText(["Crew is updated to 0.3.0 from 0.2.1", "0.3.0", "0.2.2"]);
+      await expect(list.getByRole("listitem")).toHaveCount(14);
+      await shots(stage, info, "update-all");
+      await list.getByText("Crew follows every theme of Pomade").scrollIntoViewIfNeeded();
+      await expect(list.getByText("Crew follows every theme of Pomade")).toBeInViewport();
+      await expect(list.getByRole("button", { name: "Got it" })).toBeInViewport();
+      await page.setViewportSize({ width: 440, height: 820 });
+      await noSideScroll(screen);
+      await shots(stage, info, "update-all-narrow");
+
+      await list.getByRole("button", { name: "Close" }).click();
+      await expect(list).toHaveCount(0);
+      await expect(card).toBeVisible();
+      await noSideScroll(screen);
+      await shots(stage, info, "update-narrow");
+      await aMoment(page);
+      await card.getByRole("button", { name: "All 14 changes" }).click();
+      expect(askedFor(stage, "closeUpdate")).toEqual([]);
+      await aMoment(page);
+      await list.getByRole("button", { name: "Got it" }).click();
+      await expect(list).toHaveCount(0);
+      await expect(card).toHaveCount(0);
+      await expect(fieldOf(screen)).toBeFocused();
+      expect(askedFor(stage, "closeUpdate")).toHaveLength(1);
+    },
+    {},
+    updated,
+  );
+});
+
+// T-072: the update is told of with the First Mate off too, which it is at first.
+test("the card about an update stands while the First Mate is off, stays when Got it was not saved, and goes in every window at once", async ({ page }, info) => {
+  await withFirstMateStage(
+    page,
+    "day",
+    async (stage) => {
+      const { screen, kept, tell } = stage;
+      const card = screen.getByRole("group", { name: "Crew is updated to 0.3.0" });
+      const off = screen.getByText("The First Mate is off.");
+      const [above, below] = [await card.boundingBox(), await off.boundingBox()];
+      expect((above?.y ?? 0) + (above?.height ?? 0)).toBeLessThanOrEqual(below?.y ?? 0);
+      await shots(stage, info, "update-off");
+      kept.refuses = "This could not be saved, so the card stays.";
+      await card.getByRole("button", { name: "Got it" }).click();
+      await expect(screen.getByRole("alert")).toHaveText("This could not be saved, so the card stays.");
+      await expect(card).toBeVisible();
+
+      await aMoment(page);
+      await card.getByRole("button", { name: "All 14 changes" }).click();
+      const list = screen.getByRole("region", { name: "Crew is updated to 0.3.0" });
+      await expect(list).toBeVisible();
+      // Another window's Got it.
+      delete kept.update;
+      await tell();
+      await expect(list).toHaveCount(0);
+      await expect(card).toHaveCount(0);
+      await expect(off).toBeVisible();
+      await expect(avatarOf(screen)).toHaveAttribute("data-form", "big");
+    },
+    {},
+    (kept) => {
+      updated(kept);
+      kept.on = false;
     },
   );
 });

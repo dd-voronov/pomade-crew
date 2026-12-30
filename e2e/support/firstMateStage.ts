@@ -15,6 +15,7 @@ import {
   type CallBackRequest,
   type ConversationAnswer,
   type ConversationWhole,
+  type CrewUpdate,
   type DeleteFileRequest,
   type DoneAnswer,
   type FileAnswer,
@@ -206,6 +207,7 @@ export type Kept = {
   on: boolean;
   hindrance?: string;
   problem?: string;
+  update?: CrewUpdate;
   groups: GroupLine[];
   sorting: SortingLine[];
   requests: RequestWhole[];
@@ -216,7 +218,7 @@ export type Kept = {
   documents: Record<MateDocument, string | null>;
   settings: MateSettings;
   lookedAt: number;
-  /** The reason why the next message is refused. */
+  /** The reason why the next message, deletion or closing of the update card is refused. */
   refuses?: string;
   /** The crew works in Pomade's terminals, whose backend knows no First Mate. */
   inTerminals?: true;
@@ -318,12 +320,20 @@ export async function withFirstMateStage(page: Page, scene: Scene, use: (stage: 
     ...(kept.hindrance === undefined ? {} : { hindrance: kept.hindrance }),
     ...(kept.problem === undefined ? {} : { problem: kept.problem }),
     number: 0,
+    ...(kept.update === undefined ? {} : { update: kept.update }),
     groups: kept.groups,
     sorting: kept.sorting,
     requests: kept.requests.map(({ way: _way, asked: _asked, tasks: _tasks, ...line }) => line),
     conversations: kept.conversations.map(({ messages: _messages, draft, drafting: _drafting, ...line }) => ({ ...line, ...(draft ? { draft: true as const } : {}) })),
     lookedAt: kept.lookedAt,
   });
+
+  const refusal = (): { status: "refused"; reason: string } | undefined => {
+    if (kept.refuses === undefined) return undefined;
+    const reason = kept.refuses;
+    delete kept.refuses;
+    return { status: "refused", reason };
+  };
 
   const M = FIRST_MATE_METHODS;
   const answers: Record<string, (params: never) => unknown> = {
@@ -351,11 +361,8 @@ export async function withFirstMateStage(page: Page, scene: Scene, use: (stage: 
     },
     [M.files]: (): FilesAnswer => ({ files: kept.folder }),
     [M.deleteFile]: ({ name }: DeleteFileRequest): DoneAnswer => {
-      if (kept.refuses !== undefined) {
-        const reason = kept.refuses;
-        delete kept.refuses;
-        return { status: "refused", reason };
-      }
+      const refused = refusal();
+      if (refused) return refused;
       kept.folder = kept.folder.filter((each) => each.name !== name);
       return { status: "done" };
     },
@@ -369,11 +376,8 @@ export async function withFirstMateStage(page: Page, scene: Scene, use: (stage: 
     },
     [M.send]: async ({ text, conversation, files = [] }: SendRequest): Promise<SendAnswer> => {
       await kept.holds;
-      if (kept.refuses !== undefined) {
-        const reason = kept.refuses;
-        delete kept.refuses;
-        return { status: "refused", reason };
-      }
+      const refused = refusal();
+      if (refused) return refused;
       const sent = files.map(({ id: file, name }): MateFile => ({ id: file, name, kind: name.endsWith(".png") ? "picture" : "file", size: parts.get(file) ?? 0 }));
       kept.files.push(...sent);
       const message: SortingLine = { id: id("m"), at: Date.now(), text, ...(sent.length > 0 ? { files: sent } : {}), stage: "sorting" };
@@ -461,6 +465,12 @@ export async function withFirstMateStage(page: Page, scene: Scene, use: (stage: 
       if (model) kept.settings.model = model;
       if (instructions !== undefined) kept.settings.instructions = instructions;
       return { status: "ok", settings: { ...kept.settings, on: kept.on } };
+    },
+    [M.closeUpdate]: (): DoneAnswer => {
+      const refused = refusal();
+      if (refused) return refused;
+      delete kept.update;
+      return { status: "done" };
     },
     [M.looked]: (): null => {
       kept.lookedAt = Date.now();

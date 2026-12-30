@@ -11,7 +11,7 @@ import { basename, dirname, join } from "node:path";
 import { appStateDir, resolveWorkspace, stayConnected } from "pomade-kit/node";
 import type { HostClient } from "pomade-kit/sdk";
 
-import { APP_ID } from "../app.ts";
+import { APP_ID, APP_VERSION } from "../app.ts";
 import { CLOCK_CHANGED } from "../clock.ts";
 import { CARDS_CHANGED, type CardsChanged } from "../cards/api.ts";
 import { TASKS_CHANGED, type TasksChanged } from "../tasks/api.ts";
@@ -46,6 +46,7 @@ import { ownHas, tellingOffWay } from "./engine/offWay.ts";
 import { runsOf, sessionsAtStart } from "./engine/sessions.ts";
 import { fileLinks } from "./fileLinks.ts";
 import { endOwnMates } from "./engine/ownMates.ts";
+import { crewUpdates } from "./firstMate/updates.ts";
 import { gitOf } from "./git.ts";
 import { gitHubOf } from "./github/gitHub.ts";
 import { privateFiles } from "./privateFiles.ts";
@@ -75,6 +76,7 @@ function start(root: string, state: string): void {
   const files = cardFiles(cardsFolderOf(workspace));
   mkdirSync(files.folder, { recursive: true });
   mkdirSync(state, { recursive: true });
+  crewUpdates({ state, workspace, version: APP_VERSION, quiet: true, say });
   const runs = runsOf(state, "terminals", say);
   /** Holds what Crew starts in Pomade while the crew is being switched. */
   const stillness = gate();

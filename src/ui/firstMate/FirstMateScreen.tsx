@@ -17,7 +17,7 @@ import { choose, handOverBy, letGo } from "../session/chosenFiles";
 import { part, type Picture, pictureAt } from "../session/parts";
 import { useDrop } from "../session/SessionFoot";
 import { Avatar, type Gaze } from "./Avatar";
-import { addFiles, callBack, pickGroup, readFile, readRequest, sendPart, setSettings, switchTo } from "./calls";
+import { addFiles, callBack, closeUpdate, pickGroup, readFile, readRequest, sendPart, setSettings, switchTo } from "./calls";
 import { Circle } from "./Circle";
 import { Field } from "./Field";
 import { Files } from "./Files";
@@ -32,6 +32,7 @@ import side from "./Side.module.css";
 import { CircleButton, GroupsLine, GroupsPanel, ListsLine, ListsPanel, type Tab } from "./Side";
 import { keyOf, type Kind, KINDS, needWords, numberOf, projectOf, questionsIn, receiptsIn, waitingCards } from "./standing";
 import { isStill, Trip, TRIP_MS } from "./Trip";
+import { UpdateCard, UpdateList } from "./Update";
 import { useFirstMate, useNews } from "./useFirstMate";
 import { useSends } from "./useSends";
 import { type StopsWorkRun, useStopsWork } from "./useStopsWork";
@@ -63,7 +64,7 @@ export function FirstMateScreen({ host }: { host: HostClient }): ReactElement {
   return <Screen host={host} data={loaded.value} reload={reload} panels={{ ...FOLDED, ...panels }} onPanels={setPanels} />;
 }
 
-type Popup = "documents" | "files" | "settings";
+type Popup = "documents" | "files" | "settings" | "update";
 type Middle = { is: Kind; id: string } | { is: "circle" } | { is: "earlier" };
 /** `needs`: the keys of the cards that came. */
 type Notice = { is: "away"; words: string } | { is: "needs"; cards: string[] };
@@ -105,11 +106,13 @@ function useRoom() {
 type ScreenProps = { host: HostClient; data: FirstMateAnswer; reload: () => void; panels: Panels; onPanels: (panels: Panels) => void };
 
 function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactElement {
-  const { groups, requests, conversations, sorting, on } = data;
+  const { groups, requests, conversations, sorting, on, update } = data;
   const { screen, center, middle: mid, foot, room } = useRoom();
   const field = useRef<HTMLTextAreaElement>(null);
   const [middle, setMiddle] = useState<Middle>();
-  const [popup, setPopup] = useState<Popup>();
+  const [chosen, setPopup] = useState<Popup>();
+  // Another window may have closed the card about the update while its list is open here.
+  const popup = chosen === "update" && !update ? undefined : chosen;
   const [edits, setEdits] = useState<Edits>({});
   const [drafts, setDrafts] = useState<Readonly<Record<string, DraftEdit>>>({});
   const [notice, setNotice] = useState<Notice>();
@@ -245,6 +248,13 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
     setTrouble(undefined);
     reload();
   };
+  const gotIt = () =>
+    void closeUpdate(host).then((answer) => {
+      if (answer.status === "refused") return setTrouble(answer.reason);
+      setPopup((now) => (now === "update" ? undefined : now));
+      settle();
+      back();
+    });
   /** Its own words, whole; the lines have only the first of them. */
   const wordsWhole = async (id: string): Promise<string | undefined> => {
     const message = sorting.find((each) => each.id === id);
@@ -348,7 +358,7 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
   const question = viewed ?? questions[0];
   const receipts = receiptsIn(requests, followed, gone);
   const replied = sorting.find(({ id, stage }) => stage === "replied" && followed.has(id) && !gone.has(id));
-  const isShort = latest !== undefined || question !== undefined || receipts.length > 0 || replied !== undefined;
+  const isShort = latest !== undefined || question !== undefined || receipts.length > 0 || replied !== undefined || update !== undefined;
   const all = waitingCards(groups);
   const circle = middle?.is === "circle" && all.length > 0 && popup === undefined;
   const takesMiddle = popup !== undefined || (middle !== undefined && middle.is !== "circle");
@@ -523,6 +533,7 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
                 {popup === "documents" && <Documents host={host} edits={edits} onEdits={setEdits} onClose={closePopup} />}
                 {popup === "files" && <Files host={host} onClose={closePopup} />}
                 {popup === "settings" && <SettingsPopup host={host} on={on} onClose={closePopup} onProblem={setTrouble} />}
+                {popup === "update" && update && <UpdateList update={update} onGotIt={gotIt} onClose={closePopup} />}
                 {!popup && middle && "id" in middle && (
                   <Opened
                     key={middle.id}
@@ -559,6 +570,7 @@ function Screen({ host, data, reload, panels, onPanels }: ScreenProps): ReactEle
             </div>
             <div ref={foot} className={styles.foot}>
               <div className={styles.receipts}>
+                {update && popup !== "update" && <UpdateCard update={update} onAll={() => pop("update")} onGotIt={gotIt} />}
                 {receipts.map((request) => (
                   <Receipt
                     key={request.id}

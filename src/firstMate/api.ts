@@ -6,6 +6,7 @@ import type { ProjectIcon } from "pomade-kit/protocol";
 
 import type { SessionFile, SessionFilePartRequest, SessionPicture } from "../engine/sessionApi.ts";
 import type { ModelPick } from "../tasks/models.ts";
+import type { Release } from "./whatsNew.ts";
 
 export const FIRST_MATE_METHODS = {
   /** No parameters → `FirstMateAnswer`. */
@@ -54,6 +55,8 @@ export const FIRST_MATE_METHODS = {
   setSettings: "firstMate.setSettings",
   /** `LookedRequest` → null: the Owner has the group's screen in front, so what finished there is seen; without a group, the First Mate's own. */
   looked: "firstMate.looked",
+  /** No parameters → `DoneAnswer`: the Owner has read what an update of Crew brought, and its card goes for good. */
+  closeUpdate: "firstMate.closeUpdate",
 } as const;
 
 /** Published when anything of `FirstMateAnswer` may be another; the payload is `{}`. */
@@ -73,8 +76,10 @@ export type FirstMateAnswer = {
   hindrance?: string;
   /** What of its own files could not be read, a sentence. */
   problem?: string;
-  /** The number on its line: the groups that need the Owner, and one for each question of its own; 0 while it is off. */
+  /** The number on its line: the groups that need the Owner, and one for each question of its own; none of these while it is off. One more for `update`, off too. */
   number: number;
+  /** Crew was updated, and the Owner has not closed the card about it yet. */
+  update?: CrewUpdate;
   /** In Pomade's order. */
   groups: GroupLine[];
   /** Messages that are neither a request nor a conversation yet, and a greeting with its reply until the next message. The newest first, as the two lists below. */
@@ -85,6 +90,9 @@ export type FirstMateAnswer = {
   /** When the Owner last had the First Mate's own screen in front. */
   lookedAt: number;
 };
+
+/** `from`: the version the Owner was last told of, when it is known. `releases`: what came since, the newest first. */
+export type CrewUpdate = { from?: string; to: string; releases: Release[] };
 
 /** `own`: the Owner's sentence in Crew's file. `group-document`: the first lines of the group's `GROUP.md`. */
 export type About = { text: string; from: "own" | "group-document" };

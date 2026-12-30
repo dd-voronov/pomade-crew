@@ -1,0 +1,83 @@
+.title {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  line-height: 20px;
+}
+
+.title .from {
+  margin-left: 6px;
+}
+
+.from {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-normal);
+}
+
+.first {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
+.first li {
+  line-height: 21px;
+}
+
+.list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px;
+}
+
+.list section + section {
+  margin-top: 14px;
+}
+
+.list h3 {
+  margin: 0 0 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-normal);
+  line-height: 18px;
+}
+
+.list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  padding: 7px 0 8px;
+}
+
+.list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.list b {
+  font-weight: var(--fw-medium);
+}
+
+.list p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 18px;
+}
+
+.foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+@container sheet (max-width: 430px) {
+  .list {
+    padding-inline: 14px;
+  }
+}

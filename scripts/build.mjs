@@ -2,7 +2,8 @@
 // (manifest, icon), and the backend and the commands the manifest names, each bundled into one file with
 // everything it imports but Node's own modules: an installed copy has no `node_modules`. The engine goes into
 // `dist/engine/`, with the few packages it can't bundle (engine/build.mjs). The manifest is
-// checked against the kit's rules before anything is built, and against the files after.
+// checked against the kit's rules before anything is built, and against the files after. A version without notes in
+// `app/whats-new.json` is not built.
 
 import { access, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -11,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parseManifest } from "pomade-kit/protocol";
 import { build } from "vite";
 
+import { notesProblem, RELEASES } from "../src/firstMate/whatsNew.ts";
 import { buildEngine } from "./engine/build.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -31,6 +33,8 @@ const { manifest } = parsed;
 const named = [manifest.backend?.entry, ...(manifest.commands ?? []).map(({ entry }) => entry)].filter((entry) => entry !== undefined);
 const built = Object.keys(NODE_ENTRIES);
 if (named.toSorted().join() !== built.toSorted().join()) throw new Error(`the manifest names ${named.join(", ")}, and the build makes ${built.join(", ")}`);
+const unwritten = notesProblem(manifest.version, RELEASES);
+if (unwritten !== undefined) throw new Error(unwritten);
 
 await build({ configFile: join(root, "vite.config.ts"), logLevel: "warn" });
 for (const [out, source] of Object.entries(NODE_ENTRIES)) {

@@ -1,0 +1,24 @@
+[
+  {
+    "version": "0.3.0",
+    "changes": [
+      { "title": "Team leads take big tasks", "text": "A lead asks you, shows a prototype, plans, runs its own crew and gives you one merge card. It stays until you say that you have tested the result." },
+      { "title": "First Mate, one for the whole workspace", "text": "It passes your words to the right group, talks ideas over and shows what waits for you. It is off until you turn it on." },
+      { "title": "A cost limit for each task", "text": "$50 at first, with one limit for crewmates and one for team leads. At the limit the work stops and asks you." },
+      { "title": "Specialists", "text": "Crewmates with a role, instructions, skills and limits of their own. You make them as folders in Agents/Crew-specialists; none come with Crew." },
+      { "title": "What merges without you", "text": "You choose it for each group." },
+      { "title": "Programs", "text": "One crewmate splits work into parts that run at once, up to 8 without a question." },
+      { "title": "The map shows a lead’s crew", "text": "It folds and unfolds, scales and scrolls. A lead’s popup shows its plan, team and cost, and Pause and Stop hold the whole crew." },
+      { "title": "Cards say more", "text": "Charts of the options, what you asked, the model that wrote the card, and files with a message. ⌘F finds words in a card, and ⌘1 to ⌘3 press its buttons." },
+      { "title": "Your picks always arrive", "text": "What you pick in a card reaches the agent also when you press Merge or Done alone." },
+      { "title": "Limits you set", "text": "How many agents work at once, and when a long conversation is summed up." },
+      { "title": "Group Leader is the new name", "text": "The leader of a group is called Group Leader on every screen." },
+      { "title": "Instructions for one role", "text": "A file such as .crew/roles/crewmate.md in a project is read by that role in place of the project’s CLAUDE.md." },
+      { "title": "Tokens of each file", "text": "The view inside a session tells about how many tokens each file takes." }
+    ]
+  },
+  {
+    "version": "0.2.2",
+    "changes": [{ "title": "Crew follows every theme of Pomade", "text": "A new theme shows at once, in the cards too." }]
+  }
+]

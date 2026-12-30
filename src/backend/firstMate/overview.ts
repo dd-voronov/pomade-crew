@@ -5,14 +5,14 @@ import type { ProjectListResult } from "pomade-kit/protocol";
 
 import { isOfCrew, isWaiting } from "../../cards/ofCrew.ts";
 import type { EngineState } from "../../engine/api.ts";
-import type { FirstMateAnswer, GroupLine } from "../../firstMate/api.ts";
+import type { CrewUpdate, FirstMateAnswer, GroupLine } from "../../firstMate/api.ts";
 import { groupList } from "../../groups/tree.ts";
 import type { OwnShown } from "../engine/cardShapes.ts";
 import type { RunningGroup } from "../engine/engines.ts";
 import { goingOn } from "../engine/leadShapes.ts";
 import type { EngineTask } from "../engine/taskShapes.ts";
 import type { Abouts } from "./knows.ts";
-import { type Lists, numberOf, questionsIn } from "./lines.ts";
+import { type Lists, onRow } from "./lines.ts";
 import type { Looked } from "./looked.ts";
 
 export type OverviewOptions = {
@@ -28,6 +28,8 @@ export type OverviewOptions = {
   looked: Looked;
   /** Whether the First Mate takes messages. */
   isOn: () => boolean;
+  /** The card about an update of Crew. */
+  update: () => CrewUpdate | undefined;
   /** Requests and conversations. */
   kept: { lists: () => Lists; problem: () => string | undefined };
   say: (words: string) => void;
@@ -36,7 +38,7 @@ export type OverviewOptions = {
 
 type Work = Pick<GroupLine, "working" | "finished" | "leader">;
 
-export function overviewOf({ list, states, running, cards, hindrance, abouts, looked, isOn, kept, say, now = Date.now }: OverviewOptions): () => Promise<FirstMateAnswer> {
+export function overviewOf({ list, states, running, cards, hindrance, abouts, looked, isOn, update, kept, say, now = Date.now }: OverviewOptions): () => Promise<FirstMateAnswer> {
   const workOf = async ({ group, engine, projectOf, waiting }: RunningGroup): Promise<Work> => {
     const { tasks: board } = (await engine.ask("inf:tasks:board", [])) as { tasks: EngineTask[] };
     const facts = engine.crew();
@@ -90,12 +92,13 @@ export function overviewOf({ list, states, running, cards, hindrance, abouts, lo
     });
     const lists = kept.lists();
     const [hinders, problem] = [hindrance(), kept.problem()];
-    const on = isOn();
+    const [on, updated] = [isOn(), update()];
     return {
       on,
       ...(hinders === undefined ? {} : { hindrance: hinders }),
       ...(problem === undefined ? {} : { problem }),
-      number: on ? numberOf(cards(), questionsIn(lists)) : 0,
+      number: onRow(on, cards(), lists, updated).number,
+      ...(updated ? { update: updated } : {}),
       groups,
       ...lists,
       lookedAt: looked.own(),

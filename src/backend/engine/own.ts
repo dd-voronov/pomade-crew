@@ -24,7 +24,7 @@ import { closedToOthers } from "../closedToOthers.ts";
 import { answererOf } from "../firstMate/answer.ts";
 import { mateDocuments } from "../firstMate/documents.ts";
 import { aboutsOf, knowledgeOf, openWorkOf, workspaceFacts } from "../firstMate/knows.ts";
-import { numberOf, questionsIn, waitingOn } from "../firstMate/lines.ts";
+import { onRow, waitingOn } from "../firstMate/lines.ts";
 import { lookedIn } from "../firstMate/looked.ts";
 import { firstMateMethods } from "../firstMate/methods.ts";
 import { workspaceMate } from "../firstMate/mate.ts";
@@ -34,6 +34,7 @@ import { readingOf } from "../firstMate/readingLock.ts";
 import { routerOf } from "../firstMate/router.ts";
 import { mateModels, modelRuns } from "../firstMate/runs.ts";
 import { mateChoices } from "../firstMate/settings.ts";
+import { crewUpdates } from "../firstMate/updates.ts";
 import { gitOf } from "../git.ts";
 import { groupDocuments } from "../groupDocuments.ts";
 import { macClock } from "../macClock.ts";
@@ -94,6 +95,7 @@ const ANSWERED_WITHIN_MS = 100;
 export function startOwn(root: string, state: string, say: (words: string) => void): void {
   const code = async (): Promise<EngineCode> => (await import(/* @vite-ignore */ ENTRY)) as EngineCode;
   const workspace = realpathSync(root);
+  const updates = crewUpdates({ state, workspace, version: APP_VERSION, say });
   const documents = groupDocuments(workspace);
   let pomadeRun = "";
   let connected: HostClient | undefined;
@@ -193,14 +195,10 @@ export function startOwn(root: string, state: string, say: (words: string) => vo
     changed: () => firstMate.changed(),
     say,
   });
-  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, isOn: mate.isOn, kept: mate.kept, say }), mate, files: sentFiles, abouts, documents: mateTexts, choices: settings, looked, settled: () => row.follow(), say });
+  const firstMate = firstMateMethods({ host: () => connected, list: tree, read: overviewOf({ list: tree, states: engines.states, running: engines.running, cards: screens.cards, hindrance: () => screens.hindrance() ?? mate.hindrance(), abouts, looked, isOn: mate.isOn, update: updates.card, kept: mate.kept, say }), mate, files: sentFiles, abouts, documents: mateTexts, choices: settings, looked, updates, settled: () => row.follow(), say });
   const row = firstMateRow({
     host: () => connected,
-    now() {
-      if (!mate.isOn()) return { number: 0, questions: [] };
-      const questions = questionsIn(mate.kept.lists());
-      return { number: numberOf(screens.cards(), questions), questions };
-    },
+    now: () => onRow(mate.isOn(), screens.cards(), mate.kept.lists(), updates.card()),
     say,
   });
   const written = engineFiles({ workspace, running: engines.running, say });

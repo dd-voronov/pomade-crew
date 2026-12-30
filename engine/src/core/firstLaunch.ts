@@ -50,7 +50,7 @@ export type FirstLaunch = {
 };
 
 export function startFirstLaunch(options: {
-  host: Pick<HostCapabilities, "app">;
+  host: Pick<HostCapabilities, "app" | "tellsOfUpdates">;
   paths: AppPaths;
   standIns: Pick<StandIns, "releaseNotesDir">;
   settings: SettingsStore;
@@ -157,10 +157,12 @@ export function startFirstLaunch(options: {
   // of the stack with the new baseline. A failed write never holds startup;
   // the next launch retries. A first installation shows no note: its quiet
   // record waits on the first turn (or an existing welcome card), so setup,
-  // turn, and card changes look again.
-  const notesDir = host.app.packaged
+  // turn, and card changes look again. Under a host that tells of updates
+  // itself no note is written here.
+  const packagedDir = host.app.packaged
     ? host.app.resourcesDir
     : (options.standIns.releaseNotesDir ?? null);
+  const notesDir = host.tellsOfUpdates ? null : packagedDir;
   const releaseNotes = notesDir
     ? new ReleaseNotesService(
         {
@@ -206,12 +208,17 @@ export function startFirstLaunch(options: {
       console.warn("[release-tracking] this launch could not be recorded:", error);
     }
   };
+  const takeDownOwnNotes = () => {
+    for (const { cardId } of Object.values(settings.getReleaseTracking().deliveries))
+      if (cardId) supervisor.cards.takeDown(cardId, "obsolete");
+  };
   return {
     firstRun,
     begin: () => {
       firstRun.reconcile();
       firstRun.reconcileFirstCrewmateArrival([...supervisor.cards.values()]);
       reconcileReleaseNotes();
+      if (host.tellsOfUpdates) takeDownOwnNotes();
     },
     reconcile: () => {
       firstRun.reconcile();

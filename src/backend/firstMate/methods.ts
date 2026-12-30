@@ -15,6 +15,7 @@ import type { Abouts } from "./knows.ts";
 import type { Looked } from "./looked.ts";
 import type { WorkspaceMate } from "./mate.ts";
 import type { MateChoices } from "./settings.ts";
+import type { Updates } from "./updates.ts";
 
 /** Much changes in several steps at once. */
 const SETTLES_MS = 150;
@@ -30,6 +31,7 @@ export type FirstMateMethodsOptions = {
   documents: MateDocuments;
   choices: Pick<MateChoices, "read" | "set">;
   looked: Looked;
+  updates: Pick<Updates, "close">;
   /** As often as the event goes out, and also while Pomade is away. */
   settled?: () => void;
   say: (words: string) => void;
@@ -57,7 +59,7 @@ const idsIn = (value: unknown): string[] => (Array.isArray(value) && value.every
 /** As it was written: spaces and lines too. */
 const writtenIn = ({ text }: Params): string => (typeof text === "string" ? text : invalid("Give a text."));
 
-export function firstMateMethods({ host, list, read, mate, files, abouts, documents, choices, looked, settled = () => {}, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
+export function firstMateMethods({ host, list, read, mate, files, abouts, documents, choices, looked, updates, settled = () => {}, say, settlesMs = SETTLES_MS }: FirstMateMethodsOptions): FirstMateMethods {
   let settling: NodeJS.Timeout | undefined;
   let stopped = false;
   const changed = (): void => {
@@ -185,6 +187,11 @@ export function firstMateMethods({ host, list, read, mate, files, abouts, docume
           looked.note(textOf(paramsOf(raw), "groupId"));
           changed();
           return Promise.resolve(null);
+        },
+        [FIRST_MATE_METHODS.closeUpdate]: () => {
+          const reason = updates.close();
+          changed();
+          return Promise.resolve(asJson((reason === undefined ? { status: "done" } : { status: "refused", reason }) satisfies DoneAnswer));
         },
       },
       [],

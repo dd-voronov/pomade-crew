@@ -2,7 +2,7 @@
 // whole, and those that hold what the Owner looks for.
 
 import { isOfCrew, isWaiting } from "../../cards/ofCrew.ts";
-import type { ConversationLine, ConversationWhole, FindAnswer, FirstMateAnswer, RequestLine, RequestWhole } from "../../firstMate/api.ts";
+import type { ConversationLine, ConversationWhole, CrewUpdate, FindAnswer, FirstMateAnswer, RequestLine, RequestWhole } from "../../firstMate/api.ts";
 import type { OwnShown } from "../engine/cardShapes.ts";
 import { namesOf } from "./files.ts";
 import { shortened } from "./knows.ts";
@@ -23,8 +23,15 @@ export const questionsIn = ({ sorting, requests }: Pick<Lists, "sorting" | "requ
   ...sorting.flatMap(({ id, stage, text }): AskedOwner[] => (stage === "asks" ? [{ id, asks: "kind", words: shortened(text, WORDS_MAX) }] : [])),
   ...requests.flatMap(({ id, asks, words }): AskedOwner[] => (asks ? [{ id, asks: asks.gone ? "files" : "group", words }] : [])),
 ];
-/** The number on its line: the groups that need the Owner, and one for each question. */
-export const numberOf = (cards: readonly OwnShown[], questions: readonly AskedOwner[]): number => new Set(cards.flatMap(({ groupId, row }) => (isOfCrew(row) && isWaiting(row) ? [groupId] : []))).size + questions.length;
+/** The groups that need the Owner, and one for each question. */
+const numberOf = (cards: readonly OwnShown[], questions: readonly AskedOwner[]): number => new Set(cards.flatMap(({ groupId, row }) => (isOfCrew(row) && isWaiting(row) ? [groupId] : []))).size + questions.length;
+
+export type OnRow = { number: number; questions: readonly AskedOwner[]; update?: CrewUpdate | undefined };
+/** What its line in Pomade says. Off, the First Mate asks nothing and counts no card, but an update of Crew is told all the same. */
+export function onRow(isOn: boolean, cards: readonly OwnShown[], lists: Pick<Lists, "sorting" | "requests">, update: CrewUpdate | undefined): OnRow {
+  const questions = isOn ? questionsIn(lists) : [];
+  return { number: (isOn ? numberOf(cards, questions) : 0) + (update ? 1 : 0), questions, update };
+}
 
 export type Lines = {
   lists: () => Lists;

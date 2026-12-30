@@ -1,11 +1,11 @@
 // The First Mate's row under Workspace in Pomade's Projects panel: its number, and in place of a row the Owner has hidden
-// a notice for each question it asks them. Pomade keeps the number only while it runs with Crew's frames as they are, so
-// each connection sets it. An older Pomade has no such row, which is as if it were hidden.
+// a notice for each question it asks them and one for an update of Crew. Pomade keeps the number only while it runs with
+// Crew's frames as they are, so each connection sets it. An older Pomade has no such row, which is as if it were hidden.
 
 import type { NoticeParams } from "pomade-kit/protocol";
 import { type HostClient, HostError } from "pomade-kit/sdk";
 
-import type { AskedOwner } from "./lines.ts";
+import type { AskedOwner, OnRow } from "./lines.ts";
 
 /** Of the manifest's `screens`, as its `workspaceRow` names it. */
 const SCREEN = "workspace";
@@ -28,7 +28,7 @@ export type FirstMateRow = {
   ready: (startId: string) => void;
   /** Nothing is told until Pomade is there again. */
   away: () => void;
-  /** The number or the questions may be others. */
+  /** The number, the questions or the update may be others. */
   follow: () => void;
   /** What Pomade shows is not known: sets the number also when it is what it was. */
   setAgain: () => void;
@@ -41,17 +41,16 @@ export type FirstMateRow = {
 export type FirstMateRowOptions = {
   /** Pomade; undefined while it is away. */
   host: () => RowHost | undefined;
-  now: () => { number: number; questions: readonly AskedOwner[] };
+  now: () => OnRow;
   say: (words: string) => void;
 };
 
-const keyOf = ({ id }: AskedOwner): string => `first-mate-asks-${id}`;
-const noticeOf = (question: AskedOwner): NoticeParams => ({
-  title: ASKS[question.asks],
-  ...(question.words.trim() === "" ? {} : { body: question.words }),
-  key: keyOf(question),
-  action: { kind: "openPage", page: { screen: { screen: SCREEN } } },
-});
+type Notice = NoticeParams & { key: string };
+const opensScreen = { action: { kind: "openPage", page: { screen: { screen: SCREEN } } } } as const;
+const noticesOf = ({ questions, update }: OnRow): Notice[] => [
+  ...questions.map(({ id, asks, words }): Notice => ({ title: ASKS[asks], ...(words.trim() === "" ? {} : { body: words }), key: `first-mate-asks-${id}`, ...opensScreen })),
+  ...(update ? [{ title: `Crew is updated to ${update.to}`, body: "See what changed.", key: `crew-updated-${update.to}`, ...opensScreen }] : []),
+];
 const isUnknown = (error: unknown): boolean => error instanceof HostError && error.code === "unknown-method";
 
 export function firstMateRow({ host, now, say }: FirstMateRowOptions): FirstMateRow {
@@ -70,7 +69,8 @@ export function firstMateRow({ host, now, say }: FirstMateRowOptions): FirstMate
   const step = async (): Promise<void> => {
     const pomade = host();
     if (!pomade) return;
-    const { number, questions } = hasLeft ? { number: 0, questions: [] } : now();
+    const there: OnRow = hasLeft ? { number: 0, questions: [] } : now();
+    const { number } = there;
     if (hasRow && shown !== number) {
       shown = number;
       try {
@@ -82,16 +82,17 @@ export function firstMateRow({ host, now, say }: FirstMateRowOptions): FirstMate
       }
     }
     if (!isReady || isHidden === undefined) return;
-    const wanted = new Map(isHidden ? questions.map((question) => [keyOf(question), question]) : []);
-    const all = [...posted, ...(mayBeLeft ? questions.map(keyOf) : [])];
+    const notices = noticesOf(there);
+    const wanted = new Map(isHidden ? notices.map((notice) => [notice.key, notice]) : []);
+    const all = [...posted, ...(mayBeLeft ? notices.map(({ key }) => key) : [])];
     for (const key of new Set(all.filter((each) => !wanted.has(each)))) {
       await pomade.notices.withdraw({ key });
       posted.delete(key);
     }
     mayBeLeft = false;
-    for (const [key, question] of wanted) {
+    for (const [key, notice] of wanted) {
       if (posted.has(key)) continue;
-      await pomade.notices.post(noticeOf(question));
+      await pomade.notices.post(notice);
       posted.add(key);
     }
   };

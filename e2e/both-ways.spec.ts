@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { expect, type FrameLocator, test } from "@playwright/test";
 import { cardFileText, cardPaths, createCard } from "pomade-kit/cards";
 
+import manifest from "../app/manifest.json" with { type: "json" };
 import { cardRoute } from "../src/cards/cardRoute";
 import { MATE_LANE, SESSION_OF_ROUTE_START, SESSION_ROUTE_START } from "../src/engine/sessionApi";
 import { FEE, PLAN, SHIPPING } from "../src/backend/engine/engineCards.fixture";
@@ -16,11 +17,15 @@ import { taskRecord } from "../src/tasks/record.fixture";
 import { taskFileText, taskFolderOf } from "../src/tasks/record";
 import { AGENT, AS_CREW } from "./support/crew";
 import { GROUP, withOwnCrew } from "./support/ownCrew";
+import { screenPlace } from "./support/screenPlace";
 import { type CrewWindow, NOTE, withCrewWindow } from "./support/window";
 
 const TIMER = ["start", "--title", "Add a timer", "--goal", "A question closes after 30 seconds.", "--user-words", "Give them a clock!"];
 
 const settingsOf = (crew: CrewWindow): string => join(crew.workspace, "Apps/pomade-crew/settings.json");
+
+/** Which version of Crew the Owner was told of. */
+const updateOf = (crew: Pick<CrewWindow, "state">): string => join(crew.state, "crew-update.json");
 
 /** The backend starts anew with this in the settings file, and the window is loaded again. */
 async function startsWith(crew: CrewWindow, text: string): Promise<void> {
@@ -42,6 +47,8 @@ test("a crewmate of the terminals is left as it is while the crew works in its o
     await rm(join(crew.tmp, "app/engine"), { recursive: true, force: true });
     // Crew was used here before, and the settings say nothing.
     expect(JSON.parse(readFileSync(settingsOf(crew), "utf8"))).toEqual({ sessions: "terminals" });
+    // T-072: no First Mate is there to tell of an update, so none is told of after a switch at the same version.
+    expect(JSON.parse(readFileSync(updateOf(crew), "utf8"))).toEqual({ version: manifest.version, closed: true });
     expect(await crew.crew(TIMER)).toMatchObject({ exitCode: 0 });
     const tabId = crew.fake.agentTabs.find((tab) => tab.tabId !== AGENT.tabId)?.tabId ?? "";
     crew.fake.updateAgentTab(tabId, { sessionId: "c-1", state: "working" }, "first");
@@ -106,6 +113,41 @@ test("a workspace in which Crew was never used starts on Crew's own sessions, an
     },
     // Nobody signs in here.
     (crew) => rm(join(crew.tmp, "app/engine"), { recursive: true, force: true }),
+    { unused: true, group: { id: "g-side", name: "Side projects" } },
+  );
+});
+
+// T-072: one card on the First Mate's screen, counted on its row with the First Mate off, and closed for good.
+test("after an update the First Mate tells of it, by a notice while its row is hidden, and a closed card stays closed after a restart", async ({ page }) => {
+  await withCrewWindow(
+    page,
+    async (crew) => {
+      const read = () => crew.fake.callApi("firstMate.read", null, AS_CREW);
+      await expect.poll(read).toMatchObject({ on: false, number: 1, update: { from: "0.2.1", to: manifest.version } });
+      await expect.poll(() => crew.fake.workspaceRowCount).toBe(1);
+      const notices = () => crew.fake.notices.map(({ title }) => title);
+      crew.fake.hideWorkspaceRow(true);
+      await expect.poll(notices).toEqual([`Crew is updated to ${manifest.version}`]);
+      crew.fake.hideWorkspaceRow(false);
+      await expect.poll(notices).toEqual([]);
+
+      await expect(opened(crew, "settings").getByRole("radio", { name: /^Crew’s own sessions/ })).toBeChecked();
+      const screen = await (await screenPlace(page, crew.fake)).open({ screen: "workspace" });
+      const card = screen.getByRole("group", { name: `Crew is updated to ${manifest.version}` });
+      await expect(card).toContainText("from 0.2.1");
+      await card.getByRole("button", { name: "Got it" }).click();
+      await expect(card).toHaveCount(0);
+      await expect.poll(() => crew.fake.workspaceRowCount).toBe(0);
+      await crew.stopBackend();
+      await crew.startBackend();
+      await expect.poll(read).toMatchObject({ number: 0 });
+      expect(await read()).not.toHaveProperty("update");
+    },
+    async (crew) => {
+      await rm(join(crew.tmp, "app/engine"), { recursive: true, force: true });
+      mkdirSync(crew.state, { recursive: true });
+      writeFileSync(updateOf(crew), JSON.stringify({ version: "0.2.1", closed: true }));
+    },
     { unused: true, group: { id: "g-side", name: "Side projects" } },
   );
 });

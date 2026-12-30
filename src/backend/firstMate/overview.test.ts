@@ -7,7 +7,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { APP_ID } from "../../app.ts";
 import type { EngineCrewFacts } from "../../engine/contract.ts";
 import type { EngineState } from "../../engine/api.ts";
-import type { AboutAnswer, FirstMateAnswer, MateDocumentAnswer, MateSettings, RequestLine } from "../../firstMate/api.ts";
+import type { AboutAnswer, CrewUpdate, FirstMateAnswer, MateDocumentAnswer, MateSettings, RequestLine } from "../../firstMate/api.ts";
 import { testPomade } from "../cards.fixture.ts";
 import { AT, FEE, fakeEngine, type FakeEngine, MERGE, PLAN, SHIPPING } from "../engine/engineCards.fixture.ts";
 import { groupCards } from "../engine/groupCards.ts";
@@ -30,7 +30,7 @@ async function world(engines: FakeEngine[], { failed = [] as string[], lists }: 
   const [workspace, state] = [tempFolder(), tempFolder()];
   const { host } = await testPomade();
   const published = vi.spyOn(host.events, "publish").mockResolvedValue(undefined as never);
-  const at = { now: AT, hindrance: undefined as string | undefined, isOn: lists !== undefined };
+  const at = { now: AT, hindrance: undefined as string | undefined, isOn: lists !== undefined, update: undefined as CrewUpdate | undefined };
   const turned = vi.fn();
   const names = [...engines.map(({ running }) => running.group), ...failed.map((id) => ({ id, name: id }))];
   const tree: ProjectListResult = {
@@ -47,9 +47,9 @@ async function world(engines: FakeEngine[], { failed = [] as string[], lists }: 
   const kept = new Map<string, unknown>();
   const choices = mateChoices({ workspace, state: () => ({ get: (key) => Promise.resolve((kept.get(key) ?? null) as never), set: (key, value) => Promise.resolve(void kept.set(key, value)) }), turned, say: () => {} });
   const list = () => Promise.resolve(tree);
-  const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, isOn: () => at.isOn, kept: { lists: () => lists ?? { sorting: [], requests: [], conversations: [] }, problem: () => undefined }, say: () => {}, now: () => at.now });
+  const read = overviewOf({ list, states, running, cards: cards.rows, hindrance: () => at.hindrance, abouts, looked, isOn: () => at.isOn, update: () => at.update, kept: { lists: () => lists ?? { sorting: [], requests: [], conversations: [] }, problem: () => undefined }, say: () => {}, now: () => at.now });
   const mate = { isOn: vi.fn(() => true), send: vi.fn((text: string, _conversation?: string, _files?: readonly SentFile[]) => (text.trim() === "" ? { status: "refused" as const, reason: "Write something first." } : { status: "done" as const, message: "m-1" })), pick: vi.fn(() => Promise.resolve({ status: "done" as const })), addFiles: vi.fn((_request: string, _files: readonly SentFile[], _now: (id: string) => { id: string; name: string } | undefined) => ({ status: "done" as const })), deleteFile: vi.fn(() => ({ status: "done" as const })), callBack: vi.fn(() => Promise.resolve({ status: "called-back" as const, left: [] })), switchTo: vi.fn(() => Promise.resolve({ status: "done" as const, id: "c-1" })), draft: vi.fn(() => ({ status: "done" as const })), dropDraft: vi.fn(() => ({ status: "done" as const })), sendDraft: vi.fn(() => ({ status: "done" as const, request: "r-1" })), kept: { lists: vi.fn(), request: () => undefined, conversation: () => undefined, find: () => ({ requests: [], conversations: [] }), problem: () => undefined, file: () => ({ status: "missing" as const }), files: () => ({ files: [] }) } };
-  const methods = firstMateMethods({ host: () => host, list, read, mate, files: sessionFiles(), abouts, documents: mateDocuments(workspace), choices, looked, say: () => {}, settlesMs: 5 });
+  const methods = firstMateMethods({ host: () => host, list, read, mate, files: sessionFiles(), abouts, documents: mateDocuments(workspace), choices, looked, updates: { close: () => void (at.update = undefined) }, say: () => {}, settlesMs: 5 });
   onTestFinished(methods.stop);
   const ask = async <T = FirstMateAnswer>(method: string, params: object = {}, from = APP_ID): Promise<T> => (await methods.handlers[method]?.(params as never, { from } as never)) as T;
   return { at, mate, ask, read: () => ask("firstMate.read"), methods, published, state, cards, workspace, choices, turned };
@@ -75,6 +75,23 @@ it("shows each group with its cards, the oldest first, and counts the groups tha
   // Switched off, nothing is counted on its line, and the groups are told as before.
   at.isOn = false;
   expect(await read()).toMatchObject({ on: false, number: 0, groups: [{ cards: [{}, {}, {}] }, {}, {}] });
+});
+
+// T-072: the one thing its line counts while it is off.
+it("counts an update of Crew on its line, on and off, until the Owner closes its card", async () => {
+  const shop = fakeEngine();
+  shop.open = [MERGE] as typeof shop.open;
+  const { read, at, ask } = await world([shop]);
+  at.update = { from: "0.3.0", to: "0.3.1", releases: [{ version: "0.3.1", changes: [{ title: "One card", text: "From the First Mate." }] }] };
+  expect(await read()).toMatchObject({ on: false, number: 1, update: { from: "0.3.0", to: "0.3.1" } });
+  at.isOn = true;
+  expect(await read()).toMatchObject({ on: true, number: 2 });
+  expect(await ask("firstMate.closeUpdate")).toEqual({ status: "done" });
+  expect(await read()).toMatchObject({ number: 1 });
+  at.isOn = false;
+  const closed = await read();
+  expect(closed.number).toBe(0);
+  expect(closed).not.toHaveProperty("update");
 });
 
 it("counts each question to the Owner once, and not a card of a request again beside its group", async () => {

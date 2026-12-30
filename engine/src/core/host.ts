@@ -763,6 +763,12 @@ export type HostCapabilities = {
    */
   readonly asksNobody?: true;
   /**
+   * This host tells the person of an update itself: the core records each
+   * launch and writes no release note. One it wrote before and that is still
+   * open is taken down at the start.
+   */
+  readonly tellsOfUpdates?: true;
+  /**
    * Hands the listener each process of the app's own that ends: every
    * window's and task browser's renderer and every utility or GPU process
    * (docs/usage-report.md, "Errors"). Absent on a host that cannot tell.

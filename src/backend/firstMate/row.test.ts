@@ -2,7 +2,7 @@ import { HostError } from "pomade-kit/sdk";
 import { expect, it, vi } from "vitest";
 
 import { testPomade } from "../cards.fixture.ts";
-import type { AskedOwner } from "./lines.ts";
+import type { AskedOwner, OnRow } from "./lines.ts";
 import { firstMateRow } from "./row.ts";
 
 const PRICE: AskedOwner = { id: "r-1", asks: "group", words: "Fix the price" };
@@ -10,7 +10,7 @@ const IDEA: AskedOwner = { id: "m-1", asks: "kind", words: "The door could be bl
 
 async function world({ old = false } = {}) {
   const { fake, host } = await testPomade();
-  const at = { questions: [] as AskedOwner[], number: 0 };
+  const at: OnRow = { questions: [], number: 0 };
   const say = vi.fn();
   const make = () => firstMateRow({ host: () => host, now: () => at, say });
   if (old) for (const call of ["get", "setCount"] as const) vi.spyOn(host.workspaceRow, call).mockRejectedValue(new HostError("unknown-method", "no such method"));
@@ -75,6 +75,22 @@ it("hidden, has one notice for each question, which opens the screen and goes wi
   row.ready("run-2");
   await row.settled();
   expect(keys()).toEqual(["first-mate-asks-m-1"]);
+});
+
+// T-072: with the row hidden the card about an update would be found by nobody.
+it("hidden, tells of an update of Crew by one notice, which goes once the card is closed", async () => {
+  const { fake, at, row, start, told, hide, keys } = await world();
+  await start();
+  at.update = { to: "0.3.1", releases: [] };
+  await told([]);
+  expect(keys()).toEqual([]);
+  await hide(true);
+  await told([]);
+  expect(fake.notices).toEqual([{ title: "Crew is updated to 0.3.1", body: "See what changed.", key: "crew-updated-0.3.1", action: { kind: "openPage", page: { screen: { screen: "workspace" } } } }]);
+  at.update = undefined;
+  row.follow();
+  await row.settled();
+  expect(keys()).toEqual([]);
 });
 
 it("takes back what a Crew before it left in the same run", async () => {

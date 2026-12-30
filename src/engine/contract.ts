@@ -606,6 +606,9 @@ export type EngineContextUsage = {
   attachments: { name: string; tokens: number }[];
 };
 
+/** The context of a session in tokens; `max` is the most it holds. */
+export type EngineCount = Pick<EngineContextUsage, "model" | "total" | "max">;
+
 /**
  * A file the agent read with its reading tool. `at`: when last, in ms. `tokens`: about how much of the context it takes
  * now, all its readings together; null while nothing tells it. `out`: readings that a fold, or Claude Code alone, has taken
@@ -688,6 +691,8 @@ export type EngineSessions = {
   ownerOf: (session: string) => { lane: string; past?: string } | undefined;
   /** Undefined when there is no such session yet. Asks a client that runs for its count of the context; starts no client and no turn. */
   inside: (lane: string, past?: string) => Promise<EngineInside | undefined>;
+  /** How full its context is: counted now by a client that runs, else as it was counted last. Null: never. Reads no transcript. */
+  count: (lane: string, past?: string) => Promise<EngineCount | null>;
   /** `past`: the id of a conversation that ended; undefined: the present one. */
   mate: {
     /** The id of the one that goes on, also between a start and its next turn; undefined until a new one has begun. */
@@ -746,6 +751,9 @@ export type EngineCards = {
   sent: (id: string, line?: number) => string[];
 };
 
+/** Who gave an agent its task or its start. `task`: the one it leads, works on or is, where it has one. */
+export type EngineAgent = { is: "owner" | "mate" | "lead" | "crewmate" | "program"; task?: { id: string; key: string; title: string } };
+
 /** How a task stands to the others of its group: who leads it, whom it leads, and what it costs with all under it. */
 export type EngineCrewFacts = {
   id: string;
@@ -758,6 +766,10 @@ export type EngineCrewFacts = {
   lead?: string;
   /** Its agent is this specialist, by the name of its folder. */
   specialist?: string;
+  /** On whose word its agent started first. Absent before the start, and where the record does not tell. */
+  started?: EngineAgent;
+  /** Who wrote the task down, where that is not who started it. */
+  filed?: EngineAgent;
   /** It is no crewmate's task of its own: a program, one of its parts, or a review, for the work of `task`. */
   helps?: { task: string; as: "program" | "part" | "review" };
   /** The steps of its plan, without those it skipped; `now` is the short name of the present one. */

@@ -6,8 +6,8 @@ import { join } from "node:path";
 import type { JsonValue } from "pomade-kit/protocol";
 import { type ApiHandler, type HostClient, HostError } from "pomade-kit/sdk";
 
-import type { Engine } from "../../engine/contract.ts";
-import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionCancel, type SessionChange, type SessionEarlier, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding } from "../../engine/sessionApi.ts";
+import type { Engine, EngineCount } from "../../engine/contract.ts";
+import { MATE_LANE, SESSION_CHANGED, SESSION_METHODS, type SessionAnswer, type SessionCancel, type SessionChange, type SessionEarlier, type SessionFound, type SessionKey, type SessionPicture, type SessionResult, type SessionSend, type SessionStanding, type SessionStatus } from "../../engine/sessionApi.ts";
 import type { InsideAnswer } from "../../engine/insideApi.ts";
 import type { Group } from "../../groups/api.ts";
 import { MATE_METHODS, MATES_CHANGED, type MateSend, type PastConversations } from "../../mates/api.ts";
@@ -22,10 +22,12 @@ const TELL_MS = 250;
 const READ_LATELY_MS = 30_000;
 /** What stands on a task's record is read again after this long: while words stream in, a view asks four times a second. */
 const RECORD_MS = 1000;
+/** The context of a session that is watched is counted again after this long: each count is its client's work. */
+const COUNT_MS = 5000;
 /** The engine's channel for what its agents do, a word of theirs at a time. */
 const DOINGS = "inf:event";
 
-type RunningEngine = { group: Group; engine: Pick<Engine, "ask" | "sessions" | "cards"> };
+type RunningEngine = { group: Group; engine: Pick<Engine, "ask" | "sessions" | "cards" | "crew"> };
 export type SessionViewOptions = {
   /** The files that wait for the Owner's words, of a card's field too. */
   files: SessionFiles;
@@ -58,6 +60,10 @@ type EngineTask = {
   flags: { needsYou: boolean };
   cards: { id: string; title: string; ending?: string }[];
   browser?: { state: string; control?: string };
+  /** With the provider before it. */
+  model: string | null;
+  reasoning?: { level: string };
+  cost?: { usd: number };
   delivery: { prUrl?: string; prNumber?: number; changeLabel?: string; ci?: "green" | "red" | "pending" | "no-pr" | "merged" } | null;
 };
 /** Its project is Pomade's that has the folder of the engine's. */
@@ -103,6 +109,7 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
   /** The sessions read lately, by group and lane: when last, and the word of a change that is on its way. */
   const watched = new Map<string, { at: number; telling?: NodeJS.Timeout }>();
   const records = new Map<string, { at: number; record: Promise<TaskRecord> }>();
+  const counts = new Map<string, { at: number; standing: SessionStanding; count: EngineCount | null }>();
   const nameOf = (groupId: string, lane: string): string => `${groupId}/${lane}`;
 
   const running = ({ groupId }: SessionKey): RunningEngine => {
@@ -131,6 +138,27 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
     return record;
   };
 
+  /** The last count, at once. A new one is asked for beside it and told as a change, so that no line waits for a client. */
+  const countOf = (key: SessionKey, standing: SessionStanding): EngineCount | null => {
+    const now = Date.now();
+    const name = `${nameOf(key.groupId, key.lane)}/${key.past ?? ""}`;
+    for (const [each, { at }] of counts) if (each !== name && now - at > READ_LATELY_MS) counts.delete(each);
+    const kept = counts.get(name);
+    if (kept && kept.standing === standing && (standing === "closed" || now - kept.at < COUNT_MS)) return kept.count;
+    const asked = { at: now, standing, count: kept?.count ?? null };
+    counts.set(name, asked);
+    running(key)
+      .engine.sessions.count(key.lane, key.past)
+      .then((count) => {
+        const isSame = JSON.stringify(count) === JSON.stringify(asked.count);
+        asked.count = count;
+        if (!isSame) tell(nameOf(key.groupId, key.lane), key);
+      })
+      .catch((error: unknown) => say(`a session's context was not counted: ${String(error)}`));
+    return asked.count;
+  };
+  const contextOf = (count: EngineCount | null): SessionStatus["context"] => count && { total: count.total, max: count.max };
+
   const unread = (error: unknown): "unread" => {
     say(`a session was not read: ${String(error)}`);
     return "unread";
@@ -147,7 +175,11 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
     } catch (error) {
       lines = unread(error);
     }
-    return { status: "ok", title: "", project: null, standing: key.past !== undefined ? "closed" : live.busy ? "working" : "idle", since: live.since, live: live.text, waitingCard: null, cards: [], change: null, lines };
+    const standing = key.past !== undefined ? "closed" : live.busy ? "working" : "idle";
+    const count = countOf(key, standing);
+    const session = key.past ?? mate.present();
+    const agent: SessionStatus = { context: contextOf(count), model: count?.model ?? null, effort: null, costUsd: null, ...(session === undefined ? {} : { session }) };
+    return { status: "ok", title: "", project: null, standing, agent, since: live.since, live: live.text, waitingCard: null, cards: [], change: null, lines };
   };
   const read = async (key: SessionKey, held: string | undefined): Promise<SessionAnswer> => {
     if (!engineOf(key.groupId)) return { status: "missing" };
@@ -164,7 +196,11 @@ export function sessionView({ workspace, engineOf, engines, files, written, ende
         }),
       ]);
       const cards = task.cards.map(({ id, title, ending }) => ({ id, title, ...(ending === undefined ? {} : { ending }) }));
-      return { status: "ok", title: task.title, project, standing: standingOf(task, live), since: live.since, live: live.text, waitingCard: task.waitingCardId, cards, change: changeOf(task), lines };
+      const standing = standingOf(task, live);
+      const count = countOf(key, standing);
+      const { started } = running(key).engine.crew(key.lane).get(key.lane) ?? {};
+      const agent: SessionStatus = { context: contextOf(count), model: task.model?.slice(task.model.indexOf("/") + 1) ?? count?.model ?? null, effort: task.reasoning?.level ?? null, costUsd: task.cost?.usd ?? null, ...(started ? { started } : {}) };
+      return { status: "ok", title: task.title, project, standing, agent, since: live.since, live: live.text, waitingCard: task.waitingCardId, cards, change: changeOf(task), lines };
     } catch (error) {
       if (isUnknown(error)) return { status: "missing" };
       throw error;

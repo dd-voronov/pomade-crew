@@ -115,7 +115,7 @@ export class GivenRecord {
   }
 
   usage(usage: ContextUsage): void {
-    this.add({ kind: "usage", at: this.now(), usage });
+    this.addNew("usage", { kind: "usage", at: this.now(), usage });
   }
 
   private addNew(name: string, line: GivenLine): void {

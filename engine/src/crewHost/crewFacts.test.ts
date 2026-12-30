@@ -1,4 +1,5 @@
 /** What the screens are told of leads and costs, held against the engine's own rules for each. */
+import { STARTED_BY_LEAD } from "@shared/leadStart";
 import { crewOf, leadOf } from "@core/orchestrator/chain";
 import { CardStore } from "@core/storage/cardStore";
 import { CostLimitStore } from "@core/storage/costLimitStore";
@@ -205,4 +206,54 @@ it("says of a lead whose test card is up that it waits for the captain's test, b
   expect(read().get("fees")).not.toHaveProperty("waitsForTest");
   cards.upsert({ ...card, awaiting: "answer" });
   expect(waits()).toBeUndefined();
+});
+
+// The captain's ask: to see which agent started an agent, told from who filed its task.
+it("says on whose word each agent started, and who else wrote its task down", () => {
+  const { tasks, read } = world();
+  const key = (id: string) => tasks.get(id)?.key ?? "";
+  const about = (id: string) => ({ id, key: key(id), title: `Do ${id}` });
+  type Start = { by?: "captain" | "firstmate"; go?: "captain" | "firstmate" };
+  const file = (id: string, actor: "captain" | "firstmate" | "crewmate", start?: Start) => {
+    tasks.create({ id, title: `Do ${id}`, prompt: "", repoId: null, actor });
+    if (start?.go) tasks.starts.recordGo(id, start.go, { text: "asked for" }, false);
+    if (start) tasks.starts.claimForDispatch(id, undefined, undefined, start.by ? { by: start.by } : {});
+  };
+  file("mate-own", "firstmate", { by: "firstmate" });
+  file("mate-queued", "firstmate", {});
+  file("mate-for-captain", "firstmate", { by: "captain" });
+  file("captain-queued", "captain", { go: "captain" });
+  file("open", "captain");
+  file("followed-up", "crewmate", { by: "firstmate" });
+  tasks.graph.link("followed-up", "fees", "discovered-from", "crewmate");
+  file("by-itself", "crewmate", {});
+  tasks.graph.link("by-itself", "fees", "discovered-from", "crewmate");
+  file("of-lead", "firstmate", {});
+  tasks.note("of-lead", `${STARTED_BY_LEAD}, ${key("lead")}`, { news: true, actor: "firstmate", data: { lead: "lead" } });
+  const facts = read();
+  const origin = (id: string) => {
+    const { started, filed } = facts.get(id) ?? {};
+    return { started, filed };
+  };
+  const mate = { is: "mate" };
+  const captain = { is: "owner" };
+  const crewmate = { is: "crewmate", task: about("fees") };
+  expect(origin("mate-own")).toEqual({ started: mate });
+  expect(origin("mate-queued")).toEqual({ started: mate });
+  expect(origin("mate-for-captain")).toEqual({ started: captain, filed: mate });
+  expect(origin("captain-queued")).toEqual({ started: captain });
+  expect(origin("open")).toEqual({ filed: captain });
+  expect(origin("followed-up")).toEqual({ started: mate, filed: crewmate });
+  expect(origin("by-itself")).toEqual({ filed: crewmate });
+  expect(origin("of-lead")).toEqual({ started: { is: "lead", task: about("lead") } });
+  expect(origin("part-1")).toEqual({ started: { is: "program", task: about("program") } });
+});
+
+it("leaves out who started one whose timeline is from before that was written", () => {
+  const { db, tasks, read } = world();
+  tasks.create({ id: "old", title: "Do old", prompt: "", repoId: null, actor: "firstmate" });
+  tasks.starts.claimForDispatch("old");
+  db.prepare("UPDATE task_events SET data_json = NULL WHERE task_id = 'old' AND kind = 'status'").run();
+  expect(read().get("old")).not.toHaveProperty("started");
+  expect(read().get("old")).toMatchObject({ filed: { is: "mate" } });
 });

@@ -1,0 +1,479 @@
+diff --git a/src/core/claude/claudeGiven.test.ts b/src/core/claude/claudeGiven.test.ts
+index d4c1114b7e7669a90b19d89225192f3ea189dbf6..0202a7cc651fb96114461b04ccf6d902c6338f5c 100644
+--- a/src/core/claude/claudeGiven.test.ts
++++ b/src/core/claude/claudeGiven.test.ts
+@@ -1,6 +1,6 @@
+ import { mkdirSync, statSync, writeFileSync } from "node:fs";
+ import { join } from "node:path";
+-import { afterEach, describe, expect, it } from "vitest";
++import { afterEach, describe, expect, it, vi } from "vitest";
+ import { answering, result } from "../../../tests/helpers/claudeCrewmateScript";
+ import { codingSpec } from "../../../tests/helpers/codingSession";
+ import { scratchDir } from "../../../tests/helpers/scratchDirs";
+@@ -170,6 +170,22 @@ describe("the count of the context", () => {
+     session.dispose();
+   });
+ 
++  // The captain's ask: a session that is closed shows how full its context was.
++  it("is kept at the end of each turn, and written again only when it moved", async () => {
++    let total = 9500;
++    const { open } = world(async () => ({ ...USAGE, totalTokens: total }));
++    const session = await open();
++    const kept = () => (readGiven(session.recordPath() ?? "") ?? []).flatMap((line) => (line.kind === "usage" ? [line.usage.total] : []));
++    await session.prompt("hello");
++    await vi.waitFor(() => expect(kept()).toEqual([9500]));
++    await session.givenKept?.usage();
++    expect(kept()).toEqual([9500]);
++    total = 9900;
++    await session.prompt("go on");
++    await vi.waitFor(() => expect(kept()).toEqual([9500, 9900]));
++    session.dispose();
++  });
++
+   it.each([
+     ["gives none", () => Promise.reject(new Error("not known"))],
+     [
+diff --git a/src/core/claude/claudeRollingSession.ts b/src/core/claude/claudeRollingSession.ts
+index d9d6c51233c2cbc882f70af2ac80c36e1613242f..c28e9bb642fd9fdce99d32434b4e5b5a41812544 100644
+--- a/src/core/claude/claudeRollingSession.ts
++++ b/src/core/claude/claudeRollingSession.ts
+@@ -1537,6 +1537,8 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
+       else turn.completion.reject(caught instanceof Error ? caught : new Error(String(caught)));
+     }
+     for (const after of this.afterSettle.splice(0)) after();
++    // A client that ends takes its count with it: the one of each turn's end is kept for whoever reads the session later.
++    void this.givenKept.usage();
+   }
+ 
+   /** The client resumed on its own; a closing client cannot start a continuation. */
+diff --git a/src/core/orchestrator/leadCrew.ts b/src/core/orchestrator/leadCrew.ts
+index 5765f467b0467d2cb4cc45ab020ff354dd1e9d3f..42f58c8aadc248b3d140fafd4f9d1155a6592b73 100644
+--- a/src/core/orchestrator/leadCrew.ts
++++ b/src/core/orchestrator/leadCrew.ts
+@@ -1,3 +1,4 @@
++import { STARTED_BY_LEAD } from "@shared/leadStart";
+ import { mergeActionsOf } from "@shared/mergeHeld";
+ import { isAnswerKind } from "@shared/routingPolicy";
+ import { LEAD_TOOLS } from "../axi/leadTools";
+@@ -128,7 +129,7 @@ export class LeadCrew {
+     );
+     const record = this.core.options.tasks.get(filed.taskId);
+     if (!record) throw new Error(`Task ${filed.taskId} no longer exists.`);
+-    this.note(record, lead, `started by its team lead, ${nameOf(lead)}`);
++    this.note(record, lead, `${STARTED_BY_LEAD}, ${nameOf(lead)}`);
+     // i18n-exempt: served to a team lead's model
+     return `${nameOf(record)} is of your crew now. It starts when ${after.length > 0 ? "what it comes after has closed and " : ""}a place is free${isChange ? `, from what is committed on ${lead.branch} then` : ""}. ${WOKEN}`;
+   }
+diff --git a/src/core/orchestrator/specialistWork.ts b/src/core/orchestrator/specialistWork.ts
+index fe11b2dc1e88ed94c7a820e46629e33948167f11..a35c5e53fefe2302e3c9435dbab4ea81647bb129 100644
+--- a/src/core/orchestrator/specialistWork.ts
++++ b/src/core/orchestrator/specialistWork.ts
+@@ -1,4 +1,5 @@
+ import { mkdirSync } from "node:fs";
++import { STARTED_BY_LEAD } from "@shared/leadStart";
+ import type { RunbookSkillFiles } from "@shared/runbooks";
+ import type { GivenPiece } from "../session/given";
+ import type { SessionLimits } from "../session/session";
+@@ -266,7 +267,7 @@ export class SpecialistWork {
+       );
+       const record = tasks.get(filed.taskId);
+       if (!record) throw new Error(`Task ${filed.taskId} no longer exists.`);
+-      tasks.note(record.id, `started by its team lead, ${nameOf(lead)}`, {
++      tasks.note(record.id, `${STARTED_BY_LEAD}, ${nameOf(lead)}`, {
+         news: true,
+         actor: "firstmate",
+         feed: false,
+diff --git a/src/core/orchestrator/starts.ts b/src/core/orchestrator/starts.ts
+index a9507582fd15ad362e1f466187e301c53b7ee503..4768a00028b40cd436e7859e83398c99c282e57e 100644
+--- a/src/core/orchestrator/starts.ts
++++ b/src/core/orchestrator/starts.ts
+@@ -1522,7 +1522,10 @@ export class CrewStarts {
+           taskId,
+           options.requested?.from,
+           options.requested?.panel,
+-          options.requested?.spawned ? { spawned: true } : {},
++          {
++            ...(options.requested ? { by: options.requested.by } : {}),
++            ...(options.requested?.spawned ? { spawned: true } : {}),
++          },
+         )
+       )
+         return;
+diff --git a/src/core/session/givenRecord.ts b/src/core/session/givenRecord.ts
+index 31b070701a38eca643694d9ee7e1696e6e4c7a41..b6e441adf992627062c940d0a3b02b9464bb4e4d 100644
+--- a/src/core/session/givenRecord.ts
++++ b/src/core/session/givenRecord.ts
+@@ -115,7 +115,7 @@ export class GivenRecord {
+   }
+ 
+   usage(usage: ContextUsage): void {
+-    this.add({ kind: "usage", at: this.now(), usage });
++    this.addNew("usage", { kind: "usage", at: this.now(), usage });
+   }
+ 
+   private addNew(name: string, line: GivenLine): void {
+diff --git a/src/core/tasks/taskStarts.ts b/src/core/tasks/taskStarts.ts
+index 5f1da2341243a9cb718f35f5af63b1749fec1f42..236bb65003da107bc6450a2595527fa98cf2579a 100644
+--- a/src/core/tasks/taskStarts.ts
++++ b/src/core/tasks/taskStarts.ts
+@@ -906,7 +906,7 @@ export class TaskStarts {
+     id: string,
+     from?: typeof TASK_CARD_VIA,
+     panel?: string,
+-    options: { spawned?: true } = {},
++    options: { spawned?: true; by?: "captain" | "firstmate" } = {},
+   ): boolean {
+     const run = this.writer.write(() => {
+       const record = this.writer.mustGet(id);
+@@ -930,7 +930,11 @@ export class TaskStarts {
+         kind: "status",
+         text: "starting",
+         ref: START_GO_REF,
+-        ...(from ? { data: { via: from, ...(panel ? { panel } : {}) } } : {}),
++        // "queue": nobody asked for it now. Whose word it rests on, its recorded go or its filing tells.
++        data: {
++          startedBy: options.by ?? "queue",
++          ...(from ? { via: from, ...(panel ? { panel } : {}) } : {}),
++        },
+       });
+       return true;
+     });
+diff --git a/src/crewHost/agentSessions.ts b/src/crewHost/agentSessions.ts
+index 73ca41c0a7c4e3564f46f0015ba3bc8c02a36c6d..a12a2fdd4848d12bd05c01d2f3e361908e186b62 100644
+--- a/src/crewHost/agentSessions.ts
++++ b/src/crewHost/agentSessions.ts
+@@ -121,7 +121,7 @@ export function agentSessions({
+ }: Pick<
+   Services,
+   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
+->): Omit<EngineSessions, "inside" | "mate"> & {
++>): Omit<EngineSessions, "inside" | "count" | "mate"> & {
+   mate: Omit<EngineSessions["mate"], keyof EnginePassed>;
+ } {
+   const tails = new TranscriptTails();
+diff --git a/src/crewHost/crewFacts.test.ts b/src/crewHost/crewFacts.test.ts
+index e09701135cdba4587c554266e6caf03068048346..e8e034c5bb5c4529eb46525347dda1f8f8314111 100644
+--- a/src/crewHost/crewFacts.test.ts
++++ b/src/crewHost/crewFacts.test.ts
+@@ -1,4 +1,5 @@
+ /** What the screens are told of leads and costs, held against the engine's own rules for each. */
++import { STARTED_BY_LEAD } from "@shared/leadStart";
+ import { crewOf, leadOf } from "@core/orchestrator/chain";
+ import { CardStore } from "@core/storage/cardStore";
+ import { CostLimitStore } from "@core/storage/costLimitStore";
+@@ -206,3 +207,53 @@ it("says of a lead whose test card is up that it waits for the captain's test, b
+   cards.upsert({ ...card, awaiting: "answer" });
+   expect(waits()).toBeUndefined();
+ });
++
++// The captain's ask: to see which agent started an agent, told from who filed its task.
++it("says on whose word each agent started, and who else wrote its task down", () => {
++  const { tasks, read } = world();
++  const key = (id: string) => tasks.get(id)?.key ?? "";
++  const about = (id: string) => ({ id, key: key(id), title: `Do ${id}` });
++  type Start = { by?: "captain" | "firstmate"; go?: "captain" | "firstmate" };
++  const file = (id: string, actor: "captain" | "firstmate" | "crewmate", start?: Start) => {
++    tasks.create({ id, title: `Do ${id}`, prompt: "", repoId: null, actor });
++    if (start?.go) tasks.starts.recordGo(id, start.go, { text: "asked for" }, false);
++    if (start) tasks.starts.claimForDispatch(id, undefined, undefined, start.by ? { by: start.by } : {});
++  };
++  file("mate-own", "firstmate", { by: "firstmate" });
++  file("mate-queued", "firstmate", {});
++  file("mate-for-captain", "firstmate", { by: "captain" });
++  file("captain-queued", "captain", { go: "captain" });
++  file("open", "captain");
++  file("followed-up", "crewmate", { by: "firstmate" });
++  tasks.graph.link("followed-up", "fees", "discovered-from", "crewmate");
++  file("by-itself", "crewmate", {});
++  tasks.graph.link("by-itself", "fees", "discovered-from", "crewmate");
++  file("of-lead", "firstmate", {});
++  tasks.note("of-lead", `${STARTED_BY_LEAD}, ${key("lead")}`, { news: true, actor: "firstmate", data: { lead: "lead" } });
++  const facts = read();
++  const origin = (id: string) => {
++    const { started, filed } = facts.get(id) ?? {};
++    return { started, filed };
++  };
++  const mate = { is: "mate" };
++  const captain = { is: "owner" };
++  const crewmate = { is: "crewmate", task: about("fees") };
++  expect(origin("mate-own")).toEqual({ started: mate });
++  expect(origin("mate-queued")).toEqual({ started: mate });
++  expect(origin("mate-for-captain")).toEqual({ started: captain, filed: mate });
++  expect(origin("captain-queued")).toEqual({ started: captain });
++  expect(origin("open")).toEqual({ filed: captain });
++  expect(origin("followed-up")).toEqual({ started: mate, filed: crewmate });
++  expect(origin("by-itself")).toEqual({ filed: crewmate });
++  expect(origin("of-lead")).toEqual({ started: { is: "lead", task: about("lead") } });
++  expect(origin("part-1")).toEqual({ started: { is: "program", task: about("program") } });
++});
++
++it("leaves out who started one whose timeline is from before that was written", () => {
++  const { db, tasks, read } = world();
++  tasks.create({ id: "old", title: "Do old", prompt: "", repoId: null, actor: "firstmate" });
++  tasks.starts.claimForDispatch("old");
++  db.prepare("UPDATE task_events SET data_json = NULL WHERE task_id = 'old' AND kind = 'status'").run();
++  expect(read().get("old")).not.toHaveProperty("started");
++  expect(read().get("old")).toMatchObject({ filed: { is: "mate" } });
++});
+diff --git a/src/crewHost/crewFacts.ts b/src/crewHost/crewFacts.ts
+index c352849e4afcb523fe5ecc1feb7162962a20dc89..cffb0309f41fbc6ee5bcbfa6f7d7873600e04e03 100644
+--- a/src/crewHost/crewFacts.ts
++++ b/src/crewHost/crewFacts.ts
+@@ -9,10 +9,12 @@ import {
+   STANDS_UNDER,
+ } from "@core/storage/taskChain";
+ import { type CostLimit, costLimitSchema, limitUsd } from "@shared/costLimit";
++import { START_GO_REF } from "@core/tasks/taskWriter";
+ import { OWNER_TESTED_OP } from "@shared/hostOps";
++import { STARTED_BY_LEAD } from "@shared/leadStart";
+ import { planCounts, planOf } from "@shared/taskPlan";
+ import { BOARD_RECENT_MS } from "@shared/tasks";
+-import type { EngineCrewFacts, EngineTask } from "../../../src/engine/contract";
++import type { EngineAgent, EngineCrewFacts, EngineTask } from "../../../src/engine/contract";
+ 
+ /**
+  * What was read is given again for this long while nothing was written: a
+@@ -84,6 +86,80 @@ function planIn({ noteKind, noteAt, noteData }: Row): EngineCrewFacts["plan"] {
+   return { done, of: total, ...(current ? { now: current.short } : {}) };
+ }
+ 
++type Origin = { filed?: EngineAgent; started?: EngineAgent };
++
++const isSame = (a: EngineAgent, b: EngineAgent): boolean => a.is === b.is && a.task?.id === b.task?.id;
++
++/**
++ * Who wrote each of these tasks down and whose word its first start rests on,
++ * by its timeline. What an older timeline does not tell stays out. A task the
++ * first mate or the captain filed to start at once has no line of its start.
++ */
++function originsOf(
++  db: AppDatabase,
++  rows: readonly Pick<Row, "id" | "startedAt">[],
++): Map<string, Origin> {
++  const lines = prepared(
++    db,
++    `SELECT e.task_id AS task, e.kind, e.actor,
++            json_extract(e.data_json, '$.startedBy') AS startedBy,
++            json_extract(e.data_json, '$.startGo') AS go, about.id, about.key, about.title
++     FROM json_each(@ids) asked JOIN task_events e ON e.task_id = asked.value
++     LEFT JOIN tasks about ON about.id = CASE e.kind
++       WHEN 'created' THEN (SELECT to_id FROM task_links
++         WHERE from_id = e.task_id AND type = 'discovered-from' AND actor = 'crewmate')
++       ELSE json_extract(e.data_json, '$.lead') END
++     WHERE e.kind IN ('created', 'status', 'note')
++       AND (e.kind = 'created' OR e.ref = @go
++         OR (e.kind = 'note' AND e.text LIKE @lead || '%'))
++     ORDER BY e.at, e.id`,
++  ).all({ ids: JSON.stringify(rows.map(({ id }) => id)), go: START_GO_REF, lead: STARTED_BY_LEAD });
++  type Line = {
++    task: string;
++    kind: string;
++    actor: string;
++    startedBy: string | null;
++    go: string | null;
++    id: string | null;
++    key: string;
++    title: string;
++  };
++  const byTask = new Map<string, Line[]>();
++  for (const line of lines as Line[])
++    byTask.set(line.task, [...(byTask.get(line.task) ?? []), line]);
++  const agentOf = (name: string | null): EngineAgent | undefined =>
++    name === "captain" ? { is: "owner" } : name === "firstmate" ? { is: "mate" } : undefined;
++  const taskOf = ({ id, key, title }: Line) => (id === null ? {} : { task: { id, key, title } });
++  return new Map(
++    rows.map(({ id, startedAt }): [string, Origin] => {
++      const own = byTask.get(id) ?? [];
++      const created = own.find(({ kind }) => kind === "created");
++      const byLead = own.find((line) => line.kind === "note" && line.startedBy === null && line.go === null);
++      const goes = own.filter((line) => line !== created && line !== byLead);
++      const lead: EngineAgent | undefined = byLead && { is: "lead", ...taskOf(byLead) };
++      const filed: EngineAgent | undefined =
++        lead ??
++        (created?.actor === "crewmate" && created.id !== null
++          ? { is: "crewmate", ...taskOf(created) }
++          : agentOf(created?.actor ?? null));
++      const asked = goes
++        .map((line) => agentOf(line.startedBy) ?? agentOf(line.go) ?? (line.actor === "captain" ? agentOf("captain") : undefined))
++        .find((agent) => agent !== undefined);
++      // Filed to start by itself, it started on the word of who filed it.
++      const isQueued = goes.length === 0 || goes.some((line) => line.startedBy === "queue");
++      const started =
++        startedAt === null ? undefined : (lead ?? asked ?? (isQueued && filed?.is !== "crewmate" ? filed : undefined));
++      return [
++        id,
++        {
++          ...(started ? { started } : {}),
++          ...(filed && !(started && isSame(started, filed)) ? { filed } : {}),
++        },
++      ];
++    }),
++  );
++}
++
+ /** The answers the captain gave for these tasks and their projects. */
+ function answersFor(
+   db: AppDatabase,
+@@ -113,6 +189,7 @@ function readAll(
+   const ids = [...rows.keys()];
+   const project = [...new Set([...rows.values()].flatMap(({ repo }) => repo ?? []))];
+   const answerOf = answersFor(db, { task: ids, project });
++  const origins = originsOf(db, [...rows.values()]);
+   const holds = new Set(
+     prepared(db, "SELECT task_id FROM cost_holds WHERE task_id IN (SELECT value FROM json_each(?))")
+       .pluck()
+@@ -179,6 +256,12 @@ function readAll(
+     const crew = row.lead
+       ? familyOf(row).filter((each) => each !== row && !each.helps && each.kind === "work")
+       : undefined;
++    const program = helps === "part" ? rows.get(row.above ?? "") : undefined;
++    const origin: Origin | undefined = program
++      ? { started: { is: "program", task: { id: program.id, key: program.key, title: program.title } } }
++      : helps
++        ? undefined
++        : origins.get(id);
+     const record = lead && !helps && !isClosed(row) ? tasks.get(id) : undefined;
+     const said = record && taskProtocol.saidOf(record)?.text;
+     return {
+@@ -190,6 +273,7 @@ function readAll(
+       startedAt,
+       ...(lead ? { lead } : {}),
+       ...(specialist ? { specialist } : {}),
++      ...origin,
+       ...(helps && worksFor ? { helps: { task: worksFor.id, as: helps } } : {}),
+       ...(plan ? { plan } : {}),
+       ...(crew
+diff --git a/src/crewHost/entry.ts b/src/crewHost/entry.ts
+index 20dec56092b13fa39ea643948455cd97adfdf7ee..5377abc927ac5f491240edd05252b11be8b49124 100644
+--- a/src/crewHost/entry.ts
++++ b/src/crewHost/entry.ts
+@@ -152,6 +152,7 @@ export const startEngine: StartEngine = async ({
+     sessions: {
+       all: () => own.run(() => sessions.all()),
+       inside: (lane, past) => own.run(() => within.of(lane, past)),
++      count: (lane, past) => own.run(() => within.count(lane, past)),
+       ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
+       mate: {
+         present: () => own.run(() => sessions.mate.present()),
+diff --git a/src/crewHost/inside.test.ts b/src/crewHost/inside.test.ts
+index 2552157004ca3fa106ec5d76ad6ad4b2712f48ac..adf224057dc22b0a857fe38f89e37b319f13eec6 100644
+--- a/src/crewHost/inside.test.ts
++++ b/src/crewHost/inside.test.ts
+@@ -34,7 +34,7 @@ function world() {
+   const mateFile = (id: string) => join(paths.firstmateClaudeDir, `${id}.jsonl`);
+   const contextUsage = vi.fn(async (): Promise<ContextUsage | undefined> => undefined);
+   const contextUsageOf = vi.fn(async (_id: string): Promise<ContextUsage | undefined> => undefined);
+-  const { of } = insideSessions({
++  const { of, count } = insideSessions({
+     paths,
+     tasks: { get: (id: string) => (id === "t-1" ? { id, sessionFile: CREW, worktreeDir: "/copy" } : undefined) },
+     repos: { list: () => [{ id: "r-1", name: "QuizLab", path: "/ws/QuizLab" }] },
+@@ -42,7 +42,7 @@ function world() {
+     supervisor: { contextUsageOf },
+   } as unknown as Parameters<typeof insideSessions>[0]);
+   const given = (file: string) => new GivenRecord(() => file, () => at(0), () => {});
+-  return { of, mateFile, crewFile: join(crewDir, `${CREW}.jsonl`), contextUsage, contextUsageOf, given };
++  return { of, count, mateFile, crewFile: join(crewDir, `${CREW}.jsonl`), contextUsage, contextUsageOf, given };
+ }
+ 
+ describe("what is inside an agent's session", () => {
+@@ -135,6 +135,21 @@ describe("what is inside an agent's session", () => {
+     expect(await of("t-none")).toBeUndefined();
+   });
+ 
++  // The captain's ask: how full the context is, of any session that is opened.
++  it("is counted now of one that runs, as it was last of one that ended, and never without a count", async () => {
++    const { count, mateFile, crewFile, contextUsage, contextUsageOf, given } = world();
++    given(crewFile).usage({ ...USAGE, total: 3 });
++    contextUsageOf.mockResolvedValueOnce({ ...USAGE, total: 7 });
++    expect(await count("t-1")).toEqual({ model: "opus", total: 7, max: 10 });
++    expect(await count("t-1")).toEqual({ model: "opus", total: 3, max: 10 });
++    writeFileSync(mateFile(ENDED), line(ENDED, 1, "user", "Look"));
++    expect(await count(FIRSTMATE_SESSION_ID, ENDED)).toBeNull();
++    given(mateFile(ENDED)).usage(USAGE);
++    expect(await count(FIRSTMATE_SESSION_ID, ENDED)).toEqual({ model: "opus", total: 5, max: 10 });
++    expect(contextUsage).not.toHaveBeenCalled();
++    expect(await count("t-none")).toBeNull();
++  });
++
+   it("names the files a first mate read in its projects, as a command or a tool, and asks nothing of an ended one", async () => {
+     const { of, mateFile, contextUsage } = world();
+     const head = (path: string) => `project: QuizLab\npath: ${path}\nlines: 1-2 of 2\n1\tone\n2\ttwo`;
+diff --git a/src/crewHost/inside.ts b/src/crewHost/inside.ts
+index 851a572a5f6ad46d6bee24d16dd49dc839d9c77a..8ac5e258851e1e74d64babe444c3ad96fa696f48 100644
+--- a/src/crewHost/inside.ts
++++ b/src/crewHost/inside.ts
+@@ -12,7 +12,7 @@ import { crewSessionFiles } from "@core/tasks/crewTranscript";
+ import { FIRSTMATE_SESSION_ID } from "@shared/observe";
+ import { userTextOf } from "@shared/servedFrame";
+ import { decode } from "@toon-format/toon";
+-import type { EngineInside, EngineRead } from "../../../src/engine/contract";
++import type { EngineCount, EngineInside, EngineRead } from "../../../src/engine/contract";
+ import { type Held, heldAnswers } from "./heldAnswers";
+ 
+ type Services = Core["services"];
+@@ -168,19 +168,38 @@ export function insideSessions({
+     return { record, transcript: client || record };
+   };
+ 
++  /** The count of a client that runs; without one, what the record keeps of the last. */
++  const usageOf = async (
++    lane: string,
++    past: string | undefined,
++    kept: () => readonly GivenLine[],
++  ): Promise<EngineInside["usage"]> => {
++    const usage =
++      past !== undefined
++        ? undefined
++        : await (lane === FIRSTMATE_SESSION_ID
++            ? firstmate.contextUsage()
++            : supervisor.contextUsageOf(lane));
++    if (usage) return { at: Date.now(), live: true, ...usage };
++    const last = kindOf(kept(), "usage").at(-1);
++    return last ? { at: last.at, live: false, ...last.usage } : null;
++  };
++
+   return {
++    /** How full its context is, without a look at its transcript. */
++    async count(lane: string, past?: string): Promise<EngineCount | null> {
++      const files = filesOf(lane, past);
++      const usage = files && (await usageOf(lane, past, () => readGiven(files.record) ?? []));
++      return usage ? { model: usage.model, total: usage.total, max: usage.max } : null;
++    },
+     async of(lane: string, past?: string): Promise<EngineInside | undefined> {
+       const files = filesOf(lane, past);
+       if (files === undefined) return undefined;
+       const mate = lane === FIRSTMATE_SESSION_ID;
+-      const usage =
+-        past !== undefined
+-          ? undefined
+-          : await (mate ? firstmate.contextUsage() : supervisor.contextUsageOf(lane));
++      const usage = await usageOf(lane, past, () => readGiven(files.record) ?? []);
+       const lines = readGiven(files.record) ?? [];
+       const opening = kindOf(lines, "opening").at(-1);
+       const client = kindOf(lines, "client").at(-1);
+-      const kept = kindOf(lines, "usage").at(-1);
+       let entries: readonly Entry[] = [];
+       let held = heldAnswers([]);
+       try {
+@@ -204,11 +223,7 @@ export function insideSessions({
+         })),
+         tools: kindOf(lines, "tools").at(-1)?.tools ?? null,
+         client: client ? { tools: client.tools, skills: client.skills } : null,
+-        usage: usage
+-          ? { at: Date.now(), live: true, ...usage }
+-          : kept
+-            ? { at: kept.at, live: false, ...kept.usage }
+-            : null,
++        usage,
+         full: lastFull(entries),
+         reads: filesRead(entries, held, cwd, folderOf),
+       };
+diff --git a/src/shared/leadStart.ts b/src/shared/leadStart.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c7224a7c911ce92712bfba03169a12efb3a236f
+--- /dev/null
++++ b/src/shared/leadStart.ts
+@@ -0,0 +1,2 @@
++/** The start of the line on a crewmate's timeline that says its team lead started it. The screens find the lead by it. */
++export const STARTED_BY_LEAD = "started by its team lead";

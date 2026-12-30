@@ -1,3 +1,4 @@
+import { STARTED_BY_LEAD } from "@shared/leadStart";
 import { mergeActionsOf } from "@shared/mergeHeld";
 import { isAnswerKind } from "@shared/routingPolicy";
 import { LEAD_TOOLS } from "../axi/leadTools";
@@ -128,7 +129,7 @@ export class LeadCrew {
     );
     const record = this.core.options.tasks.get(filed.taskId);
     if (!record) throw new Error(`Task ${filed.taskId} no longer exists.`);
-    this.note(record, lead, `started by its team lead, ${nameOf(lead)}`);
+    this.note(record, lead, `${STARTED_BY_LEAD}, ${nameOf(lead)}`);
     // i18n-exempt: served to a team lead's model
     return `${nameOf(record)} is of your crew now. It starts when ${after.length > 0 ? "what it comes after has closed and " : ""}a place is free${isChange ? `, from what is committed on ${lead.branch} then` : ""}. ${WOKEN}`;
   }

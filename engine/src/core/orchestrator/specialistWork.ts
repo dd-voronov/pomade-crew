@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { STARTED_BY_LEAD } from "@shared/leadStart";
 import type { RunbookSkillFiles } from "@shared/runbooks";
 import type { GivenPiece } from "../session/given";
 import type { SessionLimits } from "../session/session";
@@ -266,7 +267,7 @@ export class SpecialistWork {
       );
       const record = tasks.get(filed.taskId);
       if (!record) throw new Error(`Task ${filed.taskId} no longer exists.`);
-      tasks.note(record.id, `started by its team lead, ${nameOf(lead)}`, {
+      tasks.note(record.id, `${STARTED_BY_LEAD}, ${nameOf(lead)}`, {
         news: true,
         actor: "firstmate",
         feed: false,

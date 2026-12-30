@@ -72,7 +72,7 @@ export function taskMethods({ running, now = Date.now }: { running: () => readon
       const facts = group.engine.crew(whole.id);
       const waiting = group.waiting();
       const at = now();
-      const shown = await crewShown(facts.get(whole.id), async () => ({ facts, waiting, now: at, board: (await boardOf(group)).map(({ task }) => task) }));
+      const shown = await crewShown(facts.get(whole.id), async () => ({ facts, waiting, now: at, board: (await boardOf(group)).map(({ task }) => task) }), (id) => projectIdOf(group, id));
       return answer(screenRead(whole, projectId, waiting.find(({ lane }) => lane === whole.id), at, shown) satisfies ScreenTaskRead);
     },
     [SCREEN_METHODS.pause]: halted("paused"),

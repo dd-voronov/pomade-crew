@@ -2,6 +2,8 @@
 // lines of a crewmate's or a Group Leader's session, what it writes now, and the Owner's words to it.
 // Types, names and numbers only, so any side may read it.
 
+import type { StartingAgent } from "../tasks/onScreen.ts";
+
 export const SESSION_METHODS = {
   /** `SessionFindRequest` → `SessionFound`: whose a Claude session is. */
   find: "sessions.find",
@@ -136,6 +138,20 @@ export type SessionCard = { id: string; title: string; ending?: string };
 /** The pull request the work is offered in. */
 export type SessionChange = { label: string; url: string | null; checks: { state: "ok" | "failed" | "running"; words: string } | null };
 
+/** Of the agent, for the line under the box; what is not known is null or absent. */
+export type SessionStatus = {
+  /** In tokens, as Inside has it: `max` is the most the context holds. Null: never counted. */
+  context: { total: number; max: number } | null;
+  /** The model's full id. */
+  model: string | null;
+  effort: string | null;
+  /** An estimate. */
+  costUsd: number | null;
+  started?: StartingAgent;
+  /** The Claude id of a Group Leader's session: only the Agents app knows its cost and its effort. */
+  session?: string;
+};
+
 export type SessionAnswer =
   | {
       status: "ok";
@@ -153,6 +169,7 @@ export type SessionAnswer =
       /** The newest first. */
       cards: SessionCard[];
       change: SessionChange | null;
+      agent: SessionStatus;
       /** Null: those the caller holds stand. `unread`: the session's file could not be read. */
       lines: SessionLines | "unread" | null;
     }

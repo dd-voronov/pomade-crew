@@ -1522,7 +1522,10 @@ export class CrewStarts {
           taskId,
           options.requested?.from,
           options.requested?.panel,
-          options.requested?.spawned ? { spawned: true } : {},
+          {
+            ...(options.requested ? { by: options.requested.by } : {}),
+            ...(options.requested?.spawned ? { spawned: true } : {}),
+          },
         )
       )
         return;

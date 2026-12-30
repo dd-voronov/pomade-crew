@@ -436,7 +436,7 @@ it, however many tasks there are.
   Owner is asked about. The cards about the account stand in every group's list, so they are left out: they are `hindrance`. While the First Mate is
   off none of these count. The card about an update of Crew is one more, on and off.
 - **The card about an update of Crew** (`updates.ts`; `update` in the answer) is the one place that tells of it: the groups' engines write none and take
-  down those they wrote before (patch `H141`).
+  down those they wrote before (patch `H142`).
   - `crew-update.json` in the app's state has the newest version that ran, the one before it, and whether the Owner closed the card
     (`firstMate.closeUpdate`). So a card comes once on each Mac. One that was not closed takes in what the next version brings.
   - Its words are `app/whats-new.json`, the newest version first. `npm run build` refuses a version without notes there.
@@ -620,6 +620,15 @@ such call in the engine.
 The Owner's words go straight to the agent. Files go before them in parts of 3 MB (`sessions.file`), since a connection takes no
 message of 25 MB; the backend holds them in memory until their words come, ten minutes at most. The Group Leader can open no attached file, so up
 to four text files stand in its message whole, each up to 24,000 characters (patch `H84`); a crewmate gets every file as a file.
+
+**The status line** (`StatusLine.tsx`) stands under the box, and under the closing words of a closed session. `sessions.read` gives it as
+`agent`: the context, the model, the effort, the cost, and who started the agent. The count of the context never holds up a read: the
+backend answers with the last one, asks the engine beside it (`sessions.count`, patch `H142`), five seconds apart at most, and tells a new one as `session.changed`. A
+closed session has the count of its last turn, one that was never counted has none. The engine knows neither the cost nor the effort of a Group
+Leader's own session, so the page asks the Agents app for them (`sessions.get`) and leaves out what it does not tell. What finds no room goes from the end of the line; under 400 px only the context stays.
+
+**Who started an agent** comes from the task's timeline (`engine/src/crewHost/crewFacts.ts`, patch `H142`): the Owner, the Group Leader, a team lead or a
+program. The task's popup has it too, and beside it who filed the task, where that is somebody else. A task from before the patch that started from the backlog names no starter.
 
 **What is inside a session** (`Inside.tsx`, `DocumentText.tsx`; `sessions.inside`, `src/backend/engine/inside.ts`): the context,
 the instructions with the source of each part, the tools and the files read. The view reads it when it opens and at Refresh.

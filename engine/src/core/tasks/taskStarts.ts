@@ -906,7 +906,7 @@ export class TaskStarts {
     id: string,
     from?: typeof TASK_CARD_VIA,
     panel?: string,
-    options: { spawned?: true } = {},
+    options: { spawned?: true; by?: "captain" | "firstmate" } = {},
   ): boolean {
     const run = this.writer.write(() => {
       const record = this.writer.mustGet(id);
@@ -930,7 +930,11 @@ export class TaskStarts {
         kind: "status",
         text: "starting",
         ref: START_GO_REF,
-        ...(from ? { data: { via: from, ...(panel ? { panel } : {}) } } : {}),
+        // "queue": nobody asked for it now. Whose word it rests on, its recorded go or its filing tells.
+        data: {
+          startedBy: options.by ?? "queue",
+          ...(from ? { via: from, ...(panel ? { panel } : {}) } : {}),
+        },
       });
       return true;
     });

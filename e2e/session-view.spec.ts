@@ -7,6 +7,7 @@ import { connect } from "pomade-kit/sdk";
 import { ownToolLine } from "../engine/src/core/tasks/ownToolLines";
 import { type MateStage, withMateStage } from "./support/mateStage";
 import { openOver } from "./support/popupLayer";
+import { resize } from "./support/resize";
 import { atWork, KEY, line, PICTURE, ran, said, type SessionStand, sessionStand, VIEW } from "./support/session";
 
 type Open = { stage: MateStage; session: SessionStand; view: Locator; log: Locator; box: Locator; /** Crew tells of a change. */ told: () => Promise<void> };
@@ -151,6 +152,47 @@ test("a line goes to the crewmate; one that is refused stays in the box, with th
   expect(session.asked.filter(({ method }) => method === "sessions.send")).toHaveLength(2);
 });
 
+// The Owner's ask: a status line in every session, above all how full the context is, and who started the agent.
+test("the line under the box says how full the context is, the model, the cost and who started it; what has no room goes from its end", async ({ open, session, page }, info) => {
+  const { view, box } = open;
+  const status = view.getByRole("group", { name: "Status" });
+  const parts = status.locator(":scope > span");
+  const shown = async (): Promise<string[]> => {
+    const row = await status.boundingBox();
+    const boxes = await Promise.all((await parts.all()).map(async (part) => ({ text: (await part.textContent()) ?? "", box: await part.boundingBox() })));
+    return boxes.filter(({ box: at }) => at && row && at.y < row.y + row.height).map(({ text }) => text);
+  };
+  await expect(parts).toHaveText(["54% · 174k", "Opus 5.6, medium", "$14.10", "started by Group Leader"]);
+  expect(await shown()).toHaveLength(4);
+  const colour = () => status.locator("i").evaluate((bar) => getComputedStyle(bar).backgroundColor);
+  const colours = [await colour()];
+  await page.screenshot({ path: info.outputPath("status.png") });
+  for (const total of [225_400, 273_700]) {
+    session.answer = { agent: { context: { total, max: 322_000 }, model: null, effort: null, costUsd: null, started: { is: "lead", task: { id: "t-0", key: "CREW-7", title: "Themes" } } } };
+    await open.told();
+    await expect(parts).toHaveText([total === 225_400 ? "70% · 225k" : "85% · 274k", "started by CREW-7"]);
+    colours.push(await colour());
+  }
+  expect(new Set(colours).size).toBe(3);
+  await page.screenshot({ path: info.outputPath("status-full.png") });
+
+  session.answer = {};
+  await open.told();
+  await expect(parts).toHaveCount(4);
+  await resize(page, open.stage.fake, { width: 690, height: 800 });
+  await expect.poll(async () => (await shown()).length).toBeLessThan(4);
+  expect((await shown())[0]).toBe("54% · 174k");
+  await resize(page, open.stage.fake, { width: 658, height: 800 });
+  await expect.poll(shown).toEqual(["54% · 174k"]);
+  await page.screenshot({ path: info.outputPath("status-narrow.png") });
+
+  session.refusal = "This task is closed.";
+  await box.fill("Go on");
+  await box.press("Enter");
+  await expect(view.getByRole("alert")).toHaveText("This task is closed.");
+  await expect(status).toHaveCount(0);
+});
+
 test("⌃C ends its turn, and so does Stop", async ({ open, session }, info) => {
   const { box, view, log } = open;
   await box.press("Control+c");
@@ -207,6 +249,7 @@ test("a closed session is read, and not written to; and stays when its file is n
   await open.told();
   await expect(view).toContainText("This task is closed; its session reads as it ran.");
   await expect(box).toHaveCount(0);
+  await expect(view.getByRole("group", { name: "Status" })).toContainText("54% · 174k");
   await expect(log).toContainText("Which place should the toggle have?");
   await open.stage.page.screenshot({ path: info.outputPath("closed.png") });
   session.answer = { ...session.answer, lines: "unread" };

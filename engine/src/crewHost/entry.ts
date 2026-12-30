@@ -152,6 +152,7 @@ export const startEngine: StartEngine = async ({
     sessions: {
       all: () => own.run(() => sessions.all()),
       inside: (lane, past) => own.run(() => within.of(lane, past)),
+      count: (lane, past) => own.run(() => within.count(lane, past)),
       ownerOf: (session) => own.run(() => sessions.ownerOf(session)),
       mate: {
         present: () => own.run(() => sessions.mate.present()),

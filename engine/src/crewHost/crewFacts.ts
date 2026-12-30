@@ -9,10 +9,12 @@ import {
   STANDS_UNDER,
 } from "@core/storage/taskChain";
 import { type CostLimit, costLimitSchema, limitUsd } from "@shared/costLimit";
+import { START_GO_REF } from "@core/tasks/taskWriter";
 import { OWNER_TESTED_OP } from "@shared/hostOps";
+import { STARTED_BY_LEAD } from "@shared/leadStart";
 import { planCounts, planOf } from "@shared/taskPlan";
 import { BOARD_RECENT_MS } from "@shared/tasks";
-import type { EngineCrewFacts, EngineTask } from "../../../src/engine/contract";
+import type { EngineAgent, EngineCrewFacts, EngineTask } from "../../../src/engine/contract";
 
 /**
  * What was read is given again for this long while nothing was written: a
@@ -84,6 +86,80 @@ function planIn({ noteKind, noteAt, noteData }: Row): EngineCrewFacts["plan"] {
   return { done, of: total, ...(current ? { now: current.short } : {}) };
 }
 
+type Origin = { filed?: EngineAgent; started?: EngineAgent };
+
+const isSame = (a: EngineAgent, b: EngineAgent): boolean => a.is === b.is && a.task?.id === b.task?.id;
+
+/**
+ * Who wrote each of these tasks down and whose word its first start rests on,
+ * by its timeline. What an older timeline does not tell stays out. A task the
+ * first mate or the captain filed to start at once has no line of its start.
+ */
+function originsOf(
+  db: AppDatabase,
+  rows: readonly Pick<Row, "id" | "startedAt">[],
+): Map<string, Origin> {
+  const lines = prepared(
+    db,
+    `SELECT e.task_id AS task, e.kind, e.actor,
+            json_extract(e.data_json, '$.startedBy') AS startedBy,
+            json_extract(e.data_json, '$.startGo') AS go, about.id, about.key, about.title
+     FROM json_each(@ids) asked JOIN task_events e ON e.task_id = asked.value
+     LEFT JOIN tasks about ON about.id = CASE e.kind
+       WHEN 'created' THEN (SELECT to_id FROM task_links
+         WHERE from_id = e.task_id AND type = 'discovered-from' AND actor = 'crewmate')
+       ELSE json_extract(e.data_json, '$.lead') END
+     WHERE e.kind IN ('created', 'status', 'note')
+       AND (e.kind = 'created' OR e.ref = @go
+         OR (e.kind = 'note' AND e.text LIKE @lead || '%'))
+     ORDER BY e.at, e.id`,
+  ).all({ ids: JSON.stringify(rows.map(({ id }) => id)), go: START_GO_REF, lead: STARTED_BY_LEAD });
+  type Line = {
+    task: string;
+    kind: string;
+    actor: string;
+    startedBy: string | null;
+    go: string | null;
+    id: string | null;
+    key: string;
+    title: string;
+  };
+  const byTask = new Map<string, Line[]>();
+  for (const line of lines as Line[])
+    byTask.set(line.task, [...(byTask.get(line.task) ?? []), line]);
+  const agentOf = (name: string | null): EngineAgent | undefined =>
+    name === "captain" ? { is: "owner" } : name === "firstmate" ? { is: "mate" } : undefined;
+  const taskOf = ({ id, key, title }: Line) => (id === null ? {} : { task: { id, key, title } });
+  return new Map(
+    rows.map(({ id, startedAt }): [string, Origin] => {
+      const own = byTask.get(id) ?? [];
+      const created = own.find(({ kind }) => kind === "created");
+      const byLead = own.find((line) => line.kind === "note" && line.startedBy === null && line.go === null);
+      const goes = own.filter((line) => line !== created && line !== byLead);
+      const lead: EngineAgent | undefined = byLead && { is: "lead", ...taskOf(byLead) };
+      const filed: EngineAgent | undefined =
+        lead ??
+        (created?.actor === "crewmate" && created.id !== null
+          ? { is: "crewmate", ...taskOf(created) }
+          : agentOf(created?.actor ?? null));
+      const asked = goes
+        .map((line) => agentOf(line.startedBy) ?? agentOf(line.go) ?? (line.actor === "captain" ? agentOf("captain") : undefined))
+        .find((agent) => agent !== undefined);
+      // Filed to start by itself, it started on the word of who filed it.
+      const isQueued = goes.length === 0 || goes.some((line) => line.startedBy === "queue");
+      const started =
+        startedAt === null ? undefined : (lead ?? asked ?? (isQueued && filed?.is !== "crewmate" ? filed : undefined));
+      return [
+        id,
+        {
+          ...(started ? { started } : {}),
+          ...(filed && !(started && isSame(started, filed)) ? { filed } : {}),
+        },
+      ];
+    }),
+  );
+}
+
 /** The answers the captain gave for these tasks and their projects. */
 function answersFor(
   db: AppDatabase,
@@ -113,6 +189,7 @@ function readAll(
   const ids = [...rows.keys()];
   const project = [...new Set([...rows.values()].flatMap(({ repo }) => repo ?? []))];
   const answerOf = answersFor(db, { task: ids, project });
+  const origins = originsOf(db, [...rows.values()]);
   const holds = new Set(
     prepared(db, "SELECT task_id FROM cost_holds WHERE task_id IN (SELECT value FROM json_each(?))")
       .pluck()
@@ -179,6 +256,12 @@ function readAll(
     const crew = row.lead
       ? familyOf(row).filter((each) => each !== row && !each.helps && each.kind === "work")
       : undefined;
+    const program = helps === "part" ? rows.get(row.above ?? "") : undefined;
+    const origin: Origin | undefined = program
+      ? { started: { is: "program", task: { id: program.id, key: program.key, title: program.title } } }
+      : helps
+        ? undefined
+        : origins.get(id);
     const record = lead && !helps && !isClosed(row) ? tasks.get(id) : undefined;
     const said = record && taskProtocol.saidOf(record)?.text;
     return {
@@ -190,6 +273,7 @@ function readAll(
       startedAt,
       ...(lead ? { lead } : {}),
       ...(specialist ? { specialist } : {}),
+      ...origin,
       ...(helps && worksFor ? { helps: { task: worksFor.id, as: helps } } : {}),
       ...(plan ? { plan } : {}),
       ...(crew

@@ -93,6 +93,7 @@ export function sessionStand(lines: SessionLine[], answer: Partial<Known> = {}):
       since: Date.now() - 246_000,
       live: "",
       waitingCard: null,
+      agent: { context: { total: 173_800, max: 322_000 }, model: "claude-opus-5-6", effort: "medium", costUsd: 14.1, started: { is: "mate" } },
       cards: [],
       change: null,
       lines: held === revision() ? null : { base: null, from: stand.oldest + cut, lines: stand.lines.slice(cut), oldest: stand.oldest, revision: revision() },

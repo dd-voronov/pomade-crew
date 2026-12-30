@@ -121,7 +121,7 @@ export function agentSessions({
 }: Pick<
   Services,
   "paths" | "recordDatabase" | "tasks" | "firstmate" | "crewLive" | "settings"
->): Omit<EngineSessions, "inside" | "mate"> & {
+>): Omit<EngineSessions, "inside" | "count" | "mate"> & {
   mate: Omit<EngineSessions["mate"], keyof EnginePassed>;
 } {
   const tails = new TranscriptTails();

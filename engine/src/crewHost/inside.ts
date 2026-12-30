@@ -12,7 +12,7 @@ import { crewSessionFiles } from "@core/tasks/crewTranscript";
 import { FIRSTMATE_SESSION_ID } from "@shared/observe";
 import { userTextOf } from "@shared/servedFrame";
 import { decode } from "@toon-format/toon";
-import type { EngineInside, EngineRead } from "../../../src/engine/contract";
+import type { EngineCount, EngineInside, EngineRead } from "../../../src/engine/contract";
 import { type Held, heldAnswers } from "./heldAnswers";
 
 type Services = Core["services"];
@@ -168,19 +168,38 @@ export function insideSessions({
     return { record, transcript: client || record };
   };
 
+  /** The count of a client that runs; without one, what the record keeps of the last. */
+  const usageOf = async (
+    lane: string,
+    past: string | undefined,
+    kept: () => readonly GivenLine[],
+  ): Promise<EngineInside["usage"]> => {
+    const usage =
+      past !== undefined
+        ? undefined
+        : await (lane === FIRSTMATE_SESSION_ID
+            ? firstmate.contextUsage()
+            : supervisor.contextUsageOf(lane));
+    if (usage) return { at: Date.now(), live: true, ...usage };
+    const last = kindOf(kept(), "usage").at(-1);
+    return last ? { at: last.at, live: false, ...last.usage } : null;
+  };
+
   return {
+    /** How full its context is, without a look at its transcript. */
+    async count(lane: string, past?: string): Promise<EngineCount | null> {
+      const files = filesOf(lane, past);
+      const usage = files && (await usageOf(lane, past, () => readGiven(files.record) ?? []));
+      return usage ? { model: usage.model, total: usage.total, max: usage.max } : null;
+    },
     async of(lane: string, past?: string): Promise<EngineInside | undefined> {
       const files = filesOf(lane, past);
       if (files === undefined) return undefined;
       const mate = lane === FIRSTMATE_SESSION_ID;
-      const usage =
-        past !== undefined
-          ? undefined
-          : await (mate ? firstmate.contextUsage() : supervisor.contextUsageOf(lane));
+      const usage = await usageOf(lane, past, () => readGiven(files.record) ?? []);
       const lines = readGiven(files.record) ?? [];
       const opening = kindOf(lines, "opening").at(-1);
       const client = kindOf(lines, "client").at(-1);
-      const kept = kindOf(lines, "usage").at(-1);
       let entries: readonly Entry[] = [];
       let held = heldAnswers([]);
       try {
@@ -204,11 +223,7 @@ export function insideSessions({
         })),
         tools: kindOf(lines, "tools").at(-1)?.tools ?? null,
         client: client ? { tools: client.tools, skills: client.skills } : null,
-        usage: usage
-          ? { at: Date.now(), live: true, ...usage }
-          : kept
-            ? { at: kept.at, live: false, ...kept.usage }
-            : null,
+        usage,
         full: lastFull(entries),
         reads: filesRead(entries, held, cwd, folderOf),
       };

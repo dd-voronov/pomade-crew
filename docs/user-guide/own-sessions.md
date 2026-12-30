@@ -45,7 +45,11 @@ You see what the agent says and does, line by line.
   going on, use [Pause or Stop on its task](crewmates.md#pause-stop-and-continue).
 - **Show earlier** brings older lines, **New lines** goes to the end, and Cmd+F finds words.
 
-The session of a closed task, or a conversation that has ended, can only be read.
+**The line under the box** shows how full the agent's memory of this conversation is, in percent and in tokens. The bar turns yellow from 70% and red
+from 85%. After it come the model and its effort, the estimated cost, and who started the agent. A Group Leader's cost and effort are there only when the
+Agents app knows them. In a narrow window only the first part stays. **Inside** shows what fills the memory.
+
+The session of a closed task, or a conversation that has ended, can only be read. Its line shows the last count.
 
 ## Inside: what an agent was given
 

@@ -1537,6 +1537,8 @@ export class ClaudeRollingSession extends ClaudeQueryCore<SessionEvent> implemen
       else turn.completion.reject(caught instanceof Error ? caught : new Error(String(caught)));
     }
     for (const after of this.afterSettle.splice(0)) after();
+    // A client that ends takes its count with it: the one of each turn's end is kept for whoever reads the session later.
+    void this.givenKept.usage();
   }
 
   /** The client resumed on its own; a closing client cannot start a continuation. */

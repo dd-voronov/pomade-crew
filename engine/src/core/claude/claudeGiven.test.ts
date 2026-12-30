@@ -1,6 +1,6 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { answering, result } from "../../../tests/helpers/claudeCrewmateScript";
 import { codingSpec } from "../../../tests/helpers/codingSession";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -167,6 +167,22 @@ describe("the count of the context", () => {
     });
     expect(readGiven(session.recordPath() ?? "")?.at(-1)).toMatchObject({ kind: "usage", usage });
     expect(scripted.harness().inputs).toHaveLength(1);
+    session.dispose();
+  });
+
+  // The captain's ask: a session that is closed shows how full its context was.
+  it("is kept at the end of each turn, and written again only when it moved", async () => {
+    let total = 9500;
+    const { open } = world(async () => ({ ...USAGE, totalTokens: total }));
+    const session = await open();
+    const kept = () => (readGiven(session.recordPath() ?? "") ?? []).flatMap((line) => (line.kind === "usage" ? [line.usage.total] : []));
+    await session.prompt("hello");
+    await vi.waitFor(() => expect(kept()).toEqual([9500]));
+    await session.givenKept?.usage();
+    expect(kept()).toEqual([9500]);
+    total = 9900;
+    await session.prompt("go on");
+    await vi.waitFor(() => expect(kept()).toEqual([9500, 9900]));
     session.dispose();
   });
 

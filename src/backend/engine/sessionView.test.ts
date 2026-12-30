@@ -2,7 +2,7 @@ import type { JsonValue } from "pomade-kit/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_METHODS, type SessionAnswer } from "../../engine/sessionApi.ts";
-import type { EngineInside, EngineSessions } from "../../engine/contract.ts";
+import type { EngineCrewFacts, EngineInside, EngineSessions } from "../../engine/contract.ts";
 import { MATES_CHANGED, type PastConversation } from "../../mates/api.ts";
 import { NO_SESSIONS } from "./sessions.fixture.ts";
 import { sessionFiles } from "./sessionFiles.ts";
@@ -14,7 +14,7 @@ const TASK = { title: "Theme toggle", projectId: "proj-r-1", status: "active", a
 
 type Ask = (request: string, args: readonly unknown[]) => unknown;
 /** An engine that answers what `over` does not. */
-function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIONS, starting = false) {
+function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIONS, starting = false, crew: Record<string, EngineCrewFacts> = {}) {
   const asked: [string, readonly unknown[]][] = [];
   const answers: Record<string, unknown> = {
     "inf:tasks:detail": TASK,
@@ -32,7 +32,7 @@ function stand(over: Ask = () => undefined, sessions: EngineSessions = NO_SESSIO
     asked.push([request, args]);
     return Promise.resolve().then(() => over(request, args) ?? answers[request]);
   };
-  const view = sessionView({ workspace: "/ws", files: sessionFiles(), engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions, cards } } : undefined), engines: () => ({ running: [GROUP.id], starting }), written: { sessions: () => [...inFiles.keys()], list: () => [...inFiles.values()] }, ended: (...one) => void ended.push(one), say: (words) => void said.push(words) });
+  const view = sessionView({ workspace: "/ws", files: sessionFiles(), engineOf: (id) => (id === GROUP.id ? { group: GROUP, engine: { ask, sessions, cards, crew: () => new Map(Object.entries(crew)) } } : undefined), engines: () => ({ running: [GROUP.id], starting }), written: { sessions: () => [...inFiles.keys()], list: () => [...inFiles.values()] }, ended: (...one) => void ended.push(one), say: (words) => void said.push(words) });
   const call = async (method: string, params: object): Promise<unknown> => view.handlers[method]?.(params as JsonValue, undefined as never);
   const read = (params: object = KEY): Promise<SessionAnswer> => call(SESSION_METHODS.read, params) as Promise<SessionAnswer>;
   return { view, asked, said, ended, inFiles, call, read };
@@ -87,6 +87,58 @@ describe("a crewmate's session", () => {
     const { call, asked } = stand();
     expect(await call(SESSION_METHODS.interrupt, KEY)).toEqual({ status: "done" });
     expect(asked).toEqual([["inf:task:interrupt", ["t-1"]]]);
+  });
+});
+
+// The Owner's ask: how full the context is, and who started the agent, seen while its session is open.
+describe("what the line under the box is told", () => {
+  const COUNT = { model: "claude-opus-5-5", total: 90_000, max: 200_000 };
+  const RECORD = { ...TASK, model: "anthropic-claude/claude-opus-5-6", reasoning: { level: "medium" }, cost: { usd: 14.1 } };
+  const detail = (over: object) => (request: string) => (request === "inf:tasks:detail" ? { ...RECORD, ...over } : undefined);
+
+  it("is a crewmate's model, effort, cost and starter at once, and its context once it is counted, which is told as a change", async () => {
+    let counted: (count: typeof COUNT) => void = () => undefined;
+    const count = vi.fn(() => new Promise<typeof COUNT>((resolve) => (counted = resolve)));
+    const facts = { started: { is: "lead", task: { id: "t-0", key: "QUIZ-0", title: "Themes" } } } as unknown as EngineCrewFacts;
+    const { view, read } = stand(detail({}), { ...NO_SESSIONS, count }, false, { "t-1": facts });
+    const publish = vi.fn(() => Promise.resolve());
+    view.connected({ events: { publish } } as never);
+    const known = { model: "claude-opus-5-6", effort: "medium", costUsd: 14.1, started: { is: "lead", task: { key: "QUIZ-0" } } };
+    expect(await read()).toMatchObject({ agent: { ...known, context: null } });
+    counted(COUNT);
+    await vi.waitFor(() => expect(publish.mock.calls).toEqual([["session.changed", KEY]]));
+    expect(await read()).toMatchObject({ agent: { ...known, context: { total: 90_000, max: 200_000 } } });
+    expect(count).toHaveBeenCalledTimes(1);
+  });
+
+  it("is counted anew when its agent ends, and not again after that", async () => {
+    vi.useFakeTimers();
+    try {
+      let status = "active";
+      const count = vi.fn(() => Promise.resolve(COUNT));
+      const { read } = stand((request) => detail({ status })(request), { ...NO_SESSIONS, count });
+      await read();
+      status = "done";
+      await vi.advanceTimersByTimeAsync(1100);
+      await read();
+      expect(count).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await read()).toMatchObject({ standing: "closed", agent: { context: { total: 90_000 } } });
+      expect(count).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is a Group Leader's context and model by the count, and the id of its session for what only the Agents app knows", async () => {
+    const count = vi.fn(() => Promise.resolve(COUNT));
+    const { read } = stand(undefined, { ...NO_SESSIONS, count, mate: { ...NO_SESSIONS.mate, present: () => "s-now", read: () => ({ earlier: 0, lines: [], revision: "r1" }) } });
+    const mate = { groupId: "g-quiz", lane: "firstmate" };
+    await read(mate);
+    expect(await read(mate)).toMatchObject({ agent: { context: { total: 90_000, max: 200_000 }, model: "claude-opus-5-5", costUsd: null, session: "s-now" } });
+    await read({ ...mate, past: "s-old" });
+    expect(await read({ ...mate, past: "s-old" })).toMatchObject({ agent: { context: { total: 90_000 }, session: "s-old" } });
+    expect(count.mock.calls).toEqual([["firstmate", undefined], ["firstmate", "s-old"]]);
   });
 });
 

@@ -34,7 +34,7 @@ function world() {
   const mateFile = (id: string) => join(paths.firstmateClaudeDir, `${id}.jsonl`);
   const contextUsage = vi.fn(async (): Promise<ContextUsage | undefined> => undefined);
   const contextUsageOf = vi.fn(async (_id: string): Promise<ContextUsage | undefined> => undefined);
-  const { of } = insideSessions({
+  const { of, count } = insideSessions({
     paths,
     tasks: { get: (id: string) => (id === "t-1" ? { id, sessionFile: CREW, worktreeDir: "/copy" } : undefined) },
     repos: { list: () => [{ id: "r-1", name: "QuizLab", path: "/ws/QuizLab" }] },
@@ -42,7 +42,7 @@ function world() {
     supervisor: { contextUsageOf },
   } as unknown as Parameters<typeof insideSessions>[0]);
   const given = (file: string) => new GivenRecord(() => file, () => at(0), () => {});
-  return { of, mateFile, crewFile: join(crewDir, `${CREW}.jsonl`), contextUsage, contextUsageOf, given };
+  return { of, count, mateFile, crewFile: join(crewDir, `${CREW}.jsonl`), contextUsage, contextUsageOf, given };
 }
 
 describe("what is inside an agent's session", () => {
@@ -133,6 +133,21 @@ describe("what is inside an agent's session", () => {
     writeFileSync(mateFile(MATE), line(MATE, 1, "user", "Hello"));
     expect(await of(FIRSTMATE_SESSION_ID)).toMatchObject({ usage: { at: at(0), live: false }, full: null, opening: null, told: [] });
     expect(await of("t-none")).toBeUndefined();
+  });
+
+  // The captain's ask: how full the context is, of any session that is opened.
+  it("is counted now of one that runs, as it was last of one that ended, and never without a count", async () => {
+    const { count, mateFile, crewFile, contextUsage, contextUsageOf, given } = world();
+    given(crewFile).usage({ ...USAGE, total: 3 });
+    contextUsageOf.mockResolvedValueOnce({ ...USAGE, total: 7 });
+    expect(await count("t-1")).toEqual({ model: "opus", total: 7, max: 10 });
+    expect(await count("t-1")).toEqual({ model: "opus", total: 3, max: 10 });
+    writeFileSync(mateFile(ENDED), line(ENDED, 1, "user", "Look"));
+    expect(await count(FIRSTMATE_SESSION_ID, ENDED)).toBeNull();
+    given(mateFile(ENDED)).usage(USAGE);
+    expect(await count(FIRSTMATE_SESSION_ID, ENDED)).toEqual({ model: "opus", total: 5, max: 10 });
+    expect(contextUsage).not.toHaveBeenCalled();
+    expect(await count("t-none")).toBeNull();
   });
 
   it("names the files a first mate read in its projects, as a command or a tool, and asks nothing of an ended one", async () => {

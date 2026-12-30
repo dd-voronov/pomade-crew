@@ -7,7 +7,7 @@ import { type ReactElement, type ReactNode, useState } from "react";
 
 import { withoutCodeMarks } from "../../cards/codeMarks";
 import { effortName, modelName } from "../../tasks/modelTexts";
-import type { SessionFacts } from "../../tasks/onScreen";
+import type { SessionFacts, PlacedAgent } from "../../tasks/onScreen";
 import { pageItem, pageLine } from "../cards/taskPage";
 import { usePage } from "../cards/usePage";
 import { Button } from "../core/Button";
@@ -26,7 +26,7 @@ import { PopupFrame } from "./PopupFrame";
 import styles from "./TaskCard.module.css";
 import { type Crewmate, type CrewProject, type LeadOf, useTask } from "./useCrew";
 import { useSession } from "./useSession";
-import { dollarWords, exactDollars, fullModelName, noTerminal, roleWords, timeWords, tokenWords } from "./words";
+import { agentName, dollarWords, exactDollars, fullModelName, levelOf, noTerminal, roleWords, timeWords, tokenWords } from "./words";
 
 export type TaskCardProps = {
   host: HostClient;
@@ -176,7 +176,7 @@ function Shown({ host, groupId, crewmate, crew, now, tools, width, confirming, o
         <h2>Time</h2>
         <Times crewmate={crewmate} now={now} />
         <h2>Session</h2>
-        <Session crewmate={crewmate} session={session} onOpenLead={onBack ?? onOpenLead} page={page && web ? { line: pageLine(web), onPress: () => onOpenPage(pageItem(page)) } : undefined} />
+        <Session crewmate={crewmate} session={session} onOpenLead={(one) => (onBack && one.id === lead?.id ? onBack() : onOpenLead(one))} page={page && web ? { line: pageLine(web), onPress: () => onOpenPage(pageItem(page)) } : undefined} />
         <h2>{lead ? "What its team lead asked" : "What you asked"}</h2>
         {lead ? <p className={styles.faint}>Its brief is at the start of its session.</p> : task.intent.userWords.trim() === "" ? <p className={styles.faint}>An agent filed it, with no words of yours.</p> : <p className={styles.asked}>“{task.intent.userWords.trim()}”</p>}
       </div>
@@ -238,6 +238,17 @@ function costWords({ cost, programs, role }: Crewmate["task"], hadCrew: boolean)
   return `about ${exactDollars(totalUsd)}${limitUsd === null ? "" : ` of ${dollarWords(limitUsd)}`}${programs?.length ? ", its program included" : ""}`;
 }
 
+/** Who started its agent, or wrote its task down: a task is opened with a press. */
+function Agent({ agent, onOpen }: { agent: PlacedAgent; onOpen: (task: LeadOf) => void }): ReactElement {
+  const { is, task } = agent;
+  if (!task || is === "program") return <>{agentName(agent)}</>;
+  return (
+    <button type="button" className={styles.page} title={`Show ${task.key}`} onClick={() => onOpen(task)}>
+      {task.key} {withoutCodeMarks(task.title)}
+    </button>
+  );
+}
+
 function Session({ crewmate: { task, own, lead, gaveTo }, session, onOpenLead, page }: { crewmate: Crewmate; session: SessionFacts | "off" | undefined; onOpenLead: (lead: LeadOf) => void; page: { line: string; onPress: () => void } | undefined }): ReactElement {
   const facts = session === "off" ? undefined : session;
   const none = facts === undefined && task.crewmate?.sessionId === undefined ? "It has no session yet" : session === undefined ? "" : session === "off" ? "The Agents app does not tell" : "Not known yet";
@@ -247,6 +258,22 @@ function Session({ crewmate: { task, own, lead, gaveTo }, session, onOpenLead, p
   const inCrew = task.role === "lead" || lead || task.specialist !== undefined || task.programs?.length ? costWords(task, gaveTo.length > 0) : undefined;
   return (
     <dl className={styles.session}>
+      {task.started && (
+        <>
+          <dt>Started by</dt>
+          <dd>
+            <Agent agent={task.started} onOpen={onOpenLead} />
+          </dd>
+        </>
+      )}
+      {task.filed && (
+        <>
+          <dt>Filed by</dt>
+          <dd>
+            <Agent agent={task.filed} onOpen={onOpenLead} />
+          </dd>
+        </>
+      )}
       {lead && (
         <>
           <dt>Team lead</dt>
@@ -274,7 +301,7 @@ function Session({ crewmate: { task, own, lead, gaveTo }, session, onOpenLead, p
           <dd>
             {facts?.context && typeof used === "number" ? (
               <>
-                <span className={styles.bar} data-level={used >= 85 ? "high" : used >= 70 ? "raised" : undefined}>
+                <span className={styles.bar} data-level={levelOf(used)}>
                   <i style={{ width: `${used}%` }} />
                 </span>
                 {used}% · {tokenWords(facts.context.used)}

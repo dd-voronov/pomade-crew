@@ -53,6 +53,12 @@ export type CrewMember = {
 /** A program that runs for a task. `parts`: those it has filed so far; it may file more. */
 export type TaskProgram = { id: string; name: string; parts: number; done: number };
 
+/** Who gave an agent its task or its start. `task`: the one it leads, works on or is, where it has one. */
+export type StartingAgent = { is: "owner" | "mate" | "lead" | "crewmate" | "program"; task?: { id: string; key: string; title: string } };
+
+/** Named where its task can be opened: that is in the project `projectId`. */
+export type PlacedAgent = Pick<StartingAgent, "is"> & { task?: { id: string; key: string; title: string; projectId: string } };
+
 /** What only Crew's own sessions tell of a task; a field that doesn't apply is absent. */
 export type TaskInCrew = {
   role?: "lead";
@@ -60,6 +66,10 @@ export type TaskInCrew = {
   lead?: string;
   /** Its agent is this specialist, by the name of its folder in `Agents/Crew-specialists`. */
   specialist?: string;
+  /** On whose word its agent started first; absent before the start and where it is not known. */
+  started?: PlacedAgent;
+  /** Who wrote the task down, where that is not who started it. */
+  filed?: PlacedAgent;
   /** It is a program, one of its parts, or a review, for the work of `task`, and no unit of the crew by itself. */
   helps?: { task: string; as: "program" | "part" | "review" };
   /** Steps of its plan; those it skipped don't count. */

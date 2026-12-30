@@ -16,6 +16,7 @@ import { partsOf } from "./parts";
 import { InsideButton, SessionBox, Standing, useDrop } from "./SessionFoot";
 import { cancelLine, stopTurn } from "./sessionCalls";
 import { LiveLine, SessionLine } from "./SessionLine";
+import { StatusLine } from "./StatusLine";
 import styles from "./Session.module.css";
 import { useSession } from "./useSession";
 import { useWindowedRows } from "./windowedRows";
@@ -345,14 +346,19 @@ function View({ host, sessionKey, onShowCard, onAnswer }: SessionViewProps): Rea
       {known && (
         <footer className={styles.foot} inert={inside}>
           {known.standing === "closed" ? (
-            <div className={styles.closed}>
-              <span>{who === "crewmate" ? "This task is closed; its session reads as it ran." : "This conversation has ended; it reads as it ran."}</span>
-              <InsideButton onPress={() => setInside(true)} />
-            </div>
+            <>
+              <div className={styles.closed}>
+                <span>{who === "crewmate" ? "This task is closed; its session reads as it ran." : "This conversation has ended; it reads as it ran."}</span>
+                <InsideButton onPress={() => setInside(true)} />
+              </div>
+              <div className={styles.under}>
+                <StatusLine host={host} agent={known.agent} />
+              </div>
+            </>
           ) : (
             <>
               <Standing is={known.standing} since={known.since} stopping={stopping} onStop={canStop ? stop : undefined} onInside={() => setInside(true)} onShowCard={onShowCard && known.waitingCard !== null ? () => known.waitingCard !== null && onShowCard(known.waitingCard) : undefined} />
-              <SessionBox host={host} sessionKey={sessionKey} kept={kept} who={who} working={working} field={field} over={drop.over} takes={takes} gives={gives} problem={problem} onSent={reload} />
+              <SessionBox status={<StatusLine host={host} agent={known.agent} />} host={host} sessionKey={sessionKey} kept={kept} who={who} working={working} field={field} over={drop.over} takes={takes} gives={gives} problem={problem} onSent={reload} />
             </>
           )}
         </footer>

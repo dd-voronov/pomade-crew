@@ -28,7 +28,7 @@ Pomade and after a change of the groups, since Pomade keeps them only for its ru
 |---|---|---|
 | the crew | `useCrew.ts`, `Stage.tsx`, `StageUnits.tsx`; with team leads `mapLayout.ts`, `useMapView.ts`, `SizeControl.tsx` | `groups.list`, `groups.access`; `tasks.list` of the group, wherever its projects are now, and `tasks.read` for each task at work or waiting for its turn |
 | "Waiting on you" | `Waiting.tsx`, `CardList` | `cards.list` of the group: the cards of tasks and the Group Leader's own ([Group Leader](group-leader.md), "Its cards"). A card of the Owner's own agent, and a file Crew cannot read, stay in the project's side panel |
-| the task card | `TaskCard.tsx`, `KeptWork.tsx`, `LeadParts.tsx` | the task, its times and history; of a discarded one of the crew's own sessions `work.kept`; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
+| the task card | `TaskCard.tsx`, `KeptWork.tsx`, `LeadParts.tsx` | the task, its times and history, who started its agent and who filed it; of a discarded one of the crew's own sessions `work.kept`; context, cost and model from `sessions.get` of `pomade-agents` (`useSession.ts`) |
 | the Group popup | `GroupCard.tsx`, `MergeAlone.tsx`, `BrowserTick.tsx`, `KeptWork.tsx` | `groups.access` and `groups.document` ([groups](groups.md)); with sessions of Crew's own also `engine.mergeAlone.read`, `work.projects` and `work.kept` (`workCalls.ts`) |
 | the Directions button and popup | `DirectionsCard.tsx`, `directionCalls.ts` | `directions.list` ([directions](directions.md)) |
 | the Past conversations popup | `PastCard.tsx` | `mates.past` ([Group Leader](group-leader.md), "Past conversations") |

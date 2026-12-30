@@ -9,6 +9,7 @@ import type { SessionKey } from "../../engine/sessionApi";
 import { Button } from "../core/Button";
 import { CaretIcon } from "../core/icons";
 import { fullTime, shortTime } from "../core/time";
+import { shareWords } from "../mate/words";
 import { DirectionsText, DocumentText } from "./DocumentText";
 import { plural } from "./heldLines";
 import styles from "./Inside.module.css";
@@ -155,10 +156,7 @@ function Context({ known: { context, full } }: { known: Known }): ReactElement {
       </Section>
     );
   const { shares, total, max, free, buffer, deferred, foldsAt, live, at, model } = context;
-  const part = (tokens: number): string => {
-    const percent = max > 0 ? (tokens / max) * 100 : 0;
-    return tokens > 0 && percent < 0.1 ? "<0.1%" : `${percent.toFixed(percent < 10 ? 1 : 0)}%`;
-  };
+  const part = (tokens: number): string => shareWords(tokens, max);
   const row = (key: string, sign: string, name: string, tokens: number): ReactElement => (
     <div key={key} className={styles.share} role="row">
       <span className={styles.swatch} data-share={sign} aria-hidden="true" />

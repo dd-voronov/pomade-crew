@@ -136,6 +136,14 @@ it("tells of one of its crew who leads it and which program it runs", async () =
   expect(members).toBeUndefined();
 });
 
+// The Owner's ask: to see which agent started an agent.
+it("names who started a task and who wrote it down, each with its own project", async () => {
+  const { facts, read } = team();
+  facts("fees", { started: { is: "mate" }, filed: { is: "crewmate", task: { id: "taxes", key: "SHOP-3", title: "Do taxes" } } });
+  const { task } = await read("fees");
+  expect(task).toMatchObject({ started: { is: "mate" }, filed: { is: "crewmate", task: { id: "taxes", key: "SHOP-3", title: "Do taxes", projectId: (await read("taxes")).task.projectId } } });
+});
+
 it("says who is a specialist, and which of a crew was paused with its lead and not by itself", async () => {
   const { engine, facts, read } = team();
   facts("fees", { specialist: "tax-advisor" });

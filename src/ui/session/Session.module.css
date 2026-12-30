@@ -667,8 +667,70 @@
   color: var(--danger-text);
 }
 
+/* One row: an item that does not fit wraps under it and is not seen, so none is cut in the middle. */
+.status {
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  font-family: var(--font-mono);
+}
+
+.status > span {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.status > span + span::before {
+  content: "·";
+  margin: 0 8px;
+  color: var(--text-faint);
+}
+
+.context {
+  display: flex;
+  align-items: center;
+}
+
+.full {
+  width: 72px;
+  height: 5px;
+  margin-right: 8px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.full i {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+.full[data-level="raised"] i {
+  background: var(--warning);
+}
+
+.full[data-level="high"] i {
+  background: var(--danger);
+}
+
+@container session (max-width: 399px) {
+  .status > span:not(.context) {
+    display: none;
+  }
+}
+
+.to {
+  flex: none;
+  margin-left: auto;
+}
+
 .count {
   flex: none;
+  margin-left: auto;
   font-family: var(--font-mono);
 }
 

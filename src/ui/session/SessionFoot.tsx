@@ -103,6 +103,8 @@ export function useDrop(take: ((files: File[]) => void) | undefined): Drop {
 }
 
 export type SessionBoxProps = {
+  /** Stands under the box while nothing is wrong. */
+  status: ReactElement;
   host: HostClient;
   sessionKey: SessionKey;
   kept: Kept;
@@ -119,7 +121,7 @@ export type SessionBoxProps = {
   onSent: () => void;
 };
 
-export function SessionBox({ host, sessionKey, kept, who, working, field, over, takes, gives, problem, onSent }: SessionBoxProps): ReactElement {
+export function SessionBox({ status, host, sessionKey, kept, who, working, field, over, takes, gives, problem, onSent }: SessionBoxProps): ReactElement {
   const [text, setText] = useState(kept.draft);
   const [files, setFiles] = useState(kept.files);
   const [refusal, setRefusal] = useState<string>();
@@ -283,9 +285,11 @@ export function SessionBox({ host, sessionKey, kept, who, working, field, over, 
         ) : tooLong ? (
           <span data-bad="">Too long to send. Shorten it.</span>
         ) : (
-          <span>to the {who} · ↩</span>
+          status
         )}
-        {length >= COUNTED_FROM && (
+        {length < COUNTED_FROM ? (
+          refusal === undefined && <span className={styles.to}>to the {who} · ↩</span>
+        ) : (
           <span className={styles.count} data-bad={tooLong || undefined}>
             {length.toLocaleString("en-US")} / {WORDS_MAX.toLocaleString("en-US")}
           </span>

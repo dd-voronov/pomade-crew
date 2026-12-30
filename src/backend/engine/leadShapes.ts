@@ -1,8 +1,8 @@
 // Where a task stands in its group, for the screens: a team lead's state and crew, whose crew another is of, the programs
 // that run for it, and what it costs. All of it from what the engine reads once for all its tasks (`Engine.crew`) and its board.
 
-import type { EngineCrewFacts, WaitingLane } from "../../engine/contract.ts";
-import type { CrewMember, CrewUnitState, TaskInCrew } from "../../tasks/onScreen.ts";
+import type { EngineAgent, EngineCrewFacts, WaitingLane } from "../../engine/contract.ts";
+import type { CrewMember, CrewUnitState, PlacedAgent, TaskInCrew } from "../../tasks/onScreen.ts";
 import { doingWords, type EngineTask, isAtWork, queuedWords } from "./taskShapes.ts";
 
 export type CrewShown = TaskInCrew & { crew?: CrewMember[] };
@@ -28,9 +28,15 @@ function stateOf({ facts, row, isHeld }: Known): CrewUnitState {
 /** What goes on or is decided without the lead. An idle crewmate has reported, or asks: that is the lead's own move. */
 const GOES_ON: readonly CrewUnitState[] = ["queued", "working", "waits", "needs-you", "paused", "at-limit"];
 
-const inCrewOf = ({ lead, specialist, helps, plan, programs, cost: { ownUsd, totalUsd, limitUsd } }: EngineCrewFacts): TaskInCrew => ({
+/** The project of a task, by the task's id. */
+type ProjectIdOf = (taskId: string) => string;
+const placed = ({ is, task }: EngineAgent, projectIdOf: ProjectIdOf): PlacedAgent => ({ is, ...(task ? { task: { ...task, projectId: projectIdOf(task.id) } } : {}) });
+
+const inCrewOf = ({ lead, specialist, started, filed, helps, plan, programs, cost: { ownUsd, totalUsd, limitUsd } }: EngineCrewFacts, projectIdOf: ProjectIdOf): TaskInCrew => ({
   ...(lead === undefined ? {} : { lead }),
   ...(specialist === undefined ? {} : { specialist }),
+  ...(started ? { started: placed(started, projectIdOf) } : {}),
+  ...(filed ? { filed: placed(filed, projectIdOf) } : {}),
   ...(helps ? { helps } : {}),
   ...(plan ? { plan: { done: plan.done, of: plan.of } } : {}),
   ...(programs ? { programs } : {}),
@@ -61,9 +67,9 @@ export function goingOn({ facts, board, waiting, now }: Group): GoingOn[] {
 }
 
 /** The task as the screens show it in its group; `group` is asked only for a team lead. */
-export async function crewShown(facts: EngineCrewFacts | undefined, group: () => Promise<Group>): Promise<CrewShown> {
+export async function crewShown(facts: EngineCrewFacts | undefined, group: () => Promise<Group>, projectIdOf: ProjectIdOf): Promise<CrewShown> {
   if (!facts) return {};
-  if (!facts.crew) return inCrewOf(facts);
+  if (!facts.crew) return inCrewOf(facts, projectIdOf);
   const { facts: all, board, waiting, now } = await group();
   const rows = new Map(board.map((row) => [row.id, row]));
   const held = new Set(waiting.map(({ lane }) => lane));
@@ -81,7 +87,7 @@ export async function crewShown(facts: EngineCrewFacts | undefined, group: () =>
   const isWaiting = (own === "idle" || own === "waits") && members.some(({ state }) => GOES_ON.includes(state));
   const open = members.filter(({ state }) => state !== "done" && state !== "dropped");
   return {
-    ...inCrewOf(facts),
+    ...inCrewOf(facts, projectIdOf),
     role: "lead",
     team: {
       state: isWaiting ? "waits-for-crew" : own,

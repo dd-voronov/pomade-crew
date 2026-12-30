@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, type FrameLocator, type Page, test, type TestInfo } from "@playwright/test";
+import { expect, type FrameLocator, type Locator, type Page, test, type TestInfo } from "@playwright/test";
 import type { FakeHost } from "pomade-kit/fake-host";
 
 import { AT, type FakeEngine, FEE, SHIPPING } from "../src/backend/engine/engineCards.fixture";
@@ -270,6 +270,34 @@ test("a team lead at its cost limit shows that it holds the whole crew, and one 
       engine.tasks.lead0033 = { key: "SHOP-33", title: "Customers write reviews", project: "r-shop", closed: false, works: false };
       engine.board.push({ ...SHIPPING, id: "lead0033", key: "SHOP-33", title: "Customers write reviews", waits: [], plan });
       engine.crew.set("lead0033", { id: "lead0033", key: "SHOP-33", title: "Customers write reviews", status: "active", createdAt: AT, startedAt: AT, crew: [], plan: { done: 0, of: 3 }, cost: { ownUsd: 1.6, totalUsd: 1.6, limitUsd: 50 } });
+    },
+  );
+});
+
+// The Owner's ask: to see which agent started an agent, told from who filed its task.
+test("a task's popup names who started it and who filed it, and opens each that has a task", async ({ page }, info) => {
+  await page.setViewportSize(WIDE);
+  await withOwnCrew(
+    page,
+    async ({ fake, screen: open }) => {
+      const screen = await open();
+      const valueOf = (popup: Locator, name: string): Locator => popup.getByRole("definition").and(popup.locator(`dt:text-is("${name}") + dd`));
+      openTask(fake, "tax00031");
+      const specialist = screen.getByRole("region", { name: "Specialist: Tax advisor · SHOP-31 · Shop" });
+      await expect(valueOf(specialist, "Started by")).toHaveText("Group Leader");
+      await shots(page, fake, screen, info, "started-by");
+      await valueOf(specialist, "Filed by").getByRole("button", { name: "SHOP-24 Product pages in dark" }).click();
+      const member = screen.getByRole("region", { name: "Crewmate: SHOP-24 · Shop" });
+      await expect(valueOf(member, "Filed by")).toHaveCount(0);
+      await valueOf(member, "Started by").getByRole("button", { name: "SHOP-21 A dark theme for the whole shop" }).click();
+      await expect(screen.getByRole("region", { name: "Team lead: SHOP-21 · Shop" })).toBeVisible();
+    },
+    (engine) => {
+      withTeam(engine);
+      const about = (id: string) => ({ id, key: engine.tasks[id]?.key ?? "", title: engine.tasks[id]?.title ?? "" });
+      const more = (id: string, facts: Pick<EngineCrewFacts, "started" | "filed">): void => void Object.assign(engine.crew.get(id) ?? {}, facts);
+      more("tax00031", { started: { is: "mate" }, filed: { is: "crewmate", task: about("page0024") } });
+      more("page0024", { started: { is: "lead", task: about("lead0021") } });
     },
   );
 });

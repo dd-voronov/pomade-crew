@@ -703,6 +703,9 @@ goes. Change the words or the taken files only with every edit saved in a patch.
 leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infinitary's host seam:
 
 - What `engine/src/crewHost/host.ts` does not give is off: windows, voice, screen capture, updates.
+- `host.ts` reads the Mac's memory (`memory.ts`: `vm_stat` and the system's pressure level; patch `H140`). The line for heavy runs
+  (`pomade-crew-load`) starts nothing without a reading, so a host with none doesn't offer the command. While macOS warns of memory
+  pressure a run waits, with the reason `pressure`; a warning that lasts two minutes, or a critical level one, is told the Group Leader once.
 - No agent is told the Mac's name: `host.ts` calls the computer "This Mac" (patch `H92`). In the round trip the Mac has a made-up name, and
   a script fails when a request to Claude holds it (`roundtrip/nameOfTheMac.cjs`).
 - `policy.ts` turns off by Infinitary's managed policy what has a key there: remote access, sharing, the usage

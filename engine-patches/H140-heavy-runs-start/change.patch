@@ -1,0 +1,245 @@
+diff --git a/biome.json b/biome.json
+index 76cd80e4863d269dea12df87335d8d2eeb451430..c6f6f1582073b9515ddc2e31921d9a2a175dfd91 100644
+--- a/biome.json
++++ b/biome.json
+@@ -464,6 +464,7 @@
+         "!src/core/placed/placementFacts.integration.test.ts",
+         "!src/core/placed/placementSlowHost.integration.test.ts",
+         "!src/core/placed/loadLine.integration.test.ts",
++        "!src/crewHost/heavyRun.integration.test.ts",
+         "!src/core/placed/loadCancel.integration.test.ts",
+         "!src/core/placed/loadCancel.windows.integration.test.ts",
+         "!src/core/placed/loadPeak.integration.test.ts",
+diff --git a/src/core/orchestrator/homeCrew.ts b/src/core/orchestrator/homeCrew.ts
+index 1ef83dc2c0bd8cc6db1ad926235066306468cdb4..220ba1fb4b99478f25f978d54ffbf4adb9c3a5bb 100644
+--- a/src/core/orchestrator/homeCrew.ts
++++ b/src/core/orchestrator/homeCrew.ts
+@@ -584,8 +584,10 @@ export function startHomeCrew({
+             // A crewmate here stops its own background job with its run cancel.
+             forTask: (taskId: string) => withJobStop(loadLine.forTask(taskId), jobs, taskId),
+             available: (machine: string) =>
+-              machine === LOCAL_MACHINE_ID ||
+-              (placed.keepsTaskCommands(machine) && computerLoads.supports(machine)),
++              // Without a memory reading the line starts nothing, so its command would only wait.
++              machine === LOCAL_MACHINE_ID
++                ? host.resourceMemory !== undefined
++                : placed.keepsTaskCommands(machine) && computerLoads.supports(machine),
+           },
+         }
+       : {}),
+diff --git a/src/crewHost/heavyRun.integration.test.ts b/src/crewHost/heavyRun.integration.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9ef3bb50ca598dea93d0c79d2cace54335f4f23
+--- /dev/null
++++ b/src/crewHost/heavyRun.integration.test.ts
+@@ -0,0 +1,99 @@
++/**
++ * A crewmate's declared heavy run on a whole core with Crew's own host. The intent is the repair of runs that never
++ * started: with room and no pressure warning a small run starts and ends with its command's exit code, and a host that
++ * can't read this Mac's memory offers no command that would wait for ever.
++ */
++
++import { execFile } from "node:child_process";
++import { cpSync } from "node:fs";
++import { join, resolve } from "node:path";
++import { nameHostClaudeFolder } from "@core/claude/hostFolder";
++import type { HostCapabilities } from "@core/host";
++import { hostEnv } from "@core/hostEnv";
++import { type Core, startCore } from "@core/index";
++import type { TaskRuntime } from "@core/orchestrator/crewRuntime";
++import { catalogRefreshesSettled } from "@core/pi/modelRuntime";
++import { forkChildProcess } from "@core/sql/forkChildProcess";
++import { seedTask } from "@core/tasks/seedTask";
++import { afterEach, beforeAll, expect, it, onTestFinished } from "vitest";
++import { bundleAxiProcess } from "../../tests/helpers/axiProcessBundle";
++import { fakeHost, quotaFixture } from "../../tests/helpers/bootedCore";
++import { scratchDir } from "../../tests/helpers/scratchDirs";
++import { firstStart } from "./firstStart";
++import { crewHost } from "./host";
++
++let core: Core | undefined;
++let axiEntry: string;
++
++beforeAll(async () => {
++  axiEntry = await bundleAxiProcess();
++}, 60_000);
++
++afterEach(async () => {
++  await core?.dispose();
++  core = undefined;
++  await catalogRefreshesSettled();
++  nameHostClaudeFolder(undefined);
++  delete process.env.INFINITARY_QUOTA_FIXTURE_DIR;
++  delete process.env.PI_OFFLINE;
++});
++
++/** What a crewmate of this Mac is given, on a core that `change` may have altered the host of. */
++async function crewmateOn(change: (host: HostCapabilities) => HostCapabilities) {
++  const data = scratchDir("heavy-run-");
++  const login = scratchDir("heavy-run-login-");
++  quotaFixture("heavy-run-quota-");
++  process.env.PI_OFFLINE = "1";
++  nameHostClaudeFolder(login);
++  firstStart(data, login);
++  const { app, keychain, recordProcess } = fakeHost(data).host;
++  cpSync(resolve("resources/axi-bin"), join(app.resourcesDir, "axi-bin"), { recursive: true });
++  const crews = crewHost({
++    dataDir: data,
++    version: "9.9.9",
++    built: join(data, "none"),
++    say: () => {},
++  });
++  // Stand-ins only for what needs a built engine or the Keychain.
++  const { sqlProcess, programProcess, setAsideProcess, ...rest } = crews;
++  core = await startCore(
++    change({ ...rest, app, keychain, recordProcess, axiProcess: forkChildProcess(axiEntry) }),
++  );
++  const { tasks, supervisor, loadLine } = core.services;
++  const task = seedTask(tasks, { id: "4f1c2ab9", title: "Run the checks", status: "idle" });
++  const hooks = supervisor.toolHooks.crewmateHooks({ id: task.id } as TaskRuntime, undefined);
++  return { hooks, loadLine };
++}
++
++it("a small declared run starts when nothing presses on the memory, and gives its exit code", async () => {
++  const { hooks, loadLine } = await crewmateOn((host) => {
++    const read = host.resourceMemory;
++    if (!read) return host;
++    // The Mac's own pressure is not this test's: other work may hold it at a warning.
++    const calm = async () => {
++      const memory = await read();
++      return memory && { ...memory, memoryPressure: "normal" as const };
++    };
++    return { ...host, resourceMemory: calm };
++  });
++  const ending = new AbortController();
++  onTestFinished(() => ending.abort());
++  let ended: { code: unknown; out: string } | undefined;
++  execFile(
++    join(hooks.shell?.path[0] ?? "", "pomade-crew-load"),
++    ["run", "--processors", "1", "--memory-mib", "200", "--", "/bin/sh", "-c", "echo started; exit 7"],
++    { env: { ...hostEnv(), ...hooks.shell?.env }, signal: ending.signal },
++    (error, out) => {
++      ended = { code: error?.code ?? 0, out };
++    },
++  );
++  await expect
++    .poll(() => ended ?? loadLine.snapshot().runs, { timeout: 30_000 })
++    .toEqual({ code: 7, out: "started\n" });
++}, 60_000);
++
++it("a host that can't read the memory offers its crewmates no heavy runs", async () => {
++  const { hooks } = await crewmateOn(({ resourceMemory: _, ...host }) => host);
++  expect(hooks.shell).toBeDefined();
++  expect(hooks.load).toBeUndefined();
++}, 60_000);
+diff --git a/src/crewHost/host.ts b/src/crewHost/host.ts
+index 816df02db1093228833eaa2fc7e49ea69d35aed6..2ee2ac92a63c5870931576c47efca6b08faea90f 100644
+--- a/src/crewHost/host.ts
++++ b/src/crewHost/host.ts
+@@ -3,6 +3,7 @@ import type { HostCapabilities } from "@core/host";
+ import type { HostDirections } from "@core/knowledge/hostDirections";
+ import { forkChildProcess } from "@core/sql/forkChildProcess";
+ import { crewKeychain } from "./keychain";
++import { macMemory } from "./memory";
+ import { asNode } from "./process";
+ 
+ /**
+@@ -107,6 +108,7 @@ export function crewHost({
+       setStartAtLogin: () => {},
+       setShowInDock: () => {},
+     },
++    ...(process.platform === "darwin" ? { resourceMemory: () => macMemory() } : {}),
+     keychain: crewKeychain(),
+     sqlProcess: helper("sqlProcess"),
+     recordProcess: helper("recordProcess"),
+diff --git a/src/crewHost/memory.test.ts b/src/crewHost/memory.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b21e5b9c9e3ce0aeaf38b415b1a9e20bba108e0
+--- /dev/null
++++ b/src/crewHost/memory.test.ts
+@@ -0,0 +1,41 @@
++/** Crew's reading of this Mac's memory, which the line for heavy runs starts nothing without. */
++
++import { expect, it } from "vitest";
++import { macMemory } from "./memory";
++
++/** As a Mac of 18 GB printed it, with pages of 16 KB. */
++const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
++Pages free:                                   183350.
++Pages active:                                 178490.
++Pages inactive:                               180077.
++Pages speculative:                             13249.
++Pages throttled:                                   0.
++Pages wired down:                             252704.
++Pages purgeable:                                5760.
++"Translation faults":                    31711644448.
++Pages copy-on-write:                      1697535143.
++Pages zero filled:                       14945561116.
++Pages reactivated:                        3446877869.
++Pages purged:                              462764026.
++File-backed pages:                            108008.
++Anonymous pages:                              263808.
++Pages stored in compressor:                  1421454.
++Pages occupied by compressor:                 330780.
++`;
++
++it.each([
++  ["1\n", "normal"],
++  ["2\n", "warning"],
++  ["4\n", "critical"],
++])("reads the pages in bytes, and a pressure level of %j as %s", async (level, memoryPressure) => {
++  const read = async (file: string) => (file.endsWith("vm_stat") ? VM_STAT : level);
++  expect(await macMemory(read, 19_327_352_832)).toEqual({
++    totalBytes: 19_327_352_832,
++    freeBytes: 3_004_006_400,
++    purgeableBytes: 94_371_840,
++    fileBackedBytes: 1_769_603_072,
++    inactiveBytes: 2_950_381_568,
++    speculativeBytes: 217_071_616,
++    memoryPressure,
++  });
++});
+diff --git a/src/crewHost/memory.ts b/src/crewHost/memory.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5726738be4dc5ddbbb7ce3ad7fca672d714c292d
+--- /dev/null
++++ b/src/crewHost/memory.ts
+@@ -0,0 +1,38 @@
++import { execFile } from "node:child_process";
++import { totalmem } from "node:os";
++import { promisify } from "node:util";
++import type { ResourceMemory } from "@shared/resources";
++
++export type RunReader = (file: string, args: string[]) => Promise<string>;
++
++const run = promisify(execFile);
++const runReader: RunReader = async (file, args) =>
++  (await run(file, args, { timeout: 1000 })).stdout;
++
++/**
++ * This Mac's memory, from the system's own tools. A figure `vm_stat` doesn't give is no number, and the core
++ * takes a reading with one in it as none: an unread memory is unknown, never free.
++ */
++export async function macMemory(
++  read: RunReader = runReader,
++  totalBytes = totalmem(),
++): Promise<ResourceMemory> {
++  const [pages, pressure] = await Promise.all([
++    read("/usr/bin/vm_stat", []),
++    read("/usr/sbin/sysctl", ["-n", "kern.memorystatus_vm_pressure_level"]),
++  ]);
++  const figure = (pattern: RegExp) => Number(pattern.exec(pages)?.[1]);
++  const pageBytes = figure(/page size of (\d+) bytes/);
++  const bytesOf = (name: string) => figure(new RegExp(`^${name}:\\s+(\\d+)\\.`, "m")) * pageBytes;
++  // 1 is normal, 2 a warning, 4 critical. A level macOS may add is not taken for a normal one.
++  const level = Number(pressure);
++  return {
++    totalBytes,
++    freeBytes: bytesOf("Pages free"),
++    purgeableBytes: bytesOf("Pages purgeable"),
++    fileBackedBytes: bytesOf("File-backed pages"),
++    inactiveBytes: bytesOf("Pages inactive"),
++    speculativeBytes: bytesOf("Pages speculative"),
++    memoryPressure: level === 1 ? "normal" : level === 2 ? "warning" : "critical",
++  };
++}

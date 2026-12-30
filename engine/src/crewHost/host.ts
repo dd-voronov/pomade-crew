@@ -3,6 +3,7 @@ import type { HostCapabilities } from "@core/host";
 import type { HostDirections } from "@core/knowledge/hostDirections";
 import { forkChildProcess } from "@core/sql/forkChildProcess";
 import { crewKeychain } from "./keychain";
+import { macMemory } from "./memory";
 import { asNode } from "./process";
 
 /**
@@ -107,6 +108,7 @@ export function crewHost({
       setStartAtLogin: () => {},
       setShowInDock: () => {},
     },
+    ...(process.platform === "darwin" ? { resourceMemory: () => macMemory() } : {}),
     keychain: crewKeychain(),
     sqlProcess: helper("sqlProcess"),
     recordProcess: helper("recordProcess"),

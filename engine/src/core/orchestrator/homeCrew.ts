@@ -584,8 +584,10 @@ export function startHomeCrew({
             // A crewmate here stops its own background job with its run cancel.
             forTask: (taskId: string) => withJobStop(loadLine.forTask(taskId), jobs, taskId),
             available: (machine: string) =>
-              machine === LOCAL_MACHINE_ID ||
-              (placed.keepsTaskCommands(machine) && computerLoads.supports(machine)),
+              // Without a memory reading the line starts nothing, so its command would only wait.
+              machine === LOCAL_MACHINE_ID
+                ? host.resourceMemory !== undefined
+                : placed.keepsTaskCommands(machine) && computerLoads.supports(machine),
           },
         }
       : {}),

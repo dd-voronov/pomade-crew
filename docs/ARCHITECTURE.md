@@ -909,8 +909,8 @@ one table of models. The types are in `src/engine/contract.ts` and `src/engine/a
   - A program it starts runs its script under a sandbox too, and the parts only read.
   - `show_result` puts up one card with its result. Under the Group Leader the Owner's Accept ends the task: from a working copy that card is a merge, which
     `mergeGate` leaves to the Owner's press alone, whatever merges by itself elsewhere. `keepAcceptedNote` then adds the note the card showed to the folder's `notes.md`.
-  - Under a team lead the lead takes the result as any of its crew's: `answer_card`, `merge_crewmate` for a working copy, `close_crewmate`. No note is
-    shown or kept, and its session is told so (`isUnderLead` in `specialistInstructions.ts`). A held call still waits for the Owner's own press.
+  - Under a team lead the lead takes the result as any of its crew's: `answer_card`, `merge_crewmate` for a working copy, `close_crewmate`. The notes
+    of its finished specialists stand on its test card, and the Owner's press there keeps those the card showed (`keepCrewNotes`). A held call still waits for the Owner's own press.
 - **The Owner's limits** (`src/backend/engine/limits.ts`; patch `H73`), one choice for all groups in `settings.json`, read at each use:
 
   | Key | Value; without one | Holds from |

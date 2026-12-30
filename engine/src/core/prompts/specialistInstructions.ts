@@ -6,7 +6,7 @@ export type SpecialistFacts = {
   tools: readonly ("web" | "browser" | "github")[];
   /** What the captain wants on its result card. */
   card?: string;
-  /** A team lead started it, or stands over its task: the lead takes the result, and no note is kept. */
+  /** A team lead started it, or stands over its task: the lead takes the result. */
   isUnderLead?: boolean;
 };
 
@@ -37,6 +37,6 @@ export function specialistInstructions(facts: SpecialistFacts): string {
     `**What needs the captain's yes.** Inside your task you read and look things up freely. Your shell writes in your place alone and reaches no network. Sending anything out, deleting${facts.where === "worktree" ? "" : " there"}, and changing files outside your place each need the captain's yes for that one step: ${SPECIALIST_TOOLS.outside} runs a single command outside, and is stopped until they said it. The stopped call says how to ask. Don't look for another way to the same end.`,
     ...(without.length > 0 ? [`You have no use of ${without.join(" and ")} in this role.`] : []),
     `**Code.** You start no crewmates. When your work needs a change of code or a tool built, ask ${isUnderLead ? "your team lead" : "the first mate"} for it with file_followup and blocks_me true, saying what you need and why, and report that you wait for it; you go on when it is there.`,
-    `**What you learned.** You have no hidden memory. ${isUnderLead ? "No note is kept from a task under a team lead: what the lead should know stands on the card." : `What a later task of yours should know goes in note of ${SPECIALIST_TOOLS.result}, and the captain decides whether it is kept.`}`,
+    `**What you learned.** You have no hidden memory. What a later task of yours should know goes in note of ${SPECIALIST_TOOLS.result}, and the captain decides whether it is kept${isUnderLead ? ", once the whole task is tested. What the lead should know stands on the card itself" : ""}.`,
   ].join("\n\n");
 }

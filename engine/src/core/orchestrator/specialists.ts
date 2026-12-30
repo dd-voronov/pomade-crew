@@ -1,6 +1,7 @@
+import { escapeHtml } from "@shared/cardBodyMarkup";
 import type { RunbookSkillFiles } from "@shared/runbooks";
 import { OwnCoreValue } from "../ownCore";
-import { leadOf } from "./chain";
+import { crewOf, leadOf } from "./chain";
 import type { GivenPiece } from "../session/given";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
@@ -129,13 +130,45 @@ export function keepAcceptedNote(
   const name = record.shape?.specialist;
   const isTaken =
     close.status === "done" &&
-    // What a team lead took from its crew the captain has not accepted yet.
+    // What a team lead took from its crew the captain accepts on the lead's test card (`keepCrewNotes`).
     (((close.reason === "merged" || close.reason === "landed") && !leadOf(tasks, record.id)) ||
       (close.reason === "answered" && close.actor === "captain" && close.answerHandoff !== undefined));
   if (!name || !isTaken) return;
   const text = proposedNote(tasks.timeline(record.id));
   if (text) hostSpecialists()?.saveNote(name, { task: record.key || record.id, title: record.title, text });
 }
+
+/** A note that a team lead's test card offers the captain to keep. */
+export type CrewNote = { name: string; id: string; task: string; title: string; text: string };
+
+/** What the specialists of a lead's crew proposed with work the lead took, and nobody kept yet. */
+export const crewNotes = (tasks: TaskService, leadId: string): CrewNote[] =>
+  crewOf(tasks, leadId).flatMap((record) => {
+    const name = record.shape?.specialist;
+    const text = name && record.status === "done" ? proposedNote(tasks.timeline(record.id)) : undefined;
+    return name && text ? [{ name, id: record.id, task: record.key || record.id, title: record.title, text }] : [];
+  });
+
+/** Keeps them on the captain's press. One that can't be written stays proposed, and a later test card shows it again. */
+export function keepCrewNotes(tasks: TaskService, notes: readonly CrewNote[]): void {
+  const specialists = hostSpecialists();
+  if (!specialists) return;
+  for (const { id, name, task, title, text } of notes) {
+    try {
+      specialists.saveNote(name, { task, title, text });
+      tasks.note(id, "its note was kept", { news: false, actor: "captain", feed: false, data: { specialistNote: "" } });
+    } catch (caught) {
+      console.warn(`[crew] the note of ${task} was not kept:`, caught);
+    }
+  }
+}
+
+/** Notes as a card shows them, plain text whatever is in them. */
+export const noteLines = (note: string): string =>
+  note
+    .split(/\n+/)
+    .map((line) => `<p>${escapeHtml(line)}</p>`)
+    .join("");
 
 type NoteEvent = { data?: Record<string, unknown> | null | undefined };
 

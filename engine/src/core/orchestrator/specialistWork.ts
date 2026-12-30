@@ -17,7 +17,7 @@ import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewmateSpec } from "./crewSession";
 import { OutsideDoor } from "./specialistOutside";
-import { type HostSpecialist, type HostSpecialistPlace, hostSpecialists, specialistOf, type SpecialistPlace } from "./specialists";
+import { type HostSpecialist, type HostSpecialistPlace, hostSpecialists, noteLines, specialistOf, type SpecialistPlace } from "./specialists";
 import { specialistFiling, type StartSpecialistInput } from "./specialistStart";
 import { deliverableOf } from "./workShape";
 
@@ -300,14 +300,14 @@ export class SpecialistWork {
     }
   }
 
-  /** The one card with the result: the captain takes it, which ends the task, or says what to change. Under a team lead the lead does, and no note is kept. */
+  /** The one card with the result: the captain takes it, which ends the task, or says what to change. Under a team lead the lead does, and the note waits for the captain on the lead's test card. */
   private async showResult(
     task: TaskRuntime,
     input: Parameters<SpecialistTools["showResult"]>[0],
   ): Promise<string> {
     const { tasks } = this.core.options;
     const isUnderLead = leadOf(tasks, task.id) !== undefined;
-    const note = isUnderLead ? undefined : input.note?.trim();
+    const note = input.note?.trim();
     const record = tasks.get(task.id);
     const isChange = record !== undefined && placeOf(record) === "worktree";
     // What is not committed would not go in, and the card would not say so.
@@ -317,7 +317,7 @@ export class SpecialistWork {
       id: this.resultCard(task.id),
       title: input.title,
       ...(isChange ? { requiredActions: [] } : {}),
-      body: `${input.body}${note ? noteOnCard(note) : ""}`,
+      body: `${input.body}${note ? noteOnCard(note, isUnderLead) : ""}`,
       // i18n-exempt: the buttons of the captain's own card, as the rest of the crew's cards are worded
       actions: isChange
         ? [
@@ -329,7 +329,7 @@ export class SpecialistWork {
             { id: REWORK_RESULT, label: "Ask for changes" },
           ],
     } as Parameters<NonNullable<CrewmateToolDelegate["onCard"]>>[0]);
-    // What the card shows is what an Accept keeps, so a result shown again without a note takes it back.
+    // What the card shows is what the captain's yes keeps, so a result shown again without a note takes it back.
     tasks.note(task.id, note ? "proposed a note for its later tasks" : "showed its result", {
       news: false,
       actor: "crewmate",
@@ -342,12 +342,11 @@ export class SpecialistWork {
   }
 }
 
-/** The note as the card shows it, plain text whatever is in it. */
-function noteOnCard(note: string): string {
-  const plain = note.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** The note as the card shows it. */
+function noteOnCard(note: string, isUnderLead: boolean): string {
   // i18n-exempt: on the captain's card, worded as the crew's cards are
-  return `<h3>For its notes</h3><p>If you accept, this goes into the specialist's notes for its later tasks:</p>${plain
-    .split(/\n+/)
-    .map((line) => `<p>${line}</p>`)
-    .join("")}`;
+  const when = isUnderLead
+    ? "The captain is asked on the team lead's test card whether this goes into the specialist's notes for its later tasks:"
+    : "If you accept, this goes into the specialist's notes for its later tasks:";
+  return `<h3>For its notes</h3><p>${when}</p>${noteLines(note)}`;
 }

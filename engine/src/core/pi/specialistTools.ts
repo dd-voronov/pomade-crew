@@ -127,7 +127,7 @@ export const SHOW_RESULT_TOOL = crewmateTool({
     note: Type.Optional(
       Type.String({
         description:
-          "What you learned that a later task of yours needs, in a few plain sentences. The card shows it, and it goes into your notes only when the captain accepts. Leave it out when you have a team lead: no note is kept then.",
+          "What you learned that a later task of yours needs, in a few plain sentences. The card shows it, and it goes into your notes only on the captain's yes: as they accept your result, or, when you have a team lead, as they say that the whole task is tested.",
       }),
     ),
   }),

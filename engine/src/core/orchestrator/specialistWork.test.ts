@@ -25,7 +25,8 @@ import { claudeActionGate } from "../claude/claudeActionGate";
 import type { HostDocumentPlaces } from "../host";
 import { nameHostDocuments } from "./briefDocuments";
 import { crewmateCardId } from "./cardEmit";
-import { nameHostSpecialists } from "./specialists";
+import { isTestCard } from "./leadEnd";
+import { crewNotes, nameHostSpecialists } from "./specialists";
 import { specialistFiling } from "./specialistStart";
 
 fakeCrewTimersEachTest();
@@ -153,8 +154,8 @@ it("each is told who takes the result: the captain, or the team lead who started
   expect(alone).toMatch(/into the project when the captain accepts[^]*The task closes when the captain accepts it[^]*ask the first mate[^]*the captain decides whether it is kept/);
   expect(alone).not.toContain("team lead");
   const underLead = specialistInstructions({ ...facts, isUnderLead: true });
-  expect(underLead).toMatch(/into your team lead's branch when the lead merges them[^]*which goes to your team lead[^]*No note is kept/);
-  expect(underLead).not.toMatch(/captain accepts|whether it is kept/);
+  expect(underLead).toMatch(/into your team lead's branch when the lead merges them[^]*which goes to your team lead[^]*once the whole task is tested/);
+  expect(underLead).not.toMatch(/captain accepts/);
   // What leaves its place is the captain's to allow in both.
   for (const words of [alone, underLead]) expect(words).toContain("each need the captain's yes");
   const mates = createStartSpecialistTool(async () => "");
@@ -233,21 +234,49 @@ it("a team lead starts one of its crew and takes its result, and is told why whe
   expect(h.specs[1]?.specialist).toBeDefined();
   expect(h.specs[1]?.lead).toBeUndefined();
   expect(h.specs[1]?.onStartSpecialist).toBeUndefined();
-  // The lead takes the result, and nothing says that a note is kept.
+  // The lead takes the result, and the captain decides on the note later.
   const own = h.sessionSpecs[1];
-  expect(own && "instructions" in own && own.instructions.base).toMatch(/one card, which goes to your team lead[^]*ask your team lead for it[^]*No note is kept/);
+  expect(own && "instructions" in own && own.instructions.base).toMatch(/one card, which goes to your team lead[^]*ask your team lead for it[^]*once the whole task is tested/);
   const id = task?.id ?? "";
-  expect(await h.specs[1]?.specialist?.showResult({ title: "21%", body: "<p>21%.</p>", note: "It is 21%." })).toContain("your team lead takes it");
+  expect(await h.specs[1]?.specialist?.showResult({ title: "21%", body: "<p>21%.</p>", note: "It is 21% <since 2012>." })).toContain("your team lead takes it");
   h.sessions[1]?.emit({ type: "assistant_delta", taskId: id, text: "It is on its card." });
   h.sessions[1]?.emit({ type: "turn_end", taskId: id });
   h.sessions[1]?.finishPrompt();
   await tick();
   const card = crewmateCardId(id, "result");
-  expect(h.supervisor.cards.get(card)?.body).not.toContain("notes");
+  expect(h.supervisor.cards.get(card)?.body).toContain("is asked on the team lead's test card");
   expect(await h.specs[0]?.lead?.answerCard({ card, choice: "accept" })).toContain("Answered");
   expect(await h.specs[0]?.lead?.close({ task: id, reason: "taken", confirm: true })).toContain("Closed");
   expect(h.tasks.get(id)?.status).toBe("done");
   expect(kept).toEqual([]);
+
+  // The lead's test card offers the note; words against it leave it out, and the captain's press keeps what the card shows.
+  const endLead = async () => {
+    h.sessions[0]?.emit({ type: "assistant_delta", taskId: lead, text: "They test it now." });
+    h.sessions[0]?.emit({ type: "turn_end", taskId: lead });
+    h.sessions[0]?.finishPrompt();
+    await tick();
+  };
+  const ask = async (more: { leaveOutNotes?: boolean } = {}) => {
+    if (h.supervisor.facts.turnStartedAt(lead) === null) await h.supervisor.steer.steerCrewmate(lead, "Go on.");
+    await tick();
+    await h.specs[0]?.onReport?.("The shop is open.", undefined, { finished: true } as never);
+    const said = await h.specs[0]?.lead?.showTestCard({ title: "Try the shop", body: "<p>Open it.</p>", ...more });
+    await endLead();
+    return said;
+  };
+  const testCard = () => [...h.supervisor.cards.values()].find((each) => each.taskId === lead && isTestCard(each));
+  expect(await ask()).toContain("show the card again with leave_out_notes true");
+  expect(testCard()?.body).toMatch(/<strong>tax-advisor<\/strong><\/p><p>It is 21% &lt;since 2012&gt;\.<\/p><\/section>/);
+  expect(await ask({ leaveOutNotes: true })).not.toContain("leave_out_notes");
+  expect(testCard()?.body).toBe("<p>Open it.</p>");
+  await ask();
+  expect(kept).toEqual([]);
+  h.supervisor.cardActions.act(testCard()?.id ?? "", testCard()?.actions[0]?.id ?? "");
+  await tick();
+  expect(kept).toEqual([{ name: "tax-advisor", task: task?.key, title: "Look up the VAT", text: "It is 21% <since 2012>." }]);
+  // What is kept is not offered a second time.
+  expect(crewNotes(h.tasks, lead)).toEqual([]);
 });
 
 it("can't be anything else beside, nor be escalated", async () => {

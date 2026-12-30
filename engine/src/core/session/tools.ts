@@ -356,7 +356,7 @@ export type LeadTools = {
   raiseCard: (input: { card: string; note: string }, signal?: AbortSignal) => Awaitable<string>;
   crew: (signal?: AbortSignal) => Awaitable<string>;
   tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
-  showTestCard: (input: { title: string; body: string }, signal?: AbortSignal) => Awaitable<string>;
+  showTestCard: (input: { title: string; body: string; leaveOutNotes?: boolean }, signal?: AbortSignal) => Awaitable<string>;
   finish: (input: { summary: string }, signal?: AbortSignal) => Awaitable<string>;
 };
 

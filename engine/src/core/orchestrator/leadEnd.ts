@@ -12,6 +12,7 @@ import { crewOf, isLead, leadNext } from "./chain";
 import type { CrewCore } from "./crewCore";
 import type { TaskRuntime } from "./crewRuntime";
 import { openCurrentMerge } from "./settleRefusals";
+import { type CrewNote, crewNotes, keepCrewNotes, noteLines } from "./specialists";
 import { workspaceOf } from "./taskClose";
 import type { TypedWake } from "./wakes";
 
@@ -40,6 +41,18 @@ export function isDocument(path: string): boolean {
 export function documentsStrip(paths: readonly string[]): string {
   const rows = paths.map((path) => `<li><code>${escapeHtml(path)}</code></li>`).join("");
   return `<section data-crew-documents><p>Documents this changes:</p><ul>${rows}</ul></section>`;
+}
+
+/** Names on the test card the task of each note it shows: the press keeps these and no others. */
+const noteMark = (id: string): string => `data-crew-note="${escapeHtml(id)}"`;
+
+/** What the test card says of the notes its button keeps. */
+function notesStrip(notes: readonly CrewNote[]): string {
+  if (notes.length === 0) return "";
+  // i18n-exempt: on the captain's card, worded as the crew's cards are
+  return `<h3>For the specialists' notes</h3><p>Your press also keeps what they learned here for their later tasks. If you don't want it, say so under this card.</p>${notes
+    .map(({ id, name, text }) => `<section ${noteMark(id)}><p><strong>${escapeHtml(name)}</strong></p>${noteLines(text)}</section>`)
+    .join("")}`;
 }
 
 /**
@@ -92,7 +105,7 @@ export class LeadEnd {
   }
 
   /** `show_test_card`: asks the captain to test, with the one button that says it is done. */
-  async showTest(task: TaskRuntime, input: { title: string; body: string }): Promise<string> {
+  async showTest(task: TaskRuntime, input: { title: string; body: string; leaveOutNotes?: boolean }): Promise<string> {
     // i18n-exempt: served to a team lead's model
     const nothing = (why: string): string => `No card was shown. ${why}`;
     const before = this.record(task.id);
@@ -120,12 +133,13 @@ export class LeadEnd {
       const next = round === 1 ? TEST_CARD : `${TEST_CARD}-${round}`;
       if (!cards.stored(crewmateCardId(task.id, next))) id = next;
     }
+    const notes = input.leaveOutNotes ? [] : crewNotes(this.core.options.tasks, task.id);
     const shown = cards.emitCrewmateCard(
       task.id,
       {
         id,
         title,
-        body: input.body,
+        body: `${input.body}${notesStrip(notes)}`,
         // The press is no result of the task: it goes on with the closing work.
         continues: true,
         actions: [
@@ -139,7 +153,8 @@ export class LeadEnd {
       true,
     );
     // i18n-exempt: served to a team lead's model
-    return `The captain gets the card ${shown} as your turn ends. End your turn: you are woken when they press it or write under it, however long that takes, and nothing nudges you meanwhile.`;
+    const offered = notes.length > 0 ? ` It also offers what your specialists noted for their later tasks, which their press keeps; if they don't want that, show the card again with leave_out_notes true.` : "";
+    return `The captain gets the card ${shown} as your turn ends.${offered} End your turn: you are woken when they press it or write under it, however long that takes, and nothing nudges you meanwhile.`;
   }
 
   /**
@@ -176,6 +191,7 @@ export class LeadEnd {
     const { inbox, tasks } = this.core.options;
     const leadId = card.taskId as string;
     tasks.placement.setLeadEnd(leadId, { tested: this.core.now() });
+    keepCrewNotes(tasks, crewNotes(tasks, leadId).filter(({ id }) => card.body.includes(noteMark(id))));
     const wake: TypedWake & { once: string } = {
       facts: { kind: "owner-tested", card: card.title, text: words?.trim() ?? "" },
       once: `owner-tested:${card.id}:${card.lifecycleId ?? ""}`,

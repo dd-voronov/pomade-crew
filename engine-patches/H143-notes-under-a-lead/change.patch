@@ -1,0 +1,347 @@
+diff --git a/src/core/orchestrator/leadEnd.ts b/src/core/orchestrator/leadEnd.ts
+index e0947f0d0829808464ef65584de589c971afebc3..9f558ebb60584a695770e81d822238a1c8fd075a 100644
+--- a/src/core/orchestrator/leadEnd.ts
++++ b/src/core/orchestrator/leadEnd.ts
+@@ -12,6 +12,7 @@ import { crewOf, isLead, leadNext } from "./chain";
+ import type { CrewCore } from "./crewCore";
+ import type { TaskRuntime } from "./crewRuntime";
+ import { openCurrentMerge } from "./settleRefusals";
++import { type CrewNote, crewNotes, keepCrewNotes, noteLines } from "./specialists";
+ import { workspaceOf } from "./taskClose";
+ import type { TypedWake } from "./wakes";
+ 
+@@ -42,6 +43,18 @@ export function documentsStrip(paths: readonly string[]): string {
+   return `<section data-crew-documents><p>Documents this changes:</p><ul>${rows}</ul></section>`;
+ }
+ 
++/** Names on the test card the task of each note it shows: the press keeps these and no others. */
++const noteMark = (id: string): string => `data-crew-note="${escapeHtml(id)}"`;
++
++/** What the test card says of the notes its button keeps. */
++function notesStrip(notes: readonly CrewNote[]): string {
++  if (notes.length === 0) return "";
++  // i18n-exempt: on the captain's card, worded as the crew's cards are
++  return `<h3>For the specialists' notes</h3><p>Your press also keeps what they learned here for their later tasks. If you don't want it, say so under this card.</p>${notes
++    .map(({ id, name, text }) => `<section ${noteMark(id)}><p><strong>${escapeHtml(name)}</strong></p>${noteLines(text)}</section>`)
++    .join("")}`;
++}
++
+ /**
+  * A team lead after its merge (`WorkShape.lead_end`). It stays until the
+  * captain has said on its test card that the work is tested, then does the
+@@ -92,7 +105,7 @@ export class LeadEnd {
+   }
+ 
+   /** `show_test_card`: asks the captain to test, with the one button that says it is done. */
+-  async showTest(task: TaskRuntime, input: { title: string; body: string }): Promise<string> {
++  async showTest(task: TaskRuntime, input: { title: string; body: string; leaveOutNotes?: boolean }): Promise<string> {
+     // i18n-exempt: served to a team lead's model
+     const nothing = (why: string): string => `No card was shown. ${why}`;
+     const before = this.record(task.id);
+@@ -120,12 +133,13 @@ export class LeadEnd {
+       const next = round === 1 ? TEST_CARD : `${TEST_CARD}-${round}`;
+       if (!cards.stored(crewmateCardId(task.id, next))) id = next;
+     }
++    const notes = input.leaveOutNotes ? [] : crewNotes(this.core.options.tasks, task.id);
+     const shown = cards.emitCrewmateCard(
+       task.id,
+       {
+         id,
+         title,
+-        body: input.body,
++        body: `${input.body}${notesStrip(notes)}`,
+         // The press is no result of the task: it goes on with the closing work.
+         continues: true,
+         actions: [
+@@ -139,7 +153,8 @@ export class LeadEnd {
+       true,
+     );
+     // i18n-exempt: served to a team lead's model
+-    return `The captain gets the card ${shown} as your turn ends. End your turn: you are woken when they press it or write under it, however long that takes, and nothing nudges you meanwhile.`;
++    const offered = notes.length > 0 ? ` It also offers what your specialists noted for their later tasks, which their press keeps; if they don't want that, show the card again with leave_out_notes true.` : "";
++    return `The captain gets the card ${shown} as your turn ends.${offered} End your turn: you are woken when they press it or write under it, however long that takes, and nothing nudges you meanwhile.`;
+   }
+ 
+   /**
+@@ -176,6 +191,7 @@ export class LeadEnd {
+     const { inbox, tasks } = this.core.options;
+     const leadId = card.taskId as string;
+     tasks.placement.setLeadEnd(leadId, { tested: this.core.now() });
++    keepCrewNotes(tasks, crewNotes(tasks, leadId).filter(({ id }) => card.body.includes(noteMark(id))));
+     const wake: TypedWake & { once: string } = {
+       facts: { kind: "owner-tested", card: card.title, text: words?.trim() ?? "" },
+       once: `owner-tested:${card.id}:${card.lifecycleId ?? ""}`,
+diff --git a/src/core/orchestrator/specialistWork.test.ts b/src/core/orchestrator/specialistWork.test.ts
+index 75c6c8dbf3921e8fb19f56b61e79178908154fc0..bcb7ae9b76fca6dc80883aea0d238c572df52c27 100644
+--- a/src/core/orchestrator/specialistWork.test.ts
++++ b/src/core/orchestrator/specialistWork.test.ts
+@@ -25,7 +25,8 @@ import { claudeActionGate } from "../claude/claudeActionGate";
+ import type { HostDocumentPlaces } from "../host";
+ import { nameHostDocuments } from "./briefDocuments";
+ import { crewmateCardId } from "./cardEmit";
+-import { nameHostSpecialists } from "./specialists";
++import { isTestCard } from "./leadEnd";
++import { crewNotes, nameHostSpecialists } from "./specialists";
+ import { specialistFiling } from "./specialistStart";
+ 
+ fakeCrewTimersEachTest();
+@@ -153,8 +154,8 @@ it("each is told who takes the result: the captain, or the team lead who started
+   expect(alone).toMatch(/into the project when the captain accepts[^]*The task closes when the captain accepts it[^]*ask the first mate[^]*the captain decides whether it is kept/);
+   expect(alone).not.toContain("team lead");
+   const underLead = specialistInstructions({ ...facts, isUnderLead: true });
+-  expect(underLead).toMatch(/into your team lead's branch when the lead merges them[^]*which goes to your team lead[^]*No note is kept/);
+-  expect(underLead).not.toMatch(/captain accepts|whether it is kept/);
++  expect(underLead).toMatch(/into your team lead's branch when the lead merges them[^]*which goes to your team lead[^]*once the whole task is tested/);
++  expect(underLead).not.toMatch(/captain accepts/);
+   // What leaves its place is the captain's to allow in both.
+   for (const words of [alone, underLead]) expect(words).toContain("each need the captain's yes");
+   const mates = createStartSpecialistTool(async () => "");
+@@ -233,21 +234,49 @@ it("a team lead starts one of its crew and takes its result, and is told why whe
+   expect(h.specs[1]?.specialist).toBeDefined();
+   expect(h.specs[1]?.lead).toBeUndefined();
+   expect(h.specs[1]?.onStartSpecialist).toBeUndefined();
+-  // The lead takes the result, and nothing says that a note is kept.
++  // The lead takes the result, and the captain decides on the note later.
+   const own = h.sessionSpecs[1];
+-  expect(own && "instructions" in own && own.instructions.base).toMatch(/one card, which goes to your team lead[^]*ask your team lead for it[^]*No note is kept/);
++  expect(own && "instructions" in own && own.instructions.base).toMatch(/one card, which goes to your team lead[^]*ask your team lead for it[^]*once the whole task is tested/);
+   const id = task?.id ?? "";
+-  expect(await h.specs[1]?.specialist?.showResult({ title: "21%", body: "<p>21%.</p>", note: "It is 21%." })).toContain("your team lead takes it");
++  expect(await h.specs[1]?.specialist?.showResult({ title: "21%", body: "<p>21%.</p>", note: "It is 21% <since 2012>." })).toContain("your team lead takes it");
+   h.sessions[1]?.emit({ type: "assistant_delta", taskId: id, text: "It is on its card." });
+   h.sessions[1]?.emit({ type: "turn_end", taskId: id });
+   h.sessions[1]?.finishPrompt();
+   await tick();
+   const card = crewmateCardId(id, "result");
+-  expect(h.supervisor.cards.get(card)?.body).not.toContain("notes");
++  expect(h.supervisor.cards.get(card)?.body).toContain("is asked on the team lead's test card");
+   expect(await h.specs[0]?.lead?.answerCard({ card, choice: "accept" })).toContain("Answered");
+   expect(await h.specs[0]?.lead?.close({ task: id, reason: "taken", confirm: true })).toContain("Closed");
+   expect(h.tasks.get(id)?.status).toBe("done");
+   expect(kept).toEqual([]);
++
++  // The lead's test card offers the note; words against it leave it out, and the captain's press keeps what the card shows.
++  const endLead = async () => {
++    h.sessions[0]?.emit({ type: "assistant_delta", taskId: lead, text: "They test it now." });
++    h.sessions[0]?.emit({ type: "turn_end", taskId: lead });
++    h.sessions[0]?.finishPrompt();
++    await tick();
++  };
++  const ask = async (more: { leaveOutNotes?: boolean } = {}) => {
++    if (h.supervisor.facts.turnStartedAt(lead) === null) await h.supervisor.steer.steerCrewmate(lead, "Go on.");
++    await tick();
++    await h.specs[0]?.onReport?.("The shop is open.", undefined, { finished: true } as never);
++    const said = await h.specs[0]?.lead?.showTestCard({ title: "Try the shop", body: "<p>Open it.</p>", ...more });
++    await endLead();
++    return said;
++  };
++  const testCard = () => [...h.supervisor.cards.values()].find((each) => each.taskId === lead && isTestCard(each));
++  expect(await ask()).toContain("show the card again with leave_out_notes true");
++  expect(testCard()?.body).toMatch(/<strong>tax-advisor<\/strong><\/p><p>It is 21% &lt;since 2012&gt;\.<\/p><\/section>/);
++  expect(await ask({ leaveOutNotes: true })).not.toContain("leave_out_notes");
++  expect(testCard()?.body).toBe("<p>Open it.</p>");
++  await ask();
++  expect(kept).toEqual([]);
++  h.supervisor.cardActions.act(testCard()?.id ?? "", testCard()?.actions[0]?.id ?? "");
++  await tick();
++  expect(kept).toEqual([{ name: "tax-advisor", task: task?.key, title: "Look up the VAT", text: "It is 21% <since 2012>." }]);
++  // What is kept is not offered a second time.
++  expect(crewNotes(h.tasks, lead)).toEqual([]);
+ });
+ 
+ it("can't be anything else beside, nor be escalated", async () => {
+diff --git a/src/core/orchestrator/specialistWork.ts b/src/core/orchestrator/specialistWork.ts
+index a35c5e53fefe2302e3c9435dbab4ea81647bb129..ad311558a407a5cbb9e1504b5b8b4ec1bd7f174c 100644
+--- a/src/core/orchestrator/specialistWork.ts
++++ b/src/core/orchestrator/specialistWork.ts
+@@ -17,7 +17,7 @@ import type { CrewCore } from "./crewCore";
+ import type { TaskRuntime } from "./crewRuntime";
+ import type { CrewmateSpec } from "./crewSession";
+ import { OutsideDoor } from "./specialistOutside";
+-import { type HostSpecialist, type HostSpecialistPlace, hostSpecialists, specialistOf, type SpecialistPlace } from "./specialists";
++import { type HostSpecialist, type HostSpecialistPlace, hostSpecialists, noteLines, specialistOf, type SpecialistPlace } from "./specialists";
+ import { specialistFiling, type StartSpecialistInput } from "./specialistStart";
+ import { deliverableOf } from "./workShape";
+ 
+@@ -300,14 +300,14 @@ export class SpecialistWork {
+     }
+   }
+ 
+-  /** The one card with the result: the captain takes it, which ends the task, or says what to change. Under a team lead the lead does, and no note is kept. */
++  /** The one card with the result: the captain takes it, which ends the task, or says what to change. Under a team lead the lead does, and the note waits for the captain on the lead's test card. */
+   private async showResult(
+     task: TaskRuntime,
+     input: Parameters<SpecialistTools["showResult"]>[0],
+   ): Promise<string> {
+     const { tasks } = this.core.options;
+     const isUnderLead = leadOf(tasks, task.id) !== undefined;
+-    const note = isUnderLead ? undefined : input.note?.trim();
++    const note = input.note?.trim();
+     const record = tasks.get(task.id);
+     const isChange = record !== undefined && placeOf(record) === "worktree";
+     // What is not committed would not go in, and the card would not say so.
+@@ -317,7 +317,7 @@ export class SpecialistWork {
+       id: this.resultCard(task.id),
+       title: input.title,
+       ...(isChange ? { requiredActions: [] } : {}),
+-      body: `${input.body}${note ? noteOnCard(note) : ""}`,
++      body: `${input.body}${note ? noteOnCard(note, isUnderLead) : ""}`,
+       // i18n-exempt: the buttons of the captain's own card, as the rest of the crew's cards are worded
+       actions: isChange
+         ? [
+@@ -329,7 +329,7 @@ export class SpecialistWork {
+             { id: REWORK_RESULT, label: "Ask for changes" },
+           ],
+     } as Parameters<NonNullable<CrewmateToolDelegate["onCard"]>>[0]);
+-    // What the card shows is what an Accept keeps, so a result shown again without a note takes it back.
++    // What the card shows is what the captain's yes keeps, so a result shown again without a note takes it back.
+     tasks.note(task.id, note ? "proposed a note for its later tasks" : "showed its result", {
+       news: false,
+       actor: "crewmate",
+@@ -342,12 +342,11 @@ export class SpecialistWork {
+   }
+ }
+ 
+-/** The note as the card shows it, plain text whatever is in it. */
+-function noteOnCard(note: string): string {
+-  const plain = note.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++/** The note as the card shows it. */
++function noteOnCard(note: string, isUnderLead: boolean): string {
+   // i18n-exempt: on the captain's card, worded as the crew's cards are
+-  return `<h3>For its notes</h3><p>If you accept, this goes into the specialist's notes for its later tasks:</p>${plain
+-    .split(/\n+/)
+-    .map((line) => `<p>${line}</p>`)
+-    .join("")}`;
++  const when = isUnderLead
++    ? "The captain is asked on the team lead's test card whether this goes into the specialist's notes for its later tasks:"
++    : "If you accept, this goes into the specialist's notes for its later tasks:";
++  return `<h3>For its notes</h3><p>${when}</p>${noteLines(note)}`;
+ }
+diff --git a/src/core/orchestrator/specialists.ts b/src/core/orchestrator/specialists.ts
+index 1b367bba887febfc6b924694359594d33091ada1..bd398ab8d3a8f15b91789809c0dfe605236abfa1 100644
+--- a/src/core/orchestrator/specialists.ts
++++ b/src/core/orchestrator/specialists.ts
+@@ -1,6 +1,7 @@
++import { escapeHtml } from "@shared/cardBodyMarkup";
+ import type { RunbookSkillFiles } from "@shared/runbooks";
+ import { OwnCoreValue } from "../ownCore";
+-import { leadOf } from "./chain";
++import { crewOf, leadOf } from "./chain";
+ import type { GivenPiece } from "../session/given";
+ import type { TaskRecord } from "../storage/taskRecords";
+ import type { TaskService } from "../tasks/taskService";
+@@ -129,7 +130,7 @@ export function keepAcceptedNote(
+   const name = record.shape?.specialist;
+   const isTaken =
+     close.status === "done" &&
+-    // What a team lead took from its crew the captain has not accepted yet.
++    // What a team lead took from its crew the captain accepts on the lead's test card (`keepCrewNotes`).
+     (((close.reason === "merged" || close.reason === "landed") && !leadOf(tasks, record.id)) ||
+       (close.reason === "answered" && close.actor === "captain" && close.answerHandoff !== undefined));
+   if (!name || !isTaken) return;
+@@ -137,6 +138,38 @@ export function keepAcceptedNote(
+   if (text) hostSpecialists()?.saveNote(name, { task: record.key || record.id, title: record.title, text });
+ }
+ 
++/** A note that a team lead's test card offers the captain to keep. */
++export type CrewNote = { name: string; id: string; task: string; title: string; text: string };
++
++/** What the specialists of a lead's crew proposed with work the lead took, and nobody kept yet. */
++export const crewNotes = (tasks: TaskService, leadId: string): CrewNote[] =>
++  crewOf(tasks, leadId).flatMap((record) => {
++    const name = record.shape?.specialist;
++    const text = name && record.status === "done" ? proposedNote(tasks.timeline(record.id)) : undefined;
++    return name && text ? [{ name, id: record.id, task: record.key || record.id, title: record.title, text }] : [];
++  });
++
++/** Keeps them on the captain's press. One that can't be written stays proposed, and a later test card shows it again. */
++export function keepCrewNotes(tasks: TaskService, notes: readonly CrewNote[]): void {
++  const specialists = hostSpecialists();
++  if (!specialists) return;
++  for (const { id, name, task, title, text } of notes) {
++    try {
++      specialists.saveNote(name, { task, title, text });
++      tasks.note(id, "its note was kept", { news: false, actor: "captain", feed: false, data: { specialistNote: "" } });
++    } catch (caught) {
++      console.warn(`[crew] the note of ${task} was not kept:`, caught);
++    }
++  }
++}
++
++/** Notes as a card shows them, plain text whatever is in them. */
++export const noteLines = (note: string): string =>
++  note
++    .split(/\n+/)
++    .map((line) => `<p>${escapeHtml(line)}</p>`)
++    .join("");
++
+ type NoteEvent = { data?: Record<string, unknown> | null | undefined };
+ 
+ /** The note a result card proposed, kept on the task's timeline as the card went up. */
+diff --git a/src/core/pi/leadTools.ts b/src/core/pi/leadTools.ts
+index 1eb914ef21d463e7411e6ddc9082d13dbdbafaa7..2480aa4ee6191b817005364fd11f4aa51a5bdcfd 100644
+--- a/src/core/pi/leadTools.ts
++++ b/src/core/pi/leadTools.ts
+@@ -209,11 +209,14 @@ export const SHOW_TEST_CARD_TOOL = crewmateTool({
+       description:
+         "The card's HTML, as emit_card's body: what is new, the steps to try it and what should happen at each, and what you could not test yourself.",
+     }),
++    leave_out_notes: Type.Optional(
++      Type.Boolean({ description: "True when the captain does not want kept the notes that this card offered them." }),
++    ),
+   }),
+   bind: ({ lead }) =>
+     lead &&
+     (async (params, signal) => ({
+-      text: await callWithSignal(lead.showTestCard, [{ title: params.title, body: params.body }], signal),
++      text: await callWithSignal(lead.showTestCard, [{ title: params.title, body: params.body, ...(params.leave_out_notes ? { leaveOutNotes: true } : {}) }], signal),
+     })),
+ });
+ 
+diff --git a/src/core/pi/specialistTools.ts b/src/core/pi/specialistTools.ts
+index 277de5ef9c87d3dfbafbf23441d2e08a91af4f5c..10573be3f97559f8dde3730eef4685639d4a1a4f 100644
+--- a/src/core/pi/specialistTools.ts
++++ b/src/core/pi/specialistTools.ts
+@@ -127,7 +127,7 @@ export const SHOW_RESULT_TOOL = crewmateTool({
+     note: Type.Optional(
+       Type.String({
+         description:
+-          "What you learned that a later task of yours needs, in a few plain sentences. The card shows it, and it goes into your notes only when the captain accepts. Leave it out when you have a team lead: no note is kept then.",
++          "What you learned that a later task of yours needs, in a few plain sentences. The card shows it, and it goes into your notes only on the captain's yes: as they accept your result, or, when you have a team lead, as they say that the whole task is tested.",
+       }),
+     ),
+   }),
+diff --git a/src/core/prompts/specialistInstructions.ts b/src/core/prompts/specialistInstructions.ts
+index ac949dca1727b9ec3614c40b6a13b53b4cc18547..00008926f09110065695c197cd21242d5446cd17 100644
+--- a/src/core/prompts/specialistInstructions.ts
++++ b/src/core/prompts/specialistInstructions.ts
+@@ -6,7 +6,7 @@ export type SpecialistFacts = {
+   tools: readonly ("web" | "browser" | "github")[];
+   /** What the captain wants on its result card. */
+   card?: string;
+-  /** A team lead started it, or stands over its task: the lead takes the result, and no note is kept. */
++  /** A team lead started it, or stands over its task: the lead takes the result. */
+   isUnderLead?: boolean;
+ };
+ 
+@@ -37,6 +37,6 @@ export function specialistInstructions(facts: SpecialistFacts): string {
+     `**What needs the captain's yes.** Inside your task you read and look things up freely. Your shell writes in your place alone and reaches no network. Sending anything out, deleting${facts.where === "worktree" ? "" : " there"}, and changing files outside your place each need the captain's yes for that one step: ${SPECIALIST_TOOLS.outside} runs a single command outside, and is stopped until they said it. The stopped call says how to ask. Don't look for another way to the same end.`,
+     ...(without.length > 0 ? [`You have no use of ${without.join(" and ")} in this role.`] : []),
+     `**Code.** You start no crewmates. When your work needs a change of code or a tool built, ask ${isUnderLead ? "your team lead" : "the first mate"} for it with file_followup and blocks_me true, saying what you need and why, and report that you wait for it; you go on when it is there.`,
+-    `**What you learned.** You have no hidden memory. ${isUnderLead ? "No note is kept from a task under a team lead: what the lead should know stands on the card." : `What a later task of yours should know goes in note of ${SPECIALIST_TOOLS.result}, and the captain decides whether it is kept.`}`,
++    `**What you learned.** You have no hidden memory. What a later task of yours should know goes in note of ${SPECIALIST_TOOLS.result}, and the captain decides whether it is kept${isUnderLead ? ", once the whole task is tested. What the lead should know stands on the card itself" : ""}.`,
+   ].join("\n\n");
+ }
+diff --git a/src/core/session/tools.ts b/src/core/session/tools.ts
+index 24c192423a4e0ee7fa6b263b205cc2080168cedf..c5d34dc4f93c4f0d38394ffe360f857c20581bb2 100644
+--- a/src/core/session/tools.ts
++++ b/src/core/session/tools.ts
+@@ -356,7 +356,7 @@ export type LeadTools = {
+   raiseCard: (input: { card: string; note: string }, signal?: AbortSignal) => Awaitable<string>;
+   crew: (signal?: AbortSignal) => Awaitable<string>;
+   tellFirstmate: (input: { text: string }, signal?: AbortSignal) => Awaitable<string>;
+-  showTestCard: (input: { title: string; body: string }, signal?: AbortSignal) => Awaitable<string>;
++  showTestCard: (input: { title: string; body: string; leaveOutNotes?: boolean }, signal?: AbortSignal) => Awaitable<string>;
+   finish: (input: { summary: string }, signal?: AbortSignal) => Awaitable<string>;
+ };
+ 

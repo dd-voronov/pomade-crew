@@ -209,11 +209,14 @@ export const SHOW_TEST_CARD_TOOL = crewmateTool({
       description:
         "The card's HTML, as emit_card's body: what is new, the steps to try it and what should happen at each, and what you could not test yourself.",
     }),
+    leave_out_notes: Type.Optional(
+      Type.Boolean({ description: "True when the captain does not want kept the notes that this card offered them." }),
+    ),
   }),
   bind: ({ lead }) =>
     lead &&
     (async (params, signal) => ({
-      text: await callWithSignal(lead.showTestCard, [{ title: params.title, body: params.body }], signal),
+      text: await callWithSignal(lead.showTestCard, [{ title: params.title, body: params.body, ...(params.leave_out_notes ? { leaveOutNotes: true } : {}) }], signal),
     })),
 });
 

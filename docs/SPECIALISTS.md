@@ -91,7 +91,9 @@ It shows one card with the result. Its report alone never closes the task. Who t
 - **The Group Leader started it:** the card comes to you. **Accept** closes the task, and from a working copy brings the files in. With **Ask for changes** it
   goes on. If it proposes a note for its later tasks, the card shows the note, and Accept adds it to `notes.md`.
 - **A team lead started it:** the lead takes the result as it takes any of its crew's. It answers the card, merges the files of a working copy into its own
-  branch, and closes the task. No note is kept. The card comes to you only when the lead passes it on or leaves it for 30 minutes; your answer then goes to
+  branch, and closes the task. The card comes to you only when the lead passes it on or leaves it for 30 minutes; your answer then goes to
   the specialist, and the lead still closes the task. A card that merges files stays with the lead.
+  If it proposes a note, the lead's test card shows it to you, and "I have tested it, it is done" adds it to `notes.md`. Say under the card that you don't
+  want it, and the lead shows the card without it.
 
 What it sends, deletes or changes outside its place waits for [your yes](#what-it-does-by-itself-and-what-waits-for-your-yes) in both cases.

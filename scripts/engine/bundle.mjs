@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { build } from "vite";
 
+import { asciiScripts } from "../asciiScripts.mjs";
 import { runGuarded } from "./guard.mjs";
 import { leaderWords } from "./leaderWords.ts";
 import { ENGINE } from "./tree.mjs";
@@ -34,7 +35,7 @@ async function bundleHere({ input, out, external }) {
     root: ENGINE,
     publicDir: false,
     logLevel: "error",
-    plugins: [ownersWords],
+    plugins: [ownersWords, asciiScripts()],
     define: {
       // Files counted at build time: a bundle has no source folder to count.
       __FM_CONTRACT_REVISIONS__: JSON.stringify(listed("src/core/prompts/contract-revisions")),

@@ -13,6 +13,7 @@ import { parseManifest } from "pomade-kit/protocol";
 import { build } from "vite";
 
 import { notesProblem, RELEASES } from "../src/firstMate/whatsNew.ts";
+import { asciiScripts } from "./asciiScripts.mjs";
 import { buildEngine } from "./engine/build.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -44,6 +45,7 @@ for (const [out, source] of Object.entries(NODE_ENTRIES)) {
     publicDir: false,
     logLevel: "warn",
     resolve: { alias: [{ find: /^@shared\//, replacement: join(root, "src/process/ported/shared/") }] },
+    plugins: [asciiScripts()],
     ssr: { noExternal: true },
     build: {
       ssr: join(root, source),

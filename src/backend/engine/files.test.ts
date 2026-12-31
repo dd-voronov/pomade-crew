@@ -188,6 +188,15 @@ it("writes a card as pomade-kit has it, with its thread and its pictures", async
   expect(at.card(FEE_FILE).state).toBe("answered");
 });
 
+it("keeps a team lead's test card, whose button does what only the engine knows", async () => {
+  const at = withFee();
+  const tested = { ...FEE, actions: [{ id: "tested", label: "I have tested it, it is done", default: true, effect: { kind: "host", op: "owner-tested", arg: "9f2c1a7b" } }] } as unknown as typeof FEE;
+  at.fake.open = [tested];
+  at.cards();
+  await at.settled();
+  expect(at.card(FEE_FILE).card.actions).toEqual([{ id: "tested", label: "I have tested it, it is done", default: true }]);
+});
+
 it("writes a deleted or damaged file again at the next start, and when its task or card changes", async () => {
   const at = withFee();
   await at.settled();

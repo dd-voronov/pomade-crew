@@ -3,6 +3,7 @@
 
 import { cardFileText, cardPaths, type SavedCard, threadLineText } from "pomade-kit/cards";
 
+import { isTested } from "../../cards/answerButtons.ts";
 import { htmlTags, withAttributes } from "../../cards/htmlTags.ts";
 import { type EngineMessage, type OwnShown, pictureFile } from "./cardShapes.ts";
 
@@ -52,11 +53,18 @@ function lineOf({ id: _id, cardId: _cardId, ...message }: EngineMessage & { card
   }
 }
 
+/** The button of a team lead's test card, whose effect is the engine's own and unknown to the kit: its file has the button without it. */
+const withoutOwnEffect = (action: SavedCard["card"]["actions"][number]): typeof action => {
+  if (!isTested(action)) return action;
+  const { effect: _effect, ...button } = action;
+  return button;
+};
+
 /** Throws for a card that no file of the kit's can hold. */
 export function filesOfCard({ saved }: Pick<OwnShown, "saved">, messages: readonly EngineMessage[]): FilesOfCard {
   const { body, pictures } = pictured(saved.card.body);
   const kept = saved.card.pictures?.map((picture) => ({ ...picture, id: picture.id.slice(-32) }));
-  const card: SavedCard = { ...saved, card: { ...saved.card, body, ...(kept ? { pictures: kept } : {}) } };
+  const card: SavedCard = { ...saved, card: { ...saved.card, body, actions: saved.card.actions.map(withoutOwnEffect), ...(kept ? { pictures: kept } : {}) } };
   return {
     paths: cardPaths({ owner: saved.owner, cardId: card.card.id }),
     card: cardFileText(card),

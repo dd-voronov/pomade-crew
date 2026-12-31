@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.3.1",
+    "changes": [
+      { "title": "A status line in every session", "text": "How full the context is, the model, the cost and who started the session. A task’s popup also says who filed it." },
+      { "title": "One card about an update", "text": "The First Mate shows it, not every Group Leader. It comes also while the First Mate is off." },
+      { "title": "Specialists learn under a team lead too", "text": "The lead’s test card shows what they want to remember, and your press keeps it. Say under the card if you don’t want it." },
+      { "title": "Heavy test runs start again", "text": "A crewmate’s run that declared itself heavy waited for ever. Now it starts when the Mac has room." },
+      { "title": "A team lead’s test card is saved", "text": "It was missing from the folder with your cards." },
+      { "title": "Crewmates’ commands stay out of your Pomade", "text": "A test that a crewmate runs can no longer reach the Pomade you work in." },
+      { "title": "Less memory", "text": "About 30 MB less, and Crew’s log says each hour how much it takes." }
+    ]
+  },
+  {
     "version": "0.3.0",
     "changes": [
       { "title": "Team leads take big tasks", "text": "A lead asks you, shows a prototype, plans, runs its own crew and gives you one merge card. It stays until you say that you have tested the result." },

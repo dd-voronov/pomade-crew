@@ -389,7 +389,7 @@ it("words the Activity line for changed global instructions and skills like the 
 // so a long build sent requests past the 272,000-token price step, where every
 // input token costs twice as much. INF-6693: every crewmate summarizes at
 // 300,000 tokens too, or below its step when that comes sooner. Here a
-// crewmate reads a long build log in one turn, about 345,700 tokens in all,
+// crewmate reads a long build log in one turn, about 347,600 tokens in all,
 // and the service reads each request's real size. The step rule leaves alone
 // a first step below what a summary keeps (Qwen3.7 Flash's 32,000), where Pi
 // would summarize before every request, and Copilot, whose plan counts
@@ -444,7 +444,9 @@ it.each(priceSteps)(
   async (_name, { provider, limits, below, past }) => {
     const root = scratchDir("crew-price-step-");
     const reads = 30;
-    const linesPerRead = 600;
+    // Pi counts a read without its JSON, some 150 tokens low. At this size no
+    // request comes so near 300,000 or a price step that this would decide.
+    const linesPerRead = 590;
     const line = "vitest ran src/core/pi/session.test.ts: 41 passed, 0 failed, in 2.3s\n";
     writeFileSync(join(root, "build.log"), line.repeat(reads * linesPerRead));
     const api = await startStubApi(() => true);
@@ -489,7 +491,7 @@ it.each(priceSteps)(
       const largest = Math.max(...readings.map((reading) => reading.tokens));
       expect(largest).toBeLessThan(below);
       if (past !== undefined) expect(largest).toBeGreaterThan(past);
-      // The whole build reaches about 345,700 tokens, so one summary brings it
+      // The whole build reaches about 347,600 tokens, so one summary brings it
       // under the limit for good.
       expect(readings.filter((reading) => reading.summary)).toHaveLength(1);
       expect(readings.filter((reading) => !reading.summary)).toHaveLength(reads + 1);

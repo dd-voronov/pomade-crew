@@ -753,6 +753,9 @@ leave `engine/` out. The entry (patch `H50`) gives the core Crew's side of Infin
   either. A step whose connection ended is never sent again. Pages of tasks that ended while Pomade was away are closed at the next
   connection. The Owner's presses on a card call Pomade from the frame, since only a frame may ("The screens over the engine").
 - Several cores share one process, each with its own values (patch `H49`).
+- What Pomade gives Crew's backend, every `POMADE_*` variable, stays in that process: no program the engine starts has one, an
+  agent's Claude Code and the commands of its shell among them (`hostEnv.ts`, patch `H144`). So a test a crewmate runs reaches no
+  running Pomade as Crew.
 - `texts` are Crew's words for a group's agents (patch `H10`), asked for each time they are served. `src/backend/engine/groupTexts.ts`
   gives the group's `GROUP.md`: to the Group Leader as `group_document` in its context, whole at first, again after a fold and
   when the file changed, and to a crewmate in its brief. Past 24,000 characters it is cut, with a word that says so and

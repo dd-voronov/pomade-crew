@@ -559,13 +559,23 @@ export const REPOSITORY_GIT_VARIABLES = [
 ] as const;
 
 /**
+ * What Pomade, the program that starts this process, names its variables
+ * with: the socket, the id and the key by which Crew's backend is let in.
+ * The backend reads them from `process.env`; a child that had them would
+ * reach the running Pomade as Crew. All go by the prefix, so one that Pomade
+ * adds is kept from a child too.
+ */
+const HOST_APP_PREFIX = "POMADE_";
+
+/**
  * The process environment with the git environment and `extra` laid over
  * it, and the host search path. Every spawn site in the core builds its
  * child's environment here. `INFINITARY_GIT_DIR` tells the app's `git` on the
  * search path (`git-bin/git`, `scripts/git-launcher.c`) which tree to run.
  * Nothing that chooses a repository is inherited
  * (`REPOSITORY_GIT_VARIABLES`); a caller that wants one, such as a scratch
- * index, names it in `extra`.
+ * index, names it in `extra`. Nor is the host's own connection
+ * (`HOST_APP_PREFIX`).
  */
 export function hostEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   // An app started from a Pi shell inherits that shell's limit and id. A
@@ -582,6 +592,8 @@ export function hostEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   for (const prefix of SETTING_PREFIXES) delete inherited[`${prefix}${DEV_STARTER_SETTING}`];
   for (const name of REPOSITORY_GIT_VARIABLES) delete inherited[name];
   for (const name of INHERITED_GIT_ROUTE) delete inherited[name];
+  for (const name of Object.keys(inherited))
+    if (name.startsWith(HOST_APP_PREFIX)) delete inherited[name];
   // An older app's helper printed its sign-in; a child of this one never names it.
   if (/git-askpass$/.test(inherited.GIT_ASKPASS ?? "")) delete inherited.GIT_ASKPASS;
   return {

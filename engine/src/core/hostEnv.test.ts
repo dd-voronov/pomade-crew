@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
 import {
   captureLoginPath,
@@ -335,6 +335,32 @@ PATH='${bin}':"$PATH"`,
  * the file says and asks no login shell"). Nobody may be logged in to answer
  * a shell there, as with a boot entry whose path is the system folders.
  */
+describe("hostEnv (the host's own connection)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // T-077: a test a crewmate ran reached the running Pomade as Crew.
+  it("hands a child nothing of what Pomade gives Crew's backend, and leaves the backend its own", async () => {
+    // As Pomade starts a backend (its Host API, "Backends").
+    const given = {
+      POMADE_APP_ID: "pomade-crew",
+      POMADE_APP_KEY_FILE: "/Users/me/Library/Application Support/pomade/run/keys/pomade-crew",
+      POMADE_CLIENT: "backend",
+      POMADE_SOCKET: "/Users/me/Library/Application Support/pomade/run/host.sock",
+      POMADE_KEEPER_SOCKET:
+        "/Users/me/Library/Application Support/pomade/run/keepers/pomade-crew.sock",
+      POMADE_APP_STATE: "/Users/me/Library/Application Support/pomade/app-state/pomade-crew",
+      POMADE_HOME: "/Users/me/.pomade",
+      POMADE_WORKSPACE: "/Users/me/workspace",
+    };
+    for (const [name, value] of Object.entries(given)) vi.stubEnv(name, value);
+    vi.stubEnv("LANG", "en_GB.UTF-8");
+    const names = (await runAsChild("env")).split("\n").map((line) => line.split("=")[0]);
+    expect(names.filter((name) => name?.startsWith("POMADE"))).toEqual([]);
+    expect(names).toEqual(expect.arrayContaining(["HOME", "LANG", "PATH"]));
+    expect(process.env).toMatchObject(given);
+  });
+});
+
 describe("configureSettingsPath (a run's settings file names the folders)", () => {
   const saved = { PATH: process.env.PATH, SHELL: process.env.SHELL };
 

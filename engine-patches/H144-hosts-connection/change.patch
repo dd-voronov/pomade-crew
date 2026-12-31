@@ -1,0 +1,85 @@
+diff --git a/src/core/hostEnv.test.ts b/src/core/hostEnv.test.ts
+index 230d45b1c78c6931e6b3e666ba88e466fb611a67..e6e971d1d6a6e382c725eb238b18ef5d88bbe78a 100644
+--- a/src/core/hostEnv.test.ts
++++ b/src/core/hostEnv.test.ts
+@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
+ import { existsSync, readFileSync } from "node:fs";
+ import { realpath } from "node:fs/promises";
+ import { join } from "node:path";
+-import { afterEach, beforeEach, describe, expect, it } from "vitest";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { scratchDir } from "../../tests/helpers/scratchDirs";
+ import {
+   captureLoginPath,
+@@ -335,6 +335,32 @@ PATH='${bin}':"$PATH"`,
+  * the file says and asks no login shell"). Nobody may be logged in to answer
+  * a shell there, as with a boot entry whose path is the system folders.
+  */
++describe("hostEnv (the host's own connection)", () => {
++  afterEach(() => vi.unstubAllEnvs());
++
++  // T-077: a test a crewmate ran reached the running Pomade as Crew.
++  it("hands a child nothing of what Pomade gives Crew's backend, and leaves the backend its own", async () => {
++    // As Pomade starts a backend (its Host API, "Backends").
++    const given = {
++      POMADE_APP_ID: "pomade-crew",
++      POMADE_APP_KEY_FILE: "/Users/me/Library/Application Support/pomade/run/keys/pomade-crew",
++      POMADE_CLIENT: "backend",
++      POMADE_SOCKET: "/Users/me/Library/Application Support/pomade/run/host.sock",
++      POMADE_KEEPER_SOCKET:
++        "/Users/me/Library/Application Support/pomade/run/keepers/pomade-crew.sock",
++      POMADE_APP_STATE: "/Users/me/Library/Application Support/pomade/app-state/pomade-crew",
++      POMADE_HOME: "/Users/me/.pomade",
++      POMADE_WORKSPACE: "/Users/me/workspace",
++    };
++    for (const [name, value] of Object.entries(given)) vi.stubEnv(name, value);
++    vi.stubEnv("LANG", "en_GB.UTF-8");
++    const names = (await runAsChild("env")).split("\n").map((line) => line.split("=")[0]);
++    expect(names.filter((name) => name?.startsWith("POMADE"))).toEqual([]);
++    expect(names).toEqual(expect.arrayContaining(["HOME", "LANG", "PATH"]));
++    expect(process.env).toMatchObject(given);
++  });
++});
++
+ describe("configureSettingsPath (a run's settings file names the folders)", () => {
+   const saved = { PATH: process.env.PATH, SHELL: process.env.SHELL };
+ 
+diff --git a/src/core/hostEnv.ts b/src/core/hostEnv.ts
+index dc248d214d40ea43b8b448f1e449dff4ff8a42c7..9c827d3e6c58d1d1ffdcc77b905e81325363507c 100644
+--- a/src/core/hostEnv.ts
++++ b/src/core/hostEnv.ts
+@@ -558,6 +558,15 @@ export const REPOSITORY_GIT_VARIABLES = [
+   "GIT_WORK_TREE",
+ ] as const;
+ 
++/**
++ * What Pomade, the program that starts this process, names its variables
++ * with: the socket, the id and the key by which Crew's backend is let in.
++ * The backend reads them from `process.env`; a child that had them would
++ * reach the running Pomade as Crew. All go by the prefix, so one that Pomade
++ * adds is kept from a child too.
++ */
++const HOST_APP_PREFIX = "POMADE_";
++
+ /**
+  * The process environment with the git environment and `extra` laid over
+  * it, and the host search path. Every spawn site in the core builds its
+@@ -565,7 +574,8 @@ export const REPOSITORY_GIT_VARIABLES = [
+  * search path (`git-bin/git`, `scripts/git-launcher.c`) which tree to run.
+  * Nothing that chooses a repository is inherited
+  * (`REPOSITORY_GIT_VARIABLES`); a caller that wants one, such as a scratch
+- * index, names it in `extra`.
++ * index, names it in `extra`. Nor is the host's own connection
++ * (`HOST_APP_PREFIX`).
+  */
+ export function hostEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+   // An app started from a Pi shell inherits that shell's limit and id. A
+@@ -582,6 +592,8 @@ export function hostEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+   for (const prefix of SETTING_PREFIXES) delete inherited[`${prefix}${DEV_STARTER_SETTING}`];
+   for (const name of REPOSITORY_GIT_VARIABLES) delete inherited[name];
+   for (const name of INHERITED_GIT_ROUTE) delete inherited[name];
++  for (const name of Object.keys(inherited))
++    if (name.startsWith(HOST_APP_PREFIX)) delete inherited[name];
+   // An older app's helper printed its sign-in; a child of this one never names it.
+   if (/git-askpass$/.test(inherited.GIT_ASKPASS ?? "")) delete inherited.GIT_ASKPASS;
+   return {
